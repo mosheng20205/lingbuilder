@@ -514,14 +514,41 @@ static LbImapSession g_lbImapSession;
 
 static bool LB_ImapReadLine(LbImapSession& s, std::string& line) { return LB_MailReadLine(s, line); }
 
-static bool LB_ImapCommand(LbImapSession& s, const std::string& command, std::string& response) {
+// 同步字面量片段：命令行里用 {字节数} 占位，服务器回续行（以 + 开头）后才发送 bytes，其后紧接 tail 里的命令余文。
+// RFC 3501 里引号字符串只能是 7 位字符、裸原子的 CHAR 同样限于 7 位，所以非 ASCII 内容只能走字面量。
+struct LbImapLiteralPiece {
+    std::string bytes;
+    std::string tail;
+};
+
+// command 不含 tag 与 CRLF；literalPieces 为空指针时命令里没有字面量，行为与单行命令一致。
+static bool LB_ImapCommand(LbImapSession& s, const std::string& command, std::string& response, const std::vector<LbImapLiteralPiece>* literalPieces = nullptr) {
     ++s.tagSequence;
     const std::string tag = "A" + std::to_string(s.tagSequence);
     if (!LB_MailSendAll(s, tag + " " + command + "\r\n")) { s.error = L"发送失败：连接已中断。"; return false; }
     response.clear();
     std::string line;
+    size_t nextLiteral = 0;
     for (;;) {
         if (!LB_ImapReadLine(s, line)) { s.error = L"连接中断：服务端无响应。"; return false; }
+        // 续行请求：轮到下一个字面量就接着发；没有待发字面量却收到续行，说明服务器在等一段本命令没承诺的数据，连接已经错位，拆掉重连。
+        if (!line.empty() && line[0] == '+' && literalPieces) {
+            if (nextLiteral >= literalPieces->size()) {
+                s.error = L"IMAP 服务端要求续行数据，但本命令没有待发送的字面量；连接已错位，请重新连接。";
+                s.connected = false;
+                s.folderSelected = false;
+                if (s.socket != INVALID_SOCKET) { closesocket(s.socket); s.socket = INVALID_SOCKET; }
+                // 丢弃这条连接上还没读走的字节，重新 IMAP_连接 时读到的才是新服务器的问候。
+                s.rbuf.clear();
+                s.tls.plaintext.clear();
+                s.tls.ciphertext.clear();
+                return false;
+            }
+            const LbImapLiteralPiece& piece = (*literalPieces)[nextLiteral++];
+            // 每段都以 CRLF 收尾：非末段的 tail 以 {字节数} 标记结尾，同样要换行，服务器才会回下一个续行。
+            if (!LB_MailSendAll(s, piece.bytes + piece.tail + "\r\n")) { s.error = L"发送失败：连接已中断。"; return false; }
+            continue;
+        }
         // 行尾字面量标记 {N}：紧随 N 个原始字节
         const size_t open = line.rfind('{');
         if (!line.empty() && line.back() == '}' && open != std::string::npos) {
@@ -749,6 +776,146 @@ bool IMAP_选择文件夹(const wchar_t* name) {
 int IMAP_取邮件数量() {
     if (!g_lbImapSession.folderSelected) return -1;
     return g_lbImapSession.existsCount;
+}
+
+// ===== IMAP 搜索 =====
+static bool LB_ImapIsSpace(char ch) { return ch == ' ' || ch == '\t'; }
+
+static bool LB_ImapIsAscii(const std::string& text) {
+    for (unsigned char ch : text) if (ch >= 0x80) return false;
+    return true;
+}
+
+// IMAP 关键字不分大小写；expected 传小写。
+static bool LB_ImapEqualsIgnoreCase(const std::string& text, const char* expected) {
+    size_t index = 0;
+    for (; index < text.size() && expected[index]; ++index) if (tolower(static_cast<unsigned char>(text[index])) != expected[index]) return false;
+    return index == text.size() && expected[index] == '\0';
+}
+
+// 把搜索条件按 IMAP 词法切开：空白、括号与其余 ASCII 片段原样保留；含非 ASCII 字节的引号字符串或裸原子
+// 改写成同步字面量——head 以 {字节数} 占位结尾，字节放进 pieces，字面量之后的命令余文接在 tail。
+// 返回假表示条件里自己带了 {N} 字面量标记（服务器会当真并停下来等数据），不能发送。
+static bool LB_ImapSplitSearchCriteria(const std::string& criteria, std::string& head, std::vector<LbImapLiteralPiece>& pieces) {
+    std::string* pending = &head;
+    const auto emitLiteral = [&](const std::string& bytes) {
+        *pending += "{" + std::to_string(bytes.size()) + "}";
+        LbImapLiteralPiece piece;
+        piece.bytes = bytes;
+        pieces.push_back(piece);
+        pending = &pieces.back().tail;
+    };
+    size_t position = 0;
+    while (position < criteria.size()) {
+        const char ch = criteria[position];
+        if (LB_ImapIsSpace(ch) || ch == '(' || ch == ')') { *pending += ch; ++position; continue; }
+        const size_t begin = position;
+        if (ch == '"') {
+            // 引号字符串：\" 与 \\ 是转义；ASCII 串原样保留，非 ASCII 串去掉转义后按字面量发
+            std::string content;
+            ++position;
+            while (position < criteria.size() && criteria[position] != '"') {
+                if (criteria[position] == '\\' && position + 1 < criteria.size()) ++position;
+                content += criteria[position++];
+            }
+            if (position < criteria.size()) ++position;
+            if (LB_ImapIsAscii(content)) { *pending += criteria.substr(begin, position - begin); continue; }
+            emitLiteral(content);
+            continue;
+        }
+        while (position < criteria.size() && !LB_ImapIsSpace(criteria[position]) && criteria[position] != '(' && criteria[position] != ')' && criteria[position] != '"') ++position;
+        const std::string atom = criteria.substr(begin, position - begin);
+        if (LB_ImapIsAscii(atom)) {
+            if (atom.size() >= 2 && atom.front() == '{' && atom.back() == '}') return false;
+            *pending += atom;
+            continue;
+        }
+        emitLiteral(atom);
+    }
+    return true;
+}
+
+// 从 SEARCH 的响应里收集邮件序号。识别三种形态：* SEARCH 3 5 9、无匹配的空 * SEARCH、
+// 带 * SEARCH CHARSET (UTF-8) 3 5 前缀的；其它未标记行（如 * 12 EXISTS）跳过；
+// CONDSTORE 风格尾部的 MODSEQ <数> 是修改序号而不是邮件序号，遇到即停。结果升序去重。
+static std::vector<unsigned long long> LB_ImapCollectSearchSequenceNumbers(const std::string& response) {
+    std::vector<unsigned long long> numbers;
+    size_t position = 0;
+    while (position < response.size()) {
+        const size_t lineEnd = response.find("\r\n", position);
+        const std::string line = response.substr(position, lineEnd == std::string::npos ? std::string::npos : lineEnd - position);
+        position = lineEnd == std::string::npos ? response.size() : lineEnd + 2;
+        size_t cursor = 0;
+        while (cursor < line.size() && line[cursor] == ' ') ++cursor;
+        if (cursor >= line.size() || line[cursor] != '*') continue;
+        ++cursor;
+        while (cursor < line.size() && line[cursor] == ' ') ++cursor;
+        const size_t keywordEnd = line.find(' ', cursor);
+        const size_t keywordSize = (keywordEnd == std::string::npos ? line.size() : keywordEnd) - cursor;
+        if (!LB_ImapEqualsIgnoreCase(line.substr(cursor, keywordSize), "search")) continue;
+        cursor += keywordSize;
+        while (cursor < line.size()) {
+            while (cursor < line.size() && line[cursor] == ' ') ++cursor;
+            const size_t begin = cursor;
+            while (cursor < line.size() && line[cursor] != ' ') ++cursor;
+            if (begin == cursor) break;
+            const std::string token = line.substr(begin, cursor - begin);
+            if (LB_ImapEqualsIgnoreCase(token, "charset")) {
+                // 跳过其后的字符集说明：带括号的词组（括号内可能有空格）或单个词
+                bool inGroup = false;
+                while (cursor < line.size()) {
+                    while (cursor < line.size() && line[cursor] == ' ') ++cursor;
+                    const size_t groupBegin = cursor;
+                    while (cursor < line.size() && line[cursor] != ' ') ++cursor;
+                    if (groupBegin == cursor) break;
+                    if (!inGroup && line[groupBegin] != '(') break;
+                    inGroup = true;
+                    if (line[cursor - 1] == ')') break;
+                }
+                continue;
+            }
+            if (LB_ImapEqualsIgnoreCase(token, "modseq")) break;
+            if (token.find_first_not_of("0123456789") != std::string::npos) continue;
+            const unsigned long long value = strtoull(token.c_str(), nullptr, 10);
+            if (value > 0) numbers.push_back(value);
+        }
+    }
+    std::sort(numbers.begin(), numbers.end());
+    numbers.erase(std::unique(numbers.begin(), numbers.end()), numbers.end());
+    return numbers;
+}
+
+// 序号列表的文本形态：JSON 数组，如 [3,5,9]；无匹配为 []。
+static std::wstring LB_ImapFormatSequenceNumbers(const std::vector<unsigned long long>& numbers) {
+    std::wstring json = L"[";
+    for (size_t index = 0; index < numbers.size(); ++index) {
+        if (index) json += L",";
+        json += std::to_wstring(numbers[index]);
+    }
+    json += L"]";
+    return json;
+}
+
+const wchar_t* IMAP_搜索(const wchar_t* criteria) {
+    LbImapSession& s = g_lbImapSession;
+    // 错误反映最近一次搜索：成功后 IMAP_取错误 为空，失败返回空文本
+    s.error.clear();
+    if (!s.connected) { s.error = L"尚未连接 IMAP 服务器。"; return LB_ReturnText(L""); }
+    if (!s.folderSelected) { s.error = L"请先选择文件夹。"; return LB_ReturnText(L""); }
+    // 搜索条件原样发送；CR/LF 会被服务器当成命令边界（可在同一连接上夹带别的命令），一律拒绝
+    const std::string text = LB_WideToUtf8(criteria);
+    const size_t first = text.find_first_not_of(" \t");
+    if (first == std::string::npos) { s.error = L"搜索条件不能为空。"; return LB_ReturnText(L""); }
+    if (text.find('\r') != std::string::npos || text.find('\n') != std::string::npos) { s.error = L"搜索条件不能包含回车或换行符。"; return LB_ReturnText(L""); }
+    const std::string condition = text.substr(first, text.find_last_not_of(" \t") - first + 1);
+    std::string head;
+    std::vector<LbImapLiteralPiece> pieces;
+    if (!LB_ImapSplitSearchCriteria(condition, head, pieces)) { s.error = L"搜索条件不能包含 {字节数} 字面量标记，中文直接写或放进引号即可。"; return LB_ReturnText(L""); }
+    std::string response;
+    // 含非 ASCII 内容时声明字符集，服务器才知道字面量按 UTF-8 解释；纯 ASCII 条件不带
+    const std::string charset = pieces.empty() ? std::string() : std::string(" CHARSET UTF-8");
+    if (!LB_ImapCommand(s, "SEARCH" + charset + " " + head, response, &pieces)) return LB_ReturnText(L"");
+    return LB_ReturnText(LB_ImapFormatSequenceNumbers(LB_ImapCollectSearchSequenceNumbers(response)));
 }
 
 bool IMAP_接收邮件(int index) {

@@ -72,7 +72,7 @@ const specs: HttpClientCommandSpec[] = [
     parameters: [...client, parameter('允许重定向', 'bool', '传真自动跟随 3xx 重定向，传假把 3xx 原样交给调用方。'), parameter('允许HTTPS降级HTTP', 'bool', '传真才允许 HTTPS 请求被重定向到 HTTP；默认假，防止协议降级。')], returnType: 'bool', returnLabel: '逻辑型', category: '安全'
   },
   {
-    name: 'HTTP客户端_设置代理', signature: 'HTTP客户端_设置代理(客户端, 模式, 代理地址, 绕过列表)', description: '配置代理模式：0 系统默认、1 直连、2 固定代理；固定代理必须提供地址。TLS 指纹客户端的固定代理支持 http:// 与 socks5://（或 socks5h://，域名由代理解析）并可用 设置代理凭据 认证；未设指纹的 WinHTTP 路径只支持 HTTP/HTTPS 代理、不支持 SOCKS。',
+    name: 'HTTP客户端_设置代理', signature: 'HTTP客户端_设置代理(客户端, 模式, 代理地址, 绕过列表)', description: '配置代理模式：0 系统默认、1 直连、2 固定代理；固定代理必须提供地址。固定代理地址支持 http://、socks5:// 与 socks5h://：TLS 指纹客户端由 libcurl 原生走 SOCKS5；未设指纹的纯 WinHTTP 路径由内置本地中继（127.0.0.1 随机端口）转发 SOCKS5，socks5:// 与 socks5h:// 都把主机名交给代理解析；该路径下回环目标仍直连、绕过列表对 SOCKS5 不生效；凭据用 设置代理凭据 或地址内联 user:pass@。',
     parameters: [...client, parameter('模式', 'int', '代理模式：0 使用系统默认配置，1 直连不经代理，2 固定代理地址。'), parameter('代理地址', 'wideString', '固定代理地址，模式为 2 时必须提供且不能含换行。'), parameter('绕过列表', 'wideString', '不走代理的域名或 IP 列表，格式遵循 WinHTTP；不需要时传空文本。')], returnType: 'bool', returnLabel: '逻辑型', category: '客户端',
     insertText: 'HTTP客户端_设置代理($1, 0, "", "")'
   },
@@ -82,11 +82,11 @@ const specs: HttpClientCommandSpec[] = [
     insertText: 'HTTP客户端_解析跳转链($1, "https://xhslink.com/xxxx", 10)'
   },
   {
-    name: 'HTTP客户端请求_设置代理', signature: 'HTTP客户端请求_设置代理(请求, 代理地址)', description: '为单个请求覆盖客户端代理（固定代理模式）；空文本恢复继承客户端代理。必须在实际开始前调用。地址支持 http:// 与 socks5://（SOCKS5 仅 TLS 指纹客户端生效；socks5h:// 由代理解析域名）。',
+    name: 'HTTP客户端请求_设置代理', signature: 'HTTP客户端请求_设置代理(请求, 代理地址)', description: '为单个请求覆盖客户端代理（固定代理模式）；空文本恢复继承客户端代理。必须在实际开始前调用。地址支持 http://、socks5:// 与 socks5h://：TLS 指纹客户端由 libcurl 原生走 SOCKS5；未设指纹的纯 WinHTTP 路径由内置本地中继转发 SOCKS5（主机名交给代理解析；回环目标直连，绕过列表不生效）。',
     parameters: [...request, parameter('代理地址', 'wideString', '本请求使用的固定代理地址，如 "http://代理主机:端口" 或 "socks5://代理主机:端口"；空文本表示继承客户端设置。')], returnType: 'bool', returnLabel: '逻辑型', category: '请求'
   },
   {
-    name: 'HTTP客户端请求_设置代理凭据', signature: 'HTTP客户端请求_设置代理凭据(请求, 用户名, 密码)', description: '为单个请求设置代理 Basic 凭据，优先于客户端代理凭据；凭据只驻留进程内存。',
+    name: 'HTTP客户端请求_设置代理凭据', signature: 'HTTP客户端请求_设置代理凭据(请求, 用户名, 密码)', description: '为单个请求设置代理凭据，优先于客户端代理凭据；凭据只驻留进程内存。HTTP(S) 代理按 Basic 认证消费；socks5:// 或 socks5h:// 代理按 RFC 1929 用户名密码认证消费——未设指纹客户端的纯 WinHTTP 路径同样可用（主机名交给代理解析）。',
     parameters: [...request, parameter('用户名', 'wideString', '代理认证用户名；空文本清除本请求的代理凭据覆盖。'), parameter('密码', 'wideString', '代理认证密码。')], returnType: 'bool', returnLabel: '逻辑型', category: '请求'
   },
   {
@@ -103,7 +103,7 @@ const specs: HttpClientCommandSpec[] = [
     parameters: [...client, parameter('用户名', 'wideString', 'HTTP Basic 服务器验证用户名，不得含控制字符。'), parameter('密码', 'wideString', 'HTTP Basic 服务器验证密码，不得含控制字符；只保存在内存中，不写入日志。')], returnType: 'bool', returnLabel: '逻辑型', category: '安全'
   },
   {
-    name: 'HTTP客户端_设置代理凭据', signature: 'HTTP客户端_设置代理凭据(客户端, 用户名, 密码)', description: '设置内存中的 HTTP Basic 代理凭据。',
+    name: 'HTTP客户端_设置代理凭据', signature: 'HTTP客户端_设置代理凭据(客户端, 用户名, 密码)', description: '设置内存中的代理凭据：HTTP(S) 代理按 Basic 认证消费；socks5:// 或 socks5h:// 代理按 RFC 1929 用户名密码认证消费——未设指纹客户端的纯 WinHTTP 路径同样可用（由内置本地中继转发，主机名交给代理解析）。优先级：请求级凭据 → 客户端级凭据 → 地址内联 user:pass@。',
     parameters: [...client, parameter('用户名', 'wideString', '代理 Basic 验证用户名，不得含控制字符。'), parameter('密码', 'wideString', '代理 Basic 验证密码，不得含控制字符；只保存在内存中。')], returnType: 'bool', returnLabel: '逻辑型', category: '安全'
   },
   {
@@ -379,7 +379,7 @@ export const HTTP_CLIENT_MODULE: LingBuilderModuleManifest = {
   schemaVersion: 2,
   id: 'lingbuilder.net.http-client',
   name: 'HTTP 客户端模块',
-  version: '2.3.0',
+  version: '2.4.0',
   minLingBuilderVersion: '0.2.8',
   category: '网络',
   description: '提供受管 WinHTTP HTTP/HTTPS 客户端、多请求并发、后台完成事件、代理与身份验证、TLS 证书策略、重定向、Cookie、压缩、文本/二进制/文件上传下载、资源限制和运行统计。',

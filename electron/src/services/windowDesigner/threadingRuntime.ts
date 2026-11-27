@@ -19,6 +19,23 @@ struct LingQueueItem {
     std::vector<unsigned char> bytes;
 };
 
+// 界面_执行并等待 的同步投递请求状态机（工作线程投递、界面线程执行、调用线程阻塞等待）。
+enum LingThreadUiSyncState {
+    LingThreadUiSyncPending = 0,    // 已入队，界面线程尚未开始执行
+    LingThreadUiSyncRunning = 1,    // 界面线程正在执行处理器
+    LingThreadUiSyncSucceeded = 2,  // 处理器已在界面线程执行完
+    LingThreadUiSyncFailed = 3,     // 处理器在界面线程抛出未处理异常
+    LingThreadUiSyncAbandoned = 4,  // 调用线程超时放弃，或窗口销毁时仍未执行
+    LingThreadUiSyncTimedOut = 5    // 只作等待结果返回：处理器已开始，但超过超时毫秒仍未结束
+};
+
+struct LingThreadUiSyncRequest {
+    LingThreadUiSyncState state = LingThreadUiSyncPending;
+    std::function<void()> handler;  // 只在界面线程执行
+    std::mutex mutex;
+    std::condition_variable changed;
+};
+
 class LingThreadProjectRuntime {
 public:
     static constexpr int Invalid = -1;
@@ -34,11 +51,14 @@ public:
         return runtime;
     }
 
-    long long RegisterOwner(std::function<void(long long)> notify) {
+    long long RegisterOwner(std::function<void(long long)> notify) { return RegisterOwner(std::move(notify), 0); }
+    // uiThreadId 是创建该 owner 窗口、负责排空其回调的界面线程；0 表示没有界面线程（无通知 owner）。
+    long long RegisterOwner(std::function<void(long long)> notify, unsigned long uiThreadId) {
         if (!notify) return 0;
         auto owner = std::make_shared<Owner>();
         owner->id = NewId(2);
         owner->notify = std::move(notify);
+        owner->uiThreadId = uiThreadId;
         std::lock_guard<std::mutex> lock(registryMutex_);
         owners_[owner->id] = owner;
         return owner->id;
@@ -47,11 +67,15 @@ public:
     void ShutdownOwner(long long ownerId) {
         auto owner = FindOwner(ownerId);
         if (!owner) return;
+        std::vector<std::shared_ptr<LingThreadUiSyncRequest>> syncRequests;
         {
             std::lock_guard<std::mutex> lock(owner->mutex);
             owner->alive = false;
             owner->callbacks.clear();
+            syncRequests.swap(owner->syncRequests);
         }
+        // 窗口销毁时仍阻塞在 界面_执行并等待 的工作线程全部置假并唤醒，它们结束后 owner->running 才会归零。
+        AbortSyncRequests(syncRequests);
         std::vector<std::shared_ptr<Task>> cancelled;
         std::vector<std::shared_ptr<Pool>> pools = SnapshotPools();
         for (const auto& pool : pools) {
@@ -197,6 +221,21 @@ public:
             };
         }
         return Enqueue(task);
+    }
+
+    // 界面_执行并等待：callerThreadId 是调用线程。界面线程自身调用时原地执行（投递回自己的消息队列必然自锁）；
+    // 受管工作线程把处理器投递到提交当前任务的窗口的界面线程，并阻塞到处理器返回、超时或窗口销毁。
+    template<class Work>
+    bool InvokeOnOwnerThread(unsigned long callerThreadId, int timeoutMs, Work&& work) {
+        using WorkType = typename std::decay<Work>::type;
+        WorkType handler = std::forward<Work>(work);
+        if (IsUiThread(callerThreadId)) {
+            try { (void)handler(); return true; }
+            catch (...) { return Fail(L"界面_执行并等待 的处理器发生未处理异常。"); }
+        }
+        auto owner = FindOwner(currentOwner_);
+        if (!owner) return Fail(L"界面_执行并等待 只能在受管工作处理器或界面线程中调用。");
+        return InvokeOwnerSync(owner, std::function<void()>(std::move(handler)), timeoutMs);
     }
 
     long long CurrentTask() const { return currentTask_; }
@@ -631,6 +670,8 @@ private:
     struct Owner {
         long long id = 0; bool alive = true; int running = 0;
         std::function<void(long long)> notify;
+        unsigned long uiThreadId = 0;
+        std::vector<std::shared_ptr<LingThreadUiSyncRequest>> syncRequests;
         std::mutex mutex; std::condition_variable idle; std::deque<std::function<void()>> callbacks;
     };
     struct Task {
@@ -754,11 +795,11 @@ private:
         int terminalState = Succeeded; std::wstring error;
         if (task->cancelRequested.load() || task->status.load() == CancellationRequested) { terminalState = Cancelled; error = L"任务在运行前已取消。"; }
         else {
-            task->status.store(Running); currentTask_ = task->id;
+            task->status.store(Running); currentTask_ = task->id; currentOwner_ = task->ownerId;
             try { task->execute(); if (task->cancelRequested.load() || task->status.load() == CancellationRequested) { terminalState = Cancelled; error = L"任务已协作取消。"; } }
             catch (const std::exception& exception) { terminalState = Failed; error = LingCppUtf8ToWide(exception.what()); }
             catch (...) { terminalState = Failed; error = L"工作处理器发生未知异常。"; }
-            currentTask_ = 0;
+            currentTask_ = 0; currentOwner_ = 0;
         }
         FinishTask(task, terminalState, error, true);
         {
@@ -807,6 +848,92 @@ private:
         if (notify) notify(ownerId);
     }
 
+    // 调用线程是否就是某个存活窗口 owner 的界面线程（窗口只能在创建它的线程上排空回调）。
+    bool IsUiThread(unsigned long threadId) const {
+        if (threadId == 0) return false;
+        std::lock_guard<std::mutex> lock(registryMutex_);
+        for (const auto& pair : owners_) if (pair.second->uiThreadId == threadId) return true;
+        return false;
+    }
+
+    // 把处理器登记进 owner 的界面回调队列并阻塞等待终态。登记与入队在同一临界区完成：
+    // 关窗置 alive 之后到达的请求立即失败；先到的请求必然被 ShutdownOwner 取走并作废。
+    bool InvokeOwnerSync(const std::shared_ptr<Owner>& owner, std::function<void()> handler, int timeoutMs) {
+        auto request = std::make_shared<LingThreadUiSyncRequest>();
+        request->handler = std::move(handler);
+        bool ownerAlive = true; bool hasUiThread = true;
+        std::function<void(long long)> notify;
+        {
+            std::lock_guard<std::mutex> lock(owner->mutex);
+            ownerAlive = owner->alive; hasUiThread = owner->uiThreadId != 0;
+            if (ownerAlive && hasUiThread) {
+                owner->syncRequests.push_back(request);
+                owner->callbacks.push_back([this, request]() { RunSyncRequest(request); });
+                notify = owner->notify;
+            }
+        }
+        if (!ownerAlive) return Fail(L"窗口已销毁，界面_执行并等待 未执行。");
+        if (!hasUiThread) return Fail(L"当前程序没有界面线程消息循环，界面_执行并等待 不可用。");
+        if (notify) notify(owner->id);
+        const LingThreadUiSyncState outcome = WaitSyncRequest(request, timeoutMs);
+        bool windowDestroyed = false;
+        {
+            std::lock_guard<std::mutex> lock(owner->mutex);
+            windowDestroyed = !owner->alive;
+            auto& requests = owner->syncRequests;
+            requests.erase(std::remove(requests.begin(), requests.end(), request), requests.end());
+        }
+        switch (outcome) {
+        case LingThreadUiSyncSucceeded: return true;
+        case LingThreadUiSyncFailed: return Fail(L"界面_执行并等待 的处理器发生未处理异常。");
+        case LingThreadUiSyncAbandoned: return windowDestroyed ? Fail(L"窗口已销毁，界面_执行并等待 未执行。") : Fail(L"界面_执行并等待 等待界面线程执行超时，处理器未执行。");
+        case LingThreadUiSyncTimedOut:
+        default: return Fail(L"界面_执行并等待 等待界面线程执行超时，处理器仍在界面线程执行。");
+        }
+    }
+
+    // 界面线程侧：执行一个同步请求并唤醒调用线程。已作废（超时放弃/窗口销毁）的请求直接跳过。
+    void RunSyncRequest(const std::shared_ptr<LingThreadUiSyncRequest>& request) const {
+        std::unique_lock<std::mutex> lock(request->mutex);
+        if (request->state != LingThreadUiSyncPending) return;
+        request->state = LingThreadUiSyncRunning;
+        std::function<void()> handler = std::move(request->handler);
+        lock.unlock();
+        bool succeeded = true;
+        try { handler(); }
+        catch (...) { succeeded = false; ReportError(L"界面线程同步处理器发生未处理异常。"); }
+        lock.lock();
+        request->state = succeeded ? LingThreadUiSyncSucceeded : LingThreadUiSyncFailed;
+        lock.unlock();
+        request->changed.notify_all();
+    }
+
+    // 调用线程侧：阻塞到处理器在界面线程执行完或超时，返回等待结果。
+    // 超时时请求若尚未开始就地作废，界面线程之后不会再执行它；已开始的处理器无法中断，会在界面线程继续执行完。
+    LingThreadUiSyncState WaitSyncRequest(const std::shared_ptr<LingThreadUiSyncRequest>& request, int timeoutMs) const {
+        std::unique_lock<std::mutex> lock(request->mutex);
+        auto finished = [&]() { return request->state == LingThreadUiSyncSucceeded || request->state == LingThreadUiSyncFailed || request->state == LingThreadUiSyncAbandoned; };
+        if (timeoutMs <= 0) { request->changed.wait(lock, finished); return request->state; }
+        if (request->changed.wait_for(lock, std::chrono::milliseconds(timeoutMs), finished)) return request->state;
+        if (request->state == LingThreadUiSyncPending) {
+            request->state = LingThreadUiSyncAbandoned;
+            return LingThreadUiSyncAbandoned;
+        }
+        return LingThreadUiSyncTimedOut;
+    }
+
+    // 窗口销毁：尚未执行的同步请求全部置假并唤醒调用线程；界面线程正在执行的那个由它自己收尾。
+    void AbortSyncRequests(const std::vector<std::shared_ptr<LingThreadUiSyncRequest>>& requests) const {
+        for (const auto& request : requests) {
+            {
+                std::lock_guard<std::mutex> lock(request->mutex);
+                if (request->state != LingThreadUiSyncPending) continue;
+                request->state = LingThreadUiSyncAbandoned;
+            }
+            request->changed.notify_all();
+        }
+    }
+
     mutable std::mutex registryMutex_;
     mutable std::mutex errorMutex_;
     mutable std::wstring lastError_;
@@ -821,6 +948,8 @@ private:
     std::unordered_map<long long, std::shared_ptr<ManagedSemaphore>> semaphores_;
     std::unordered_map<long long, std::shared_ptr<ManagedQueue>> queues_;
     inline static thread_local long long currentTask_ = 0;
+    // 当前线程归属的窗口 owner：受管工作处理器内为提交任务的窗口，界面线程与无主线程为 0。
+    inline static thread_local long long currentOwner_ = 0;
     inline static thread_local bool queueLastDequeueOk_ = false;
 };`;
 
@@ -834,22 +963,32 @@ static void LingThreadPlatformReportError(const std::wstring& message) {
 
 static long long LingThreadRegisterWindowOwner(HWND window) {
     if (!window) return 0;
+    // 窗口只能在创建它的线程上排空回调：登记线程编号，供 界面_执行并等待 判断调用方是否已是界面线程。
     return LingThreadProjectRuntime::Instance().RegisterOwner([window](long long ownerId) {
         const unsigned long long generation = static_cast<unsigned long long>(ownerId);
         PostMessageW(window, WM_LINGBUILDER_THREAD_UI_UPDATE,
             static_cast<WPARAM>(generation & 0xffffffffULL),
             static_cast<LPARAM>((generation >> 32) & 0xffffffffULL));
-    });
+    }, static_cast<unsigned long>(GetCurrentThreadId()));
 }
 
 // 控制台等无窗口程序的 owner 注册：notify 为空操作，任务状态/等待/队列族全部可用；
 // 完成处理器不会被排空，无窗口程序应以「线程_提交 + 线程_等待」取结果，不要依赖完成处理器。
+// 没有界面线程：界面_执行并等待 在任何线程调用都立即返回假。
 static long long LingThreadRegisterHeadlessOwner() {
     return LingThreadProjectRuntime::Instance().RegisterOwner([](long long) {});
 }
 
 static void LingThreadDrainWindowCallbacks(long long ownerId) {
     LingThreadProjectRuntime::Instance().DrainOwnerCallbacks(ownerId);
+}
+
+// 界面_执行并等待(&处理器, 超时毫秒)：与 线程_提交完成 的完成处理器共用同一条通道——
+// 请求进入 owner 回调队列，WM_LINGBUILDER_THREAD_UI_UPDATE 到达后由 LingThreadDrainWindowCallbacks 执行。
+// 生成器把处理器展开为捕获窗口 this 的 lambda，调用形态为 界面_执行并等待(超时毫秒, lambda)。
+template<class Work>
+static bool 界面_执行并等待(int timeoutMs, Work&& work) {
+    return LingThreadProjectRuntime::Instance().InvokeOnOwnerThread(static_cast<unsigned long>(GetCurrentThreadId()), timeoutMs, std::forward<Work>(work));
 }
 
 static const wchar_t* LingQueueReturnText(std::wstring value) {

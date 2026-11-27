@@ -30,6 +30,577 @@ export function generateHttpClientGlobalMethodDeclarations(enabledModules: Insta
 }
 
 const HTTP_CLIENT_RUNTIME = String.raw`
+#pragma comment(lib, "ws2_32.lib")
+
+// ================= 本地 SOCKS5→HTTP 中继（未设 TLS 指纹的纯 WinHTTP 路径 SOCKS5 支持） =================
+// WinHTTP 本身不认 socks5:// 代理地址（实测 12029，代理侧零连接）。设了 TLS 指纹的客户端走
+// libcurl-impersonate 原生 SOCKS5；未设指纹的客户端由本类在 127.0.0.1 随机端口起一个本地 HTTP 代理：
+// 把 WinHTTP 的明文代理请求改写 origin-form、把 CONNECT 变成隧道，再经 SOCKS5（RFC 1928/1929，
+// 无认证或用户名密码）交给真实代理。中继失败（握手/认证/REP）记入 Failure 队列，由 Execute 按
+// 目标键回填到 HTTP客户端_取请求错误 的中文错误通道。实测与取舍（Windows 11 26300 探针）：
+//   - WinHTTP 对回环目标（127/8、localhost）无条件直连，绕过列表改不掉——SOCKS5 路径下回环目标继续直连；
+//   - socks5:// 与 socks5h:// 都按「主机名交给代理解析」处理（与 curl 的 socks5:// 本地解析不同）；
+//   - 明文请求经代理是绝对 URI 请求行，HTTPS 是 CONNECT host:port；
+//   - 同一会话的明文请求会复用代理 TCP 连接（实测 3 请求 1 连接）；中继对请求与响应两侧都改写
+//     Connection: close 后 WinHTTP 每请求新开连接（实测 3 请求 3 连接），因此中继入站连接数=明文请求数；
+//   - CONNECT 被代理回 502 时 WinHTTP 把它当请求响应（状态 502、正文可读），代理静默关闭给 12152。
+// 线程模型：监听与每连接线程一律 detach，只持有中继自身的 shared_ptr，不碰运行时对象、不 join、
+// 不阻止进程退出；WSAStartup 由中继惰性调用一次且永不 WSACleanup（进程内长活，无泄漏窗口）。
+// 中继不做代理鉴权：只监听 127.0.0.1 随机端口、随客户端存活，本机其它进程在其存活期间可以借用。
+class LingHttpClientSocks5Relay : public std::enable_shared_from_this<LingHttpClientSocks5Relay> {
+public:
+    struct Config {
+        std::wstring proxyHost;
+        unsigned short proxyPort = 1080;
+        std::string user, password;
+        int connectTimeoutMs = 15000;
+        int receiveTimeoutMs = 30000;
+    };
+    struct Failure { long long sequence = 0; std::wstring target; std::wstring message; int code = 0; };
+
+    static bool IsSocksAddress(const std::wstring& address) { const std::wstring lower = Lower(address); return lower.rfind(L"socks5://", 0) == 0 || lower.rfind(L"socks5h://", 0) == 0; }
+
+    // [user:pass@]host[:port]，端口缺省 1080；socks5:// 与 socks5h:// 同义（都由代理解析主机名）。
+    static bool ParseAddress(const std::wstring& address, Config& config, std::wstring& error) {
+        config = Config();
+        error.clear();
+        const std::wstring lower = Lower(address);
+        const size_t schemeEnd = lower.rfind(L"://");
+        if (schemeEnd == std::wstring::npos) { error = L"SOCKS5 代理地址无效：" + address; return false; }
+        std::wstring rest = address.substr(schemeEnd + 3);
+        const size_t cutAt = rest.find_first_of(L"/\\ \t");
+        if (cutAt != std::wstring::npos) rest.resize(cutAt);
+        const size_t userInfoEnd = rest.rfind(L'@');
+        if (userInfoEnd != std::wstring::npos) {
+            const std::wstring userInfo = rest.substr(0, userInfoEnd);
+            rest = rest.substr(userInfoEnd + 1);
+            const size_t splitAt = userInfo.find(L':');
+            config.user = Utf8(splitAt == std::wstring::npos ? userInfo : userInfo.substr(0, splitAt));
+            if (splitAt != std::wstring::npos) config.password = Utf8(userInfo.substr(splitAt + 1));
+        }
+        std::wstring host = rest;
+        int port = 1080;
+        bool portGiven = false;
+        if (!rest.empty() && rest.front() == L'[') {
+            const size_t closeAt = rest.find(L']');
+            if (closeAt == std::wstring::npos) { error = L"SOCKS5 代理地址无效：" + address; return false; }
+            host = rest.substr(1, closeAt - 1);
+            if (closeAt + 1 < rest.size()) {
+                if (rest[closeAt + 1] != L':') { error = L"SOCKS5 代理地址无效：" + address; return false; }
+                port = ParsePortNumber(rest.substr(closeAt + 2));
+                portGiven = true;
+            }
+        } else {
+            const size_t colonAt = rest.rfind(L':');
+            if (colonAt != std::wstring::npos) { host = rest.substr(0, colonAt); port = ParsePortNumber(rest.substr(colonAt + 1)); portGiven = true; }
+        }
+        if (host.empty() || (portGiven && (port < 1 || port > 65535))) { error = L"SOCKS5 代理地址无效：" + address; return false; }
+        config.proxyHost = host;
+        config.proxyPort = static_cast<unsigned short>(port);
+        return true;
+    }
+
+    static bool Start(const Config& config, std::shared_ptr<LingHttpClientSocks5Relay>& relay, std::wstring& error) {
+        relay.reset();
+        EnsureWinsock();
+        auto instance = std::make_shared<LingHttpClientSocks5Relay>();
+        instance->config_ = config;
+        const SOCKET listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (listener == INVALID_SOCKET) { error = L"SOCKS5 中继启动失败（系统错误码 " + std::to_wstring(WSAGetLastError()) + L"）"; return false; }
+        sockaddr_in bound = {};
+        bound.sin_family = AF_INET;
+        bound.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        bound.sin_port = 0;
+        int boundLength = static_cast<int>(sizeof(bound));
+        if (bind(listener, reinterpret_cast<sockaddr*>(&bound), sizeof(bound)) != 0 || listen(listener, 64) != 0 || getsockname(listener, reinterpret_cast<sockaddr*>(&bound), &boundLength) != 0) {
+            const int code = WSAGetLastError();
+            closesocket(listener);
+            error = L"SOCKS5 中继启动失败（系统错误码 " + std::to_wstring(code) + L"）";
+            return false;
+        }
+        instance->listener_ = listener;
+        instance->port_ = ntohs(bound.sin_port);
+        relay = instance;
+        std::thread([instance]() { instance->AcceptLoop(); }).detach();
+        return true;
+    }
+
+    // 幂等：关监听套接字，并对全部在途套接字 shutdown(SD_BOTH)（closesocket 仍由持有线程自己做）。
+    void Stop() {
+        bool expected = false;
+        if (!stopped_.compare_exchange_strong(expected, true)) return;
+        SOCKET listener = INVALID_SOCKET;
+        { std::lock_guard<std::mutex> lock(socketsMutex_); std::swap(listener, listener_); }
+        if (listener != INVALID_SOCKET) { shutdown(listener, SD_BOTH); closesocket(listener); }
+        std::set<SOCKET> sockets;
+        { std::lock_guard<std::mutex> lock(socketsMutex_); sockets.swap(activeSockets_); }
+        for (const SOCKET item : sockets) shutdown(item, SD_BOTH);
+    }
+
+    unsigned short Port() const { return port_; }
+    bool IsStopped() const { return stopped_.load(); }
+    bool Matches(const Config& config) const { return !stopped_.load() && config.proxyHost == config_.proxyHost && config.proxyPort == config_.proxyPort && config.user == config_.user && config.password == config_.password; }
+    // 描述不含凭据（错误文案里要展示给用户）。
+    std::wstring Description() const { return L"socks5://" + config_.proxyHost + L":" + std::to_wstring(config_.proxyPort); }
+    long long LastFailureSequence() const { std::lock_guard<std::mutex> lock(failuresMutex_); return failures_.empty() ? 0 : failures_.back().sequence; }
+    std::vector<Failure> FailuresAfter(long long sequence) const { std::lock_guard<std::mutex> lock(failuresMutex_); std::vector<Failure> result; for (const Failure& item : failures_) if (item.sequence > sequence) result.push_back(item); return result; }
+
+    static std::wstring Lower(const std::wstring& value) { std::wstring result = value; std::transform(result.begin(), result.end(), result.begin(), [](wchar_t ch) { return static_cast<wchar_t>(towlower(ch)); }); return result; }
+    static std::string Utf8(const std::wstring& value) { if (value.empty()) return {}; const int size = WideCharToMultiByte(CP_UTF8, 0, value.c_str(), -1, nullptr, 0, nullptr, nullptr); if (size <= 1) return {}; std::string output(static_cast<size_t>(size), '\0'); if (WideCharToMultiByte(CP_UTF8, 0, value.c_str(), -1, output.data(), size, nullptr, nullptr) != size) return {}; output.resize(static_cast<size_t>(size - 1)); return output; }
+    static std::wstring Utf8ToWide(const std::string& value) { if (value.empty()) return {}; const int length = MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), nullptr, 0); if (length <= 0) return {}; std::wstring result(static_cast<size_t>(length), L'\0'); MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), result.data(), length); return result; }
+
+private:
+    static void EnsureWinsock() { static std::once_flag once; std::call_once(once, []() { WSADATA data = {}; WSAStartup(MAKEWORD(2, 2), &data); }); }
+    static int ParsePortNumber(const std::wstring& text) {
+        if (text.empty() || text.size() > 5) return -1;
+        int value = 0;
+        for (const wchar_t ch : text) { if (ch < L'0' || ch > L'9') return -1; value = value * 10 + static_cast<int>(ch - L'0'); }
+        return value;
+    }
+
+    void AcceptLoop() {
+        const std::shared_ptr<LingHttpClientSocks5Relay> self = shared_from_this();
+        while (!stopped_.load()) {
+            const SOCKET client = accept(listener_, nullptr, nullptr);
+            if (client == INVALID_SOCKET) break;
+            if (stopped_.load()) { closesocket(client); break; }
+            RegisterSocket(client);
+            std::thread([self, client]() { self->HandleConnection(client); }).detach();
+        }
+    }
+
+    // [host]:port → host + port（IPv6 去方括号）；CONNECT 端口缺省 443，明文缺省 80。
+    static bool ParseHostPort(const std::wstring& authority, int defaultPort, std::wstring& host, int& port) {
+        port = defaultPort;
+        if (authority.empty()) return false;
+        if (authority.front() == L'[') {
+            const size_t closeAt = authority.find(L']');
+            if (closeAt == std::wstring::npos) return false;
+            host = authority.substr(1, closeAt - 1);
+            const std::wstring tail = authority.substr(closeAt + 1);
+            if (!tail.empty()) {
+                if (tail.front() != L':' || (port = ParsePortNumber(tail.substr(1))) < 1) return false;
+            }
+        } else {
+            const size_t colonAt = authority.rfind(L':');
+            if (colonAt != std::wstring::npos) {
+                if ((port = ParsePortNumber(authority.substr(colonAt + 1))) < 1) return false;
+                host = authority.substr(0, colonAt);
+            } else {
+                host = authority;
+            }
+        }
+        return !host.empty();
+    }
+
+    // 读到 \r\n\r\n 为止（上限 64KB、15 秒），多余字节进 remainder（明文请求正文）。
+    static bool ReadRequestHead(SOCKET client, std::string& head, std::string& remainder) {
+        char buffer[8 * 1024];
+        for (;;) {
+            const size_t end = head.find("\r\n\r\n");
+            if (end != std::string::npos) { remainder = head.substr(end + 4); head.resize(end); return true; }
+            if (head.size() > 64 * 1024) return false;
+            const int received = recv(client, buffer, sizeof(buffer), 0);
+            if (received <= 0) return false;
+            head.append(buffer, buffer + received);
+        }
+    }
+
+    static std::string LowerAscii(const std::string& value) { std::string result = value; std::transform(result.begin(), result.end(), result.begin(), [](char ch) { return static_cast<char>(tolower(static_cast<unsigned char>(ch))); }); return result; }
+
+    // 删掉 connection / proxy-connection / keep-alive 行并追加 Connection: close（行均以 \r\n 结尾返回）。
+    static std::string StripHopByHopAndAppendClose(const std::string& head) {
+        std::string output;
+        size_t lineStart = 0;
+        while (lineStart < head.size()) {
+            size_t lineEnd = head.find('\r', lineStart);
+            if (lineEnd == std::string::npos || lineEnd + 1 >= head.size() || head[lineEnd + 1] != '\n') lineEnd = head.size();
+            const std::string line = head.substr(lineStart, lineEnd - lineStart);
+            const std::string lower = LowerAscii(line);
+            if (lower.rfind("connection:", 0) != 0 && lower.rfind("proxy-connection:", 0) != 0 && lower.rfind("keep-alive:", 0) != 0) { output += line; output += "\r\n"; }
+            lineStart = lineEnd >= head.size() ? head.size() : lineEnd + 2;
+        }
+        output += "Connection: close\r\n";
+        return output;
+    }
+
+    // 解析入站代理请求行：CONNECT host:port（端口缺省 443）原样隧道；绝对 URI http://（端口缺省 80）
+    // 改写 origin-form 请求行 + 其余头原样（hop-by-hop 头删除并追加 Connection: close）；其它回 400。
+    static bool ParseInboundRequest(const std::string& head, bool& isConnect, std::wstring& targetHost, int& targetPort, std::string& rewrittenHead) {
+        isConnect = false;
+        rewrittenHead.clear();
+        const size_t lineEnd = head.find("\r\n");
+        if (lineEnd == std::string::npos) return false;
+        const std::string line = head.substr(0, lineEnd);
+        const std::string lowerLine = LowerAscii(line);
+        if (lowerLine.rfind("connect ", 0) == 0) {
+            isConnect = true;
+            const size_t spaceAt = line.find(' ');
+            const size_t versionAt = line.find(' ', spaceAt + 1);
+            if (spaceAt == std::string::npos || versionAt == std::string::npos) return false;
+            std::wstring wideAuthority = Utf8ToWide(line.substr(spaceAt + 1, versionAt - spaceAt - 1));
+            return ParseHostPort(wideAuthority, 443, targetHost, targetPort);
+        }
+        const size_t methodEnd = line.find(' ');
+        const size_t targetEnd = methodEnd == std::string::npos ? std::string::npos : line.find(' ', methodEnd + 1);
+        if (methodEnd == std::string::npos || targetEnd == std::string::npos) return false;
+        const std::string absolute = line.substr(methodEnd + 1, targetEnd - methodEnd - 1);
+        if (LowerAscii(absolute).rfind("http://", 0) != 0) return false;
+        const std::string afterScheme = absolute.substr(7);
+        const size_t slashAt = afterScheme.find('/');
+        const std::string authority = slashAt == std::string::npos ? afterScheme : afterScheme.substr(0, slashAt);
+        const std::string originPath = slashAt == std::string::npos ? "/" : afterScheme.substr(slashAt);
+        if (!ParseHostPort(Utf8ToWide(authority), 80, targetHost, targetPort)) return false;
+        rewrittenHead = StripHopByHopAndAppendClose(line.substr(0, methodEnd) + " " + originPath + " " + line.substr(targetEnd + 1) + "\r\n" + head.substr(lineEnd + 2)) + "\r\n";
+        return true;
+    }
+
+    static void SetSocketTimeout(SOCKET socketValue, int timeoutMs) {
+        const DWORD timeout = static_cast<DWORD>(timeoutMs < 100 ? 100 : timeoutMs);
+        setsockopt(socketValue, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+        setsockopt(socketValue, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+    }
+
+    static bool SendAll(SOCKET socketValue, const char* data, int length, std::wstring& message, int& code) {
+        int sentTotal = 0;
+        while (sentTotal < length) {
+            const int chunk = send(socketValue, data + sentTotal, length - sentTotal, 0);
+            if (chunk > 0) { sentTotal += chunk; continue; }
+            message = L"SOCKS5 代理握手失败：连接被代理关闭。";
+            code = 12029;
+            return false;
+        }
+        return true;
+    }
+
+    static bool ReceiveAll(SOCKET socketValue, unsigned char* buffer, int length, std::wstring& message, int& code) {
+        int received = 0;
+        while (received < length) {
+            const int chunk = recv(socketValue, reinterpret_cast<char*>(buffer + received), length - received, 0);
+            if (chunk > 0) { received += chunk; continue; }
+            if (chunk < 0) { const int error = WSAGetLastError(); if (error == WSAEWOULDBLOCK || error == WSAETIMEDOUT) { message = L"SOCKS5 代理握手超时。"; code = 12002; return false; } }
+            message = L"SOCKS5 代理握手失败：连接被代理关闭。";
+            code = 12029;
+            return false;
+        }
+        return true;
+    }
+
+    SOCKET ConnectAddressWithTimeout(const addrinfo* item, std::wstring& message, int& code) {
+        const SOCKET candidate = socket(item->ai_family, item->ai_socktype, item->ai_protocol);
+        if (candidate == INVALID_SOCKET) { const int error = WSAGetLastError(); message = L"SOCKS5 代理连接失败（系统错误码 " + std::to_wstring(error) + L"）"; code = error; return INVALID_SOCKET; }
+        u_long nonBlocking = 1;
+        ioctlsocket(candidate, FIONBIO, &nonBlocking);
+        const int connectResult = connect(candidate, item->ai_addr, static_cast<int>(item->ai_addrlen));
+        if (connectResult == 0) { u_long blocking = 0; ioctlsocket(candidate, FIONBIO, &blocking); return candidate; }
+        const int connectError = WSAGetLastError();
+        if (connectError == WSAEWOULDBLOCK) {
+            fd_set writeSet, errorSet;
+            FD_ZERO(&writeSet); FD_ZERO(&errorSet);
+            FD_SET(candidate, &writeSet); FD_SET(candidate, &errorSet);
+            const int timeoutMs = config_.connectTimeoutMs;
+            timeval timeout = { timeoutMs / 1000, (timeoutMs % 1000) * 1000 };
+            const int ready = select(0, nullptr, &writeSet, &errorSet, &timeout);
+            if (ready == 0) {
+                closesocket(candidate);
+                message = L"SOCKS5 代理连接超时（" + std::to_wstring(timeoutMs) + L" 毫秒）。";
+                code = 12002;
+                return INVALID_SOCKET;
+            }
+            int soError = 0;
+            int soLength = sizeof(soError);
+            getsockopt(candidate, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&soError), &soLength);
+            if (ready > 0 && soError == 0) { u_long blocking = 0; ioctlsocket(candidate, FIONBIO, &blocking); return candidate; }
+            const int reported = soError != 0 ? soError : connectError;
+            closesocket(candidate);
+            message = L"SOCKS5 代理连接失败（系统错误码 " + std::to_wstring(reported) + L"）";
+            code = reported;
+            return INVALID_SOCKET;
+        }
+        closesocket(candidate);
+        message = L"SOCKS5 代理连接失败（系统错误码 " + std::to_wstring(connectError) + L"）";
+        code = connectError;
+        return INVALID_SOCKET;
+    }
+
+    // SOCKS5 握手（RFC 1928）：问候（无认证 / 用户名密码）→ RFC 1929（代理点名 0x02 且有凭据时）→
+    // CONNECT（IPv4/IPv6 字面量走 ATYP 1/4，域名走 3 交给代理解析；应答 BND.ADDR/BND.PORT 必须读完）。
+    bool HandshakeSocks(SOCKET upstream, const std::string& hostUtf8, int targetPort, std::wstring& message, int& code) {
+        const bool hasAuth = !config_.user.empty();
+        std::vector<unsigned char> greeting;
+        greeting.push_back(5);
+        greeting.push_back(hasAuth ? 2 : 1);
+        greeting.push_back(0);
+        if (hasAuth) greeting.push_back(2);
+        unsigned char reply[2] = {};
+        if (!SendAll(upstream, reinterpret_cast<const char*>(greeting.data()), static_cast<int>(greeting.size()), message, code)) return false;
+        if (!ReceiveAll(upstream, reply, 2, message, code)) return false;
+        if (reply[0] == 'H' || reply[0] == 'h') { message = L"SOCKS5 代理握手失败：对端应答的是 HTTP 而不是 SOCKS5"; code = 12029; return false; }
+        if (reply[0] != 5) { message = L"SOCKS5 代理握手失败：代理应答的协议版本为 " + std::to_wstring(reply[0]) + L"（应为 5）。"; code = 12029; return false; }
+        if (reply[1] == 2) {
+            if (!hasAuth) { message = L"SOCKS5 代理要求用户名密码认证，请先用 HTTP客户端_设置代理凭据 或 HTTP客户端请求_设置代理凭据 提供凭据。"; code = 12015; return false; }
+            if (config_.user.size() > 255 || config_.password.size() > 255) { message = L"SOCKS5 代理认证失败（用户名或密码超过 255 字节上限）。"; code = 12015; return false; }
+            std::vector<unsigned char> auth;
+            auth.push_back(1);
+            auth.push_back(static_cast<unsigned char>(config_.user.size()));
+            auth.insert(auth.end(), config_.user.begin(), config_.user.end());
+            auth.push_back(static_cast<unsigned char>(config_.password.size()));
+            auth.insert(auth.end(), config_.password.begin(), config_.password.end());
+            if (!SendAll(upstream, reinterpret_cast<const char*>(auth.data()), static_cast<int>(auth.size()), message, code)) return false;
+            unsigned char authReply[2] = {};
+            if (!ReceiveAll(upstream, authReply, 2, message, code)) return false;
+            if (authReply[0] != 1 || authReply[1] != 0) { message = L"SOCKS5 代理认证失败（用户名或密码错误）。"; code = 12015; return false; }
+        } else if (reply[1] != 0) {
+            message = L"SOCKS5 代理不接受任何认证方式（无认证与用户名密码均被拒绝）。";
+            code = 12029;
+            return false;
+        }
+        std::vector<unsigned char> command;
+        command.push_back(5);
+        command.push_back(1);
+        command.push_back(0);
+        unsigned char binary[16] = {};
+        if (hostUtf8.empty() || hostUtf8.size() > 255) { message = L"SOCKS5 代理地址无效：目标主机名超长。"; code = 87; return false; }
+        if (inet_pton(AF_INET, hostUtf8.c_str(), binary) == 1) {
+            command.push_back(1);
+            command.insert(command.end(), binary, binary + 4);
+        } else if (inet_pton(AF_INET6, hostUtf8.c_str(), binary) == 1) {
+            command.push_back(4);
+            command.insert(command.end(), binary, binary + 16);
+        } else {
+            command.push_back(3);
+            command.push_back(static_cast<unsigned char>(hostUtf8.size()));
+            command.insert(command.end(), hostUtf8.begin(), hostUtf8.end());
+        }
+        command.push_back(static_cast<unsigned char>((targetPort >> 8) & 0xff));
+        command.push_back(static_cast<unsigned char>(targetPort & 0xff));
+        if (!SendAll(upstream, reinterpret_cast<const char*>(command.data()), static_cast<int>(command.size()), message, code)) return false;
+        unsigned char head[4] = {};
+        if (!ReceiveAll(upstream, head, 4, message, code)) return false;
+        if (head[0] != 5) { message = L"SOCKS5 代理握手失败：代理应答的协议版本为 " + std::to_wstring(head[0]) + L"（应为 5）。"; code = 12029; return false; }
+        int bindLength = 0;
+        if (head[3] == 1) bindLength = 4;
+        else if (head[3] == 4) bindLength = 16;
+        else if (head[3] == 3) { unsigned char lengthByte = 0; if (!ReceiveAll(upstream, &lengthByte, 1, message, code)) return false; bindLength = static_cast<int>(lengthByte); }
+        else { message = L"SOCKS5 代理握手失败：代理应答的地址类型无法识别。"; code = 12029; return false; }
+        if (bindLength > 0) { std::vector<unsigned char> bindAddress(static_cast<size_t>(bindLength)); if (!ReceiveAll(upstream, bindAddress.data(), bindLength, message, code)) return false; }
+        unsigned char bindPort[2] = {};
+        if (!ReceiveAll(upstream, bindPort, 2, message, code)) return false;
+        // BND.ADDR/BND.PORT 读完后再判 REP：拒绝应答也不能留下未消费字节。
+        if (head[1] != 0) { message = L"SOCKS5 代理拒绝连接（REP=" + std::to_wstring(head[1]) + L"）"; code = 12029; return false; }
+        return true;
+    }
+
+    SOCKET ConnectThroughSocks(const std::wstring& targetHost, int targetPort, std::wstring& message, int& code) {
+        const std::string hostUtf8 = Utf8(targetHost);
+        const std::string proxyHostUtf8 = Utf8(config_.proxyHost);
+        addrinfo hints = {};
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_STREAM;
+        addrinfo* resolved = nullptr;
+        const std::string proxyPortText = std::to_string(config_.proxyPort);
+        if (proxyHostUtf8.empty() || getaddrinfo(proxyHostUtf8.c_str(), proxyPortText.c_str(), &hints, &resolved) != 0 || !resolved) {
+            message = L"SOCKS5 代理主机名解析失败。";
+            code = 11001;
+            return INVALID_SOCKET;
+        }
+        SOCKET upstream = INVALID_SOCKET;
+        for (const addrinfo* item = resolved; item && upstream == INVALID_SOCKET; item = item->ai_next) {
+            upstream = ConnectAddressWithTimeout(item, message, code);
+            if (upstream == INVALID_SOCKET && message.rfind(L"SOCKS5 代理连接超时", 0) == 0) break; // 超时不逐地址重试
+        }
+        freeaddrinfo(resolved);
+        if (upstream == INVALID_SOCKET) return INVALID_SOCKET;
+        RegisterSocket(upstream);
+        SetSocketTimeout(upstream, config_.connectTimeoutMs);
+        if (!HandshakeSocks(upstream, hostUtf8, targetPort, message, code)) {
+            UnregisterSocket(upstream);
+            closesocket(upstream);
+            return INVALID_SOCKET;
+        }
+        return upstream;
+    }
+
+    static void SendSimpleResponse(SOCKET client, const char* status, const std::wstring& message) {
+        const std::string body = Utf8(message);
+        std::string response = std::string("HTTP/1.1 ") + status + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
+        send(client, response.data(), static_cast<int>(response.size()), 0);
+        shutdown(client, SD_BOTH);
+    }
+
+    // 套接字一律「先从在途表摘掉、再 closesocket」：Stop() 会对在途表里的句柄调 shutdown，
+    // 已关闭的句柄值可能已被本进程别的连接复用，不能留在表里。
+    void HandleConnection(SOCKET client) {
+        SetSocketTimeout(client, 15000); // 读请求头上限 15 秒
+        std::string head, remainder, rewrittenHead;
+        bool isConnect = false;
+        std::wstring targetHost;
+        int targetPort = 0;
+        if (!ReadRequestHead(client, head, remainder) || !ParseInboundRequest(head, isConnect, targetHost, targetPort, rewrittenHead)) {
+            RecordFailure(L"", L"SOCKS5 中继收到无法解析的代理请求行。", 87);
+            SendSimpleResponse(client, "400 Bad Request", L"SOCKS5 中继收到无法解析的代理请求行。");
+            UnregisterSocket(client);
+            closesocket(client);
+            return;
+        }
+        std::wstring message;
+        int code = 0;
+        const SOCKET upstream = ConnectThroughSocks(targetHost, targetPort, message, code);
+        if (upstream == INVALID_SOCKET) {
+            RecordFailure(targetHost + L":" + std::to_wstring(targetPort), message, code);
+            SendSimpleResponse(client, "502 Bad Gateway", message);
+            UnregisterSocket(client);
+            closesocket(client);
+            return;
+        }
+        // 泵阶段空闲上限：max(600000, 接收超时 + 10000)——慢速大响应不被掐断，死连接不永久占线程。
+        const int pumpTimeout = (std::max)(600000, config_.receiveTimeoutMs + 10000);
+        SetSocketTimeout(client, pumpTimeout);
+        SetSocketTimeout(upstream, pumpTimeout);
+        if (isConnect) {
+            static const char established[] = "HTTP/1.1 200 Connection established\r\n\r\n";
+            if (send(client, established, static_cast<int>(sizeof(established) - 1), 0) <= 0) {
+                UnregisterSocket(client);
+                UnregisterSocket(upstream);
+                closesocket(client);
+                closesocket(upstream);
+                return;
+            }
+            StartPump(client, upstream, false);
+            return;
+        }
+        // 明文：改写后的请求头（含 Connection: close）+ 早收到的正文字节先发给源站。
+        if (!SendAll(upstream, rewrittenHead.data(), static_cast<int>(rewrittenHead.size()), message, code) || (!remainder.empty() && !SendAll(upstream, remainder.data(), static_cast<int>(remainder.size()), message, code))) {
+            RecordFailure(targetHost + L":" + std::to_wstring(targetPort), message, code);
+            SendSimpleResponse(client, "502 Bad Gateway", message);
+            UnregisterSocket(client);
+            UnregisterSocket(upstream);
+            closesocket(client);
+            closesocket(upstream);
+            return;
+        }
+        StartPump(client, upstream, true);
+    }
+
+    struct PumpSession {
+        std::shared_ptr<LingHttpClientSocks5Relay> relay;
+        SOCKET client = INVALID_SOCKET;
+        SOCKET upstream = INVALID_SOCKET;
+        std::mutex mutex;
+        int remainingDirections = 2;
+
+        // 两个方向都收尾后，由最后退出的线程把两侧套接字各关闭一次（先摘出在途表）。
+        void Finish(SOCKET first, SOCKET second) {
+            bool last = false;
+            { std::lock_guard<std::mutex> lock(mutex); last = --remainingDirections == 0; }
+            if (!last) return;
+            relay->UnregisterSocket(first);
+            relay->UnregisterSocket(second);
+            CloseAll();
+        }
+        void CloseAll() {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (client != INVALID_SOCKET) { closesocket(client); client = INVALID_SOCKET; }
+            if (upstream != INVALID_SOCKET) { closesocket(upstream); upstream = INVALID_SOCKET; }
+        }
+    };
+
+    void StartPump(SOCKET client, SOCKET upstream, bool plaintext) {
+        auto session = std::make_shared<PumpSession>();
+        session->relay = shared_from_this();
+        session->client = client;
+        session->upstream = upstream;
+        std::thread([session, client, upstream]() { PumpOneDirection(session, client, upstream, false); }).detach();
+        std::thread([session, client, upstream, plaintext]() { PumpOneDirection(session, upstream, client, plaintext); }).detach();
+    }
+
+    // 阻塞套接字的 send 也可能只发出一部分：按已发送字节数循环发完，返回是否全部发出。
+    static bool SendChunkAll(SOCKET to, const char* data, int length) {
+        int sentTotal = 0;
+        while (sentTotal < length) {
+            const int chunk = send(to, data + sentTotal, length - sentTotal, 0);
+            if (chunk <= 0) return false;
+            sentTotal += chunk;
+        }
+        return true;
+    }
+
+    // 单向泵：EOF/错误即退出。套接字只在 Finish 的 CloseAll 里各关闭一次——任何一侧先行 closesocket，
+    // 都会让另一方向的线程对已失效句柄调 shutdown，句柄值被复用时还会重复关闭别的连接。
+    // 正常 EOF 只向对端传播半关闭（隧道另一方向继续流；客户端发完请求就半关时，响应仍能送回）：
+    //   closeClientOnFinish（明文 源站→客户端）在源站读完后对客户端侧整关——这是连接复用双向兜底的另一半；
+    //   其余情况 shutdown(to, SD_SEND)。异常收尾（recv/send 失败或超时）才把两侧都 shutdown，唤醒另一个方向的线程。
+    static void PumpOneDirection(const std::shared_ptr<PumpSession>& session, SOCKET from, SOCKET to, bool closeClientOnFinish) {
+        char buffer[16 * 1024];
+        std::string pending;
+        bool headerDone = !closeClientOnFinish;
+        bool failed = false;
+        for (;;) {
+            const int received = recv(from, buffer, sizeof(buffer), 0);
+            if (received < 0) { failed = true; break; }
+            if (received == 0) break;
+            if (headerDone) {
+                if (!SendChunkAll(to, buffer, received)) { failed = true; break; }
+                continue;
+            }
+            std::string output;
+            FeedPlaintextResponse(pending, headerDone, buffer, static_cast<size_t>(received), output);
+            if (!output.empty() && !SendChunkAll(to, output.data(), static_cast<int>(output.size()))) { failed = true; break; }
+            if (!headerDone && pending.size() > 1024 * 1024) { failed = true; break; } // 响应头异常膨胀，放弃
+        }
+        if (failed) { shutdown(to, SD_BOTH); shutdown(from, SD_BOTH); }
+        else if (closeClientOnFinish) shutdown(to, SD_BOTH);
+        else shutdown(to, SD_SEND);
+        session->Finish(from, to);
+    }
+
+    // 明文响应头改写：缓冲源站响应头（1xx 信息响应整块丢弃，等待最终响应），删 hop-by-hop 头并追加
+    // Connection: close，之后直通——WinHTTP 实测见此头即不再复用代理连接（3 请求 3 连接）。
+    static void FeedPlaintextResponse(std::string& pending, bool& headerDone, const char* data, size_t length, std::string& output) {
+        if (headerDone) { output.append(data, data + length); return; }
+        pending.append(data, data + length);
+        for (;;) {
+            const size_t end = pending.find("\r\n\r\n");
+            if (end == std::string::npos) return;
+            const std::string block = pending.substr(0, end);
+            pending.erase(0, end + 4);
+            int status = 0;
+            const size_t firstSpace = block.find(' ');
+            for (size_t index = firstSpace == std::string::npos ? block.size() : firstSpace + 1; index < block.size() && block[index] >= '0' && block[index] <= '9'; ++index) status = status * 10 + (block[index] - '0');
+            if (status >= 100 && status < 200 && status != 101) continue;
+            output += StripHopByHopAndAppendClose(block);
+            output += "\r\n";
+            output.append(pending);
+            pending.clear();
+            headerDone = true;
+            return;
+        }
+    }
+
+    void RegisterSocket(SOCKET socketValue) { std::lock_guard<std::mutex> lock(socketsMutex_); if (socketValue != INVALID_SOCKET) activeSockets_.insert(socketValue); }
+    void UnregisterSocket(SOCKET socketValue) { std::lock_guard<std::mutex> lock(socketsMutex_); activeSockets_.erase(socketValue); }
+    void RecordFailure(const std::wstring& target, const std::wstring& message, int code) {
+        std::lock_guard<std::mutex> lock(failuresMutex_);
+        Failure failure;
+        failure.sequence = ++failureSequence_;
+        failure.target = target;
+        failure.message = message;
+        failure.code = code;
+        failures_.push_back(std::move(failure));
+        if (failures_.size() > 256) failures_.erase(failures_.begin(), failures_.begin() + static_cast<ptrdiff_t>(failures_.size() - 256));
+    }
+
+    Config config_;
+    std::atomic<bool> stopped_{false};
+    unsigned short port_ = 0;
+    SOCKET listener_ = INVALID_SOCKET;
+    mutable std::mutex socketsMutex_;
+    std::set<SOCKET> activeSockets_;
+    mutable std::mutex failuresMutex_;
+    std::vector<Failure> failures_;
+    long long failureSequence_ = 0;
+};
+
 class LingHttpClientRuntime {
 public:
     using NotifyEvent = std::function<bool(long long)>;
@@ -76,6 +647,7 @@ public:
             JoinRequest(request);
         }
         CloseClientSession(client);
+        StopClientSocksRelays(client);
         ClearSensitiveClientState(client);
         if (legacyClientId_ == id) { legacyClientId_ = 0; legacyRequestId_ = 0; }
         return true;
@@ -415,7 +987,7 @@ public:
         std::vector<std::shared_ptr<Request>> requests; { std::lock_guard<std::mutex> lock(requestsMutex_); for (const auto& item : requests_) requests.push_back(item.second); requests_.clear(); }
         for (const auto& request : requests) { CancelRequest(request); JoinRequest(request); }
         std::vector<std::shared_ptr<Client>> clients; { std::lock_guard<std::mutex> lock(clientsMutex_); for (const auto& item : clients_) clients.push_back(item.second); clients_.clear(); }
-        for (const auto& client : clients) { CloseClientSession(client); ClearSensitiveClientState(client); }
+        for (const auto& client : clients) { CloseClientSession(client); StopClientSocksRelays(client); ClearSensitiveClientState(client); }
         std::lock_guard<std::mutex> lock(eventsMutex_); events_.clear(); currentEvent_.reset(); legacyClientId_ = 0; legacyRequestId_ = 0;
     }
 
@@ -425,6 +997,9 @@ private:
         long long id = 0; mutable std::mutex mutex; std::wstring userAgent = L"LingBuilder HTTP/2.0"; int resolveTimeoutMs = 10000; int connectTimeoutMs = 15000; int sendTimeoutMs = 30000; int receiveTimeoutMs = 30000;
         size_t maxHeaderBytes = 64 * 1024; size_t maxBodyBytes = 64 * 1024 * 1024; size_t maxUploadBytes = 64 * 1024 * 1024; int maxRedirects = 10; bool allowRedirects = true; bool allowHttpsDowngrade = false; int proxyMode = 0; std::wstring proxy, proxyBypass, serverUser, serverPassword, proxyUser, proxyPassword, certificatePin; bool verifyCertificate = true; bool allowSelfSigned = false; bool autoDecompression = true; bool cookiesEnabled = true;
         std::vector<std::pair<std::wstring, std::wstring>> defaultHeaders; std::vector<ManualCookie> manualCookies; std::atomic<int> activeCount{0}; std::atomic<long long> totalCount{0}; std::wstring lastError; HINTERNET session = nullptr; std::wstring impersonateTarget; bool userAgentExplicit = false;
+        // 本地 SOCKS5 中继（纯 WinHTTP 路径）：按配置惰性启动、跨请求复用；socksErrorCode 记 SOCKS5 专属失败码，
+        // 供 Execute 在 EnsureSession 失败时区分通用「HTTP 会话创建失败」。凭据随 Config 驻留内存，销毁即丢。
+        std::vector<std::shared_ptr<LingHttpClientSocks5Relay>> socksRelays; int socksErrorCode = 0;
     };
     struct Request {
         long long id = 0, clientId = 0; mutable std::mutex mutex; std::condition_variable changed; std::wstring method, url, state = L"未开始", handler, error, statusText, protocol, finalUrl, headersText, headersJson, responsePath, resumePath, contentType, certificateSha256, bodyMime = L"application/octet-stream", cookieOverride; std::vector<std::pair<std::wstring, std::wstring>> headers, headerItems; std::vector<unsigned char> body, response; std::wstring uploadPath; bool responseAllowOverwrite = false, async = false, completed = false, cancelled = false; int statusCode = 0, systemError = 0; int proxyMode = -1; std::wstring proxy, proxyBypass, proxyUser, proxyPassword; std::atomic<long long> responseSize{0}; std::atomic<long long> uploadedBytes{0}, downloadedBytes{0}, durationMs{0}; std::chrono::steady_clock::time_point startedAt; std::thread worker; std::atomic<bool> cancelRequested{false}; std::mutex handlesMutex; HINTERNET connection = nullptr, request = nullptr;
@@ -478,17 +1053,53 @@ private:
     bool ClientFail(Client& client, const wchar_t* message) { client.lastError = message ? message : L"HTTP 客户端操作失败。"; SetGlobalError(client.lastError.c_str()); return false; }
     bool SetGlobalError(const wchar_t* message) { std::lock_guard<std::mutex> lock(errorMutex_); lastError_ = message ? message : L""; return false; }
     bool ClientFailLastError(const std::wstring& message) { SetGlobalError(message.c_str()); return false; }
-    template <typename F> bool UpdateClient(long long id, F&& update) { auto client = FindClient(id); if (!client) { SetGlobalError(L"HTTP 客户端 ID 无效。"); return false; } if (client->activeCount.load() > 0) return ClientFail(*client, L"HTTP 客户端存在活动请求，当前配置不能修改。"); std::lock_guard<std::mutex> lock(client->mutex); if (client->session) { WinHttpCloseHandle(client->session); client->session = nullptr; } return update(*client); }
+    template <typename F> bool UpdateClient(long long id, F&& update) { auto client = FindClient(id); if (!client) { SetGlobalError(L"HTTP 客户端 ID 无效。"); return false; } if (client->activeCount.load() > 0) return ClientFail(*client, L"HTTP 客户端存在活动请求，当前配置不能修改。"); std::lock_guard<std::mutex> lock(client->mutex); if (client->session) { WinHttpCloseHandle(client->session); client->session = nullptr; } for (const auto& item : client->socksRelays) item->Stop(); client->socksRelays.clear(); return update(*client); }
     template <typename F> bool UpdateRequest(long long id, F&& update) { auto request = FindRequest(id); if (!request) return false; std::lock_guard<std::mutex> lock(request->mutex); if (request->state != L"未开始") return RequestFailUnlocked(*request, L"HTTP 请求已启动，不能修改配置。", ERROR_INVALID_STATE); return update(*request); }
     std::shared_ptr<Client> FindClient(long long id) const { std::lock_guard<std::mutex> lock(clientsMutex_); auto found = clients_.find(id); return found == clients_.end() ? nullptr : found->second; }
     std::shared_ptr<Request> FindRequest(long long id) const { std::lock_guard<std::mutex> lock(requestsMutex_); auto found = requests_.find(id); return found == requests_.end() ? nullptr : found->second; }
-    bool EnsureSession(const std::shared_ptr<Client>& client, HINTERNET& session) {
-        std::lock_guard<std::mutex> lock(client->mutex); if (client->session) { session = client->session; return true; }
-        session = WinHttpOpen(client->userAgent.c_str(), client->proxyMode == 1 ? WINHTTP_ACCESS_TYPE_NO_PROXY : client->proxyMode == 2 ? WINHTTP_ACCESS_TYPE_NAMED_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, client->proxyMode == 2 ? client->proxy.c_str() : WINHTTP_NO_PROXY_NAME, client->proxyMode == 2 ? client->proxyBypass.c_str() : WINHTTP_NO_PROXY_BYPASS, 0); if (!session) { client->lastError = L"HTTP 会话创建失败。"; return false; }
+    // 客户端级会话。SOCKS5 代理（纯 WinHTTP 路径）：先起/复用本地中继，再用 127.0.0.1:端口 开命名代理
+    // 会话（绕过列表恒为空——对 SOCKS5 不生效）；socksRelay 出参把中继交给调用方做失败匹配。
+    // 失败码走 client->socksErrorCode，Execute 据此把 SOCKS5 专属中文错误写入请求通道而非通用会话失败。
+    bool EnsureSession(const std::shared_ptr<Client>& client, HINTERNET& session, std::shared_ptr<LingHttpClientSocks5Relay>* socksRelay = nullptr) {
+        std::lock_guard<std::mutex> lock(client->mutex);
+        if (socksRelay) socksRelay->reset();
+        const bool clientSocks = client->proxyMode == 2 && LingHttpClientSocks5Relay::IsSocksAddress(client->proxy);
+        std::shared_ptr<LingHttpClientSocks5Relay> relay;
+        if (clientSocks && !ResolveClientSocksRelay(client, relay)) return false;
+        if (client->session) { session = client->session; if (socksRelay && relay) *socksRelay = relay; return true; }
+        if (clientSocks) {
+            const std::wstring relayAddress = L"127.0.0.1:" + std::to_wstring(relay->Port());
+            session = WinHttpOpen(client->userAgent.c_str(), WINHTTP_ACCESS_TYPE_NAMED_PROXY, relayAddress.c_str(), WINHTTP_NO_PROXY_BYPASS, 0);
+        } else {
+            session = WinHttpOpen(client->userAgent.c_str(), client->proxyMode == 1 ? WINHTTP_ACCESS_TYPE_NO_PROXY : client->proxyMode == 2 ? WINHTTP_ACCESS_TYPE_NAMED_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, client->proxyMode == 2 ? client->proxy.c_str() : WINHTTP_NO_PROXY_NAME, client->proxyMode == 2 ? client->proxyBypass.c_str() : WINHTTP_NO_PROXY_BYPASS, 0);
+        }
+        if (!session) { client->lastError = L"HTTP 会话创建失败。"; return false; }
         client->session = session; if (!WinHttpSetTimeouts(session, client->resolveTimeoutMs, client->connectTimeoutMs, client->sendTimeoutMs, client->receiveTimeoutMs)) { WinHttpCloseHandle(session); client->session = nullptr; return false; }
         if (!client->cookiesEnabled) { DWORD feature = WINHTTP_DISABLE_COOKIES; WinHttpSetOption(session, WINHTTP_OPTION_DISABLE_FEATURE, &feature, sizeof(feature)); }
+        if (socksRelay && relay) *socksRelay = relay;
         return true;
     }
+    // 要求已持有 client->mutex：地址解析 + 凭据优先级（客户端级 → 地址内联）+ 中继启动参数；失败写 lastError/socksErrorCode。
+    bool ResolveClientSocksRelay(const std::shared_ptr<Client>& client, std::shared_ptr<LingHttpClientSocks5Relay>& relay) {
+        LingHttpClientSocks5Relay::Config config;
+        std::wstring error;
+        if (!LingHttpClientSocks5Relay::ParseAddress(client->proxy, config, error)) { client->lastError = error; client->socksErrorCode = 87; return false; }
+        if (!client->proxyUser.empty()) { config.user = LingHttpClientSocks5Relay::Utf8(client->proxyUser); config.password = LingHttpClientSocks5Relay::Utf8(client->proxyPassword); }
+        config.connectTimeoutMs = client->connectTimeoutMs;
+        config.receiveTimeoutMs = client->receiveTimeoutMs;
+        return EnsureClientSocksRelay(client, config, relay);
+    }
+    // 要求已持有 client->mutex：按配置匹配复用（同一客户端并发请求可能带不同请求级代理），否则惰性启动并登记。
+    bool EnsureClientSocksRelay(const std::shared_ptr<Client>& client, const LingHttpClientSocks5Relay::Config& config, std::shared_ptr<LingHttpClientSocks5Relay>& relay) {
+        for (const auto& item : client->socksRelays) if (item && !item->IsStopped() && item->Matches(config)) { relay = item; return true; }
+        std::shared_ptr<LingHttpClientSocks5Relay> started;
+        std::wstring error;
+        if (!LingHttpClientSocks5Relay::Start(config, started, error)) { client->lastError = error; client->socksErrorCode = 0; return false; }
+        client->socksRelays.push_back(started);
+        relay = started;
+        return true;
+    }
+    void StopClientSocksRelays(const std::shared_ptr<Client>& client) { std::lock_guard<std::mutex> lock(client->mutex); for (const auto& item : client->socksRelays) item->Stop(); client->socksRelays.clear(); }
     void CloseClientSession(const std::shared_ptr<Client>& client) { std::lock_guard<std::mutex> lock(client->mutex); if (client->session) { WinHttpCloseHandle(client->session); client->session = nullptr; } }
     static void ClearSensitiveClientState(const std::shared_ptr<Client>& client) { std::lock_guard<std::mutex> lock(client->mutex); client->serverPassword.clear(); client->proxyPassword.clear(); client->manualCookies.clear(); }
     void JoinRequest(const std::shared_ptr<Request>& request) { if (request->worker.joinable() && request->worker.get_id() != std::this_thread::get_id()) request->worker.join(); }
@@ -988,11 +1599,34 @@ private:
         int requestProxyMode = -1; std::wstring requestProxy, requestProxyBypass, requestProxyUser, requestProxyPassword;
         { std::lock_guard<std::mutex> lock(request->mutex); requestProxyMode = request->proxyMode; requestProxy = request->proxy; requestProxyBypass = request->proxyBypass; requestProxyUser = request->proxyUser; requestProxyPassword = request->proxyPassword; }
         HINTERNET session = nullptr; bool ownedSession = false;
+        // 请求级 SOCKS5 代理（纯 WinHTTP 路径）：本地中继 + 127.0.0.1:端口 命名代理会话；凭据优先级
+        // 请求级 → 客户端级 → 地址内联。socksRelay 供发送失败/502 时的失败匹配（见 ReportSocksFailureIfMatched）。
+        std::shared_ptr<LingHttpClientSocks5Relay> socksRelay;
         if (requestProxyMode == 2) {
             std::lock_guard<std::mutex> lock(client->mutex);
-            session = WinHttpOpen(client->userAgent.c_str(), WINHTTP_ACCESS_TYPE_NAMED_PROXY, requestProxy.c_str(), requestProxyBypass.empty() ? WINHTTP_NO_PROXY_BYPASS : requestProxyBypass.c_str(), 0);
-            if (session) { ownedSession = true; ownedSessionCloser.handle = session; WinHttpSetTimeouts(session, client->resolveTimeoutMs, client->connectTimeoutMs, client->sendTimeoutMs, client->receiveTimeoutMs); }
-        } else if (!EnsureSession(client, session)) { RequestFail(*request, L"HTTP 会话创建失败。", GetLastError()); return; }
+            if (LingHttpClientSocks5Relay::IsSocksAddress(requestProxy)) {
+                LingHttpClientSocks5Relay::Config relayConfig;
+                std::wstring relayError;
+                if (!LingHttpClientSocks5Relay::ParseAddress(requestProxy, relayConfig, relayError)) { RequestFail(*request, relayError.c_str(), 87); return; }
+                if (!requestProxyUser.empty()) { relayConfig.user = LingHttpClientSocks5Relay::Utf8(requestProxyUser); relayConfig.password = LingHttpClientSocks5Relay::Utf8(requestProxyPassword); }
+                else if (!client->proxyUser.empty()) { relayConfig.user = LingHttpClientSocks5Relay::Utf8(client->proxyUser); relayConfig.password = LingHttpClientSocks5Relay::Utf8(client->proxyPassword); }
+                relayConfig.connectTimeoutMs = client->connectTimeoutMs;
+                relayConfig.receiveTimeoutMs = client->receiveTimeoutMs;
+                if (!EnsureClientSocksRelay(client, relayConfig, socksRelay)) { RequestFail(*request, client->lastError.c_str(), client->socksErrorCode); return; }
+                const std::wstring relayAddress = L"127.0.0.1:" + std::to_wstring(socksRelay->Port());
+                session = WinHttpOpen(client->userAgent.c_str(), WINHTTP_ACCESS_TYPE_NAMED_PROXY, relayAddress.c_str(), WINHTTP_NO_PROXY_BYPASS, 0);
+                if (session) { ownedSession = true; ownedSessionCloser.handle = session; WinHttpSetTimeouts(session, client->resolveTimeoutMs, client->connectTimeoutMs, client->sendTimeoutMs, client->receiveTimeoutMs); }
+            } else {
+                session = WinHttpOpen(client->userAgent.c_str(), WINHTTP_ACCESS_TYPE_NAMED_PROXY, requestProxy.c_str(), requestProxyBypass.empty() ? WINHTTP_NO_PROXY_BYPASS : requestProxyBypass.c_str(), 0);
+                if (session) { ownedSession = true; ownedSessionCloser.handle = session; WinHttpSetTimeouts(session, client->resolveTimeoutMs, client->connectTimeoutMs, client->sendTimeoutMs, client->receiveTimeoutMs); }
+            }
+        } else if (!EnsureSession(client, session, &socksRelay)) {
+            std::wstring socksError;
+            int socksErrorCode = 0;
+            { std::lock_guard<std::mutex> lock(client->mutex); if (client->lastError.rfind(L"SOCKS5", 0) == 0) { socksError = client->lastError; socksErrorCode = client->socksErrorCode; } }
+            if (!socksError.empty()) { RequestFail(*request, socksError.c_str(), socksErrorCode); return; }
+            RequestFail(*request, L"HTTP 会话创建失败。", GetLastError()); return;
+        }
         if (!session) { RequestFail(*request, L"HTTP 请求代理会话创建失败。", GetLastError()); return; }
         URL_COMPONENTSW parts = {}; parts.dwStructSize = sizeof(parts); parts.dwSchemeLength = static_cast<DWORD>(-1); parts.dwHostNameLength = static_cast<DWORD>(-1); parts.dwUrlPathLength = static_cast<DWORD>(-1); parts.dwExtraInfoLength = static_cast<DWORD>(-1);
         if (!WinHttpCrackUrl(request->url.c_str(), 0, 0, &parts) || (parts.nScheme != INTERNET_SCHEME_HTTP && parts.nScheme != INTERNET_SCHEME_HTTPS)) { RequestFail(*request, L"HTTP 地址解析失败。", GetLastError()); return; }
@@ -1017,7 +1651,8 @@ private:
             maxUploadBytes = client->maxUploadBytes;
             if (!client->serverUser.empty() && !WinHttpSetCredentials(nativeRequest, WINHTTP_AUTH_TARGET_SERVER, WINHTTP_AUTH_SCHEME_BASIC, client->serverUser.c_str(), client->serverPassword.c_str(), nullptr)) { CloseRequestHandles(request); RequestFail(*request, L"HTTP 服务器凭据设置失败。", GetLastError()); return; }
             { const std::wstring& proxyUser = !requestProxyUser.empty() ? requestProxyUser : client->proxyUser; const std::wstring& proxyPassword = !requestProxyUser.empty() ? requestProxyPassword : client->proxyPassword;
-            if (!proxyUser.empty() && !WinHttpSetCredentials(nativeRequest, WINHTTP_AUTH_TARGET_PROXY, WINHTTP_AUTH_SCHEME_BASIC, proxyUser.c_str(), proxyPassword.c_str(), nullptr)) { CloseRequestHandles(request); RequestFail(*request, L"HTTP 代理凭据设置失败。", GetLastError()); return; } }
+            // SOCKS5 本地中继路径：认证由中继在 SOCKS5 握手里内联完成，WinHTTP 层的代理 Basic 凭据必须跳过。
+            if (!socksRelay && !proxyUser.empty() && !WinHttpSetCredentials(nativeRequest, WINHTTP_AUTH_TARGET_PROXY, WINHTTP_AUTH_SCHEME_BASIC, proxyUser.c_str(), proxyPassword.c_str(), nullptr)) { CloseRequestHandles(request); RequestFail(*request, L"HTTP 代理凭据设置失败。", GetLastError()); return; } }
             DWORD security = 0;
             if (!client->verifyCertificate) security = SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID | SECURITY_FLAG_IGNORE_CERT_CN_INVALID | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
             else if (client->allowSelfSigned) security = SECURITY_FLAG_IGNORE_UNKNOWN_CA;
@@ -1035,14 +1670,35 @@ private:
         const std::vector<unsigned char> body = request->body; std::wstring uploadPath; { std::lock_guard<std::mutex> lock(request->mutex); uploadPath = request->uploadPath; }
         std::ifstream upload; std::uintmax_t uploadSize = 0; if (!uploadPath.empty()) { std::error_code error; uploadSize = std::filesystem::file_size(std::filesystem::path(uploadPath), error); if (error || uploadSize > maxUploadBytes || uploadSize > (std::numeric_limits<DWORD>::max)()) { CloseRequestHandles(request); RequestFail(*request, L"HTTP 上传文件不存在或超过资源限制。", ERROR_FILE_TOO_LARGE); return; } upload.open(std::filesystem::path(uploadPath), std::ios::binary); if (!upload) { CloseRequestHandles(request); RequestFail(*request, L"HTTP 上传文件打开失败。", GetLastError()); return; } }
         if (body.size() > maxUploadBytes || body.size() > (std::numeric_limits<DWORD>::max)()) { CloseRequestHandles(request); RequestFail(*request, L"HTTP 请求正文超过上传资源限制或 WinHTTP 单次发送上限。", ERROR_FILE_TOO_LARGE); return; }
+        // 发请求前记中继失败游标：之后的失败才可能属于本次请求（按目标键二次过滤，见 ReportSocksFailureIfMatched）。
+        const long long socksCursor = socksRelay ? socksRelay->LastFailureSequence() : 0;
         BOOL sent = WinHttpSendRequest(nativeRequest, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), headers.empty() ? 0 : static_cast<DWORD>(-1L), uploadPath.empty() ? (body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<unsigned char*>(body.data())) : WINHTTP_NO_REQUEST_DATA, uploadPath.empty() ? static_cast<DWORD>(body.size()) : static_cast<DWORD>(uploadSize), static_cast<DWORD>(uploadPath.empty() ? body.size() : uploadSize), 0);
         if (sent && uploadPath.empty()) request->uploadedBytes = static_cast<long long>(body.size());
         if (sent && !uploadPath.empty()) { std::array<unsigned char, 64 * 1024> buffer = {}; while (sent && upload) { upload.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size())); const std::streamsize count = upload.gcount(); if (count <= 0) break; DWORD written = 0; sent = WinHttpWriteData(nativeRequest, buffer.data(), static_cast<DWORD>(count), &written); request->uploadedBytes += written; if (written != static_cast<DWORD>(count)) sent = FALSE; } }
-        if (sent) sent = WinHttpReceiveResponse(nativeRequest, nullptr); if (!sent) { const int code = GetLastError(); CloseRequestHandles(request); RequestFail(*request, request->cancelRequested.load() ? L"请求已取消。" : L"HTTP 请求发送或接收失败。", code); return; }
+        if (sent) sent = WinHttpReceiveResponse(nativeRequest, nullptr); if (!sent) { const int code = GetLastError(); CloseRequestHandles(request); if (ReportSocksFailureIfMatched(request, client, socksRelay, socksCursor, host, parts.nPort)) return; RequestFail(*request, request->cancelRequested.load() ? L"请求已取消。" : L"HTTP 请求发送或接收失败。", code); return; }
         QueryResponse(request, client, nativeRequest, parts.nScheme == INTERNET_SCHEME_HTTPS, certificatePin); CloseRequestHandles(request);
+        // 中继把 SOCKS5 失败伪装成 502 响应（正文是中文原因）；命中失败记录时用通道错误覆盖裸 502。
+        int finalStatusCode = 0;
+        { std::lock_guard<std::mutex> lock(request->mutex); finalStatusCode = request->statusCode; }
+        if (finalStatusCode == 502 && ReportSocksFailureIfMatched(request, client, socksRelay, socksCursor, host, parts.nPort)) return;
     }
 
     static void CloseRequestHandles(const std::shared_ptr<Request>& request) { std::lock_guard<std::mutex> lock(request->handlesMutex); if (request->request) WinHttpCloseHandle(request->request); if (request->connection) WinHttpCloseHandle(request->connection); request->request = nullptr; request->connection = nullptr; }
+    // SOCKS5 中继失败匹配：WinHTTP 只给 12029/12152 或裸 502，中文原因由中继记入 Failure 队列；
+    // 在游标之后按目标键（Lower(host):端口）取第一条命中失败，全文写入请求错误并镜像到客户端错误。
+    // 全文格式：SOCKS5 代理拒绝连接（REP=5）；目标 10.0.0.1:80；代理 socks5://host:1080
+    bool ReportSocksFailureIfMatched(const std::shared_ptr<Request>& request, const std::shared_ptr<Client>& client, const std::shared_ptr<LingHttpClientSocks5Relay>& relay, long long cursor, const std::wstring& host, int port) {
+        if (!relay) return false;
+        const std::wstring key = LingHttpClientSocks5Relay::Lower(host) + L":" + std::to_wstring(port);
+        for (const LingHttpClientSocks5Relay::Failure& failure : relay->FailuresAfter(cursor)) {
+            if (failure.target.empty() || LingHttpClientSocks5Relay::Lower(failure.target) != key) continue;
+            const std::wstring fullText = failure.message + L"；目标 " + failure.target + L"；代理 " + relay->Description();
+            RequestFail(*request, fullText.c_str(), failure.code);
+            { std::lock_guard<std::mutex> lock(client->mutex); client->lastError = fullText; }
+            return true;
+        }
+        return false;
+    }
     void QueryResponse(const std::shared_ptr<Request>& request, const std::shared_ptr<Client>& client, HINTERNET nativeRequest, bool secure, const std::wstring& expectedCertificatePin) {
         DWORD status = 0, statusSize = sizeof(status);
         WinHttpQueryHeaders(nativeRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX);

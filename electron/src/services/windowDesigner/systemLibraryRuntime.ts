@@ -1534,6 +1534,9 @@ bool 窗口_关闭(long long handle) {
 }
 bool 窗口_移动(long long handle, int x, int y, int width, int height) { return MoveWindow(reinterpret_cast<HWND>(handle), x, y, (std::max)(1, width), (std::max)(1, height), TRUE) == TRUE; }
 bool 窗口_置前台(long long handle) { return SetForegroundWindow(reinterpret_cast<HWND>(handle)) == TRUE; }
+// 窗口置顶/取消置顶：只改 Z 序层级（HWND_TOPMOST / HWND_NOTOPMOST），不激活、不移动、不改大小。
+// 返回 SetWindowPos 是否成功，句柄无效时为假。当前窗口自己置顶：窗口_置顶(窗口_取自身句柄(), 真)。
+bool 窗口_置顶(long long handle, bool topmost) { return SetWindowPos(reinterpret_cast<HWND>(handle), topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) == TRUE; }
 bool 窗口_是否最大化(long long handle) { HWND window = reinterpret_cast<HWND>(handle); return IsWindow(window) && IsZoomed(window); }
 const wchar_t* 窗口_取边界JSON(long long handle) {
     HWND window = reinterpret_cast<HWND>(handle);

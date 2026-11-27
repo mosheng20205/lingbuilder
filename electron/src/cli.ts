@@ -8,7 +8,7 @@ import path from 'path';
 import { AiBridgeService } from './services/aiBridge/aiBridgeService';
 import { createAiBridgeRouter } from './services/aiBridge/httpRoutes';
 import { requestLocalAuthorization } from './services/aiBridge/localAuthorizationClient';
-import { createModuleAccessGate, type ModuleAccessBootstrap } from './services/aiBridge/moduleAccessGate';
+import { adaptModuleAccessGateForBridge, createModuleAccessGate, type ModuleAccessBootstrap } from './services/aiBridge/moduleAccessGate';
 import { createAiBridgeMcpHttpGateway, startAiBridgeMcpServer } from './services/aiBridge/mcpServer';
 import { AiBridgePermissionMode, AiBridgeServerOptions } from './services/aiBridge/types';
 import { CloudCliClient } from './services/cloud/cloudCliClient';
@@ -117,7 +117,8 @@ async function main(): Promise<void> {
     log: message => console.error(message)
   });
   const service = new AiBridgeService(options, {
-    assertModuleAccess: moduleIds => moduleAccessGate.assert(moduleIds)
+    // enforce（写盘/构建类工具）走硬门禁；inspect（只读诊断/提案/模块清单）只查询不拦截，由响应带授权提示。
+    assertModuleAccess: adaptModuleAccessGateForBridge(moduleAccessGate)
   });
   if (stdioOnly) {
     installAiBridgeStdioShutdownHandlers(service);
@@ -552,5 +553,6 @@ MCP:
 
 main().catch(error => {
   console.error(error?.message || error);
+  console.error(error?.stack || error);
   process.exitCode = 1;
 });

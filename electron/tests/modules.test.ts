@@ -626,17 +626,28 @@ test('全部内置方法的控件参数统一使用 controlRef、裸补全和明
       // 基线 2026-11-05 复核（UDP IPv6 双栈批次）：lingbuilder.net.udp 仅改写
       // UDP_绑定/UDP_发送文本 描述与返回说明补 IPv6 双栈口径，命令/参数/控件
       // 计数与摘要均不变（审计摘要不含描述文本，实算 227b2394/ee770cab 确认）。
+      // 基线 2026-11-19 写回（CEF3 认证中继批次）：cef3.browser 代理族五命令
+      //（设置代理/设置全局代理/创建弹窗浏览器/创建区域/创建无头浏览器）各加尾部可选
+      // 代理用户名/代理密码（wideString），+10 参数，命令与控件参数不变
+      //（实算摘要 7478bbe2/77482cfb）。
       // 基线 2026-11-27 写回（受限能力补全六项批次）：内置 crypto.hash 1.2.0 +6 命令 +11 参数
       //（HMAC 六命令）、std.encoding 1.1.0 +4 命令 +3 参数（Base32 四命令）、
       // cdp.client 3.2.0 +8 命令 +23 参数（等待三条/注入三条/Cookie 两条），
       // 共 +18 命令 +37 参数；pop3/imap 1.0.1 只修运行时编译、命令面不变；控件参数不变
-      //（实算摘要 3ea3d7f7/41758a49）。
+      //（实算摘要 49aae72d/bf0c7769）。
+      // 基线 2026-11-27 二写回（受限能力补全 P2 六项批次）：内置 +3 命令 +5 参数
+      //（threading 2.2.0 界面_执行并等待 +1/+2、win32.window-utils 窗口_置顶 +1/+2、
+      // net.imap 1.1.0 IMAP_搜索 +1/+1）；控件参数不变
+      //（实算摘要 d12ffd8e/d1ed61d0）。
+      // 基线 2026-11-27 三写回（用户定案补 列表视图_清空）：win32.common-controls +1 命令
+      // +1 controlRef（专用清空，运行时与 控件_清空项目 的 ListView 分支同语义）
+      //（实算摘要 d1f4e48f/0e807bf5）。
       modules: 108,
-      commands: 4650,
-      parameters: 8662,
-      controlReferences: 1502,
-      commandDigest: '3ea3d7f7',
-      parameterDigest: '41758a49'
+      commands: 4654,
+      parameters: 8678,
+      controlReferences: 1503,
+      commandDigest: 'd1f4e48f',
+      parameterDigest: '0e807bf5'
     },
     '内置模块的每个方法和每个参数必须进入稳定 controlRef 审计目录'
   );
@@ -1226,15 +1237,23 @@ test('工作区已安装模块全部通过 controlRef 清单和示例门禁', as
       // 基线 2026-11-01 写回（MySQL TLS 证书校验批次）：内置 database.mysql 1.1.0
       // MySQL_连接扩展 +1 可选参数 SSL证书校验，磁盘侧无独立变化
       //（实算摘要 e6492c3d/88e6f9bc）。
+      // 基线 2026-11-19 写回（CEF3 认证中继批次）：内置 cef3.browser 代理族五命令
+      // +10 尾部可选参数（代理用户名/代理密码），磁盘侧无独立变化
+      //（实算摘要 9472bc43/7db7d11c）。
       // 基线 2026-11-27 写回（受限能力补全六项批次）：内置 +18 命令 +37 参数
       //（crypto.hash HMAC 六命令 / std.encoding Base32 四命令 / cdp.client 等待·注入·Cookie 八命令），
-      // 磁盘侧无独立变化（实算摘要 4a479f7e/ac8c418a）。
+      // 磁盘侧无独立变化（实算摘要 8faed19c/4e90befa）。
+      // 基线 2026-11-27 二写回（受限能力补全 P2 六项批次）：内置 +3 命令 +5 参数
+      //（界面_执行并等待 / 窗口_置顶 / IMAP_搜索），磁盘侧无独立变化
+      //（实算摘要 4bbf88c7/2d090561）。
+      // 基线 2026-11-27 三写回（用户定案补 列表视图_清空）：内置 +1 命令 +1 controlRef，
+      // 磁盘侧无独立变化（实算摘要 6c966da4/37287016）。
       modules: 122,
-      commands: 8788,
-      parameters: 21034,
-      commandDigest: '4a479f7e',
-      controlReferences: 5284,
-      parameterDigest: 'ac8c418a'
+      commands: 8792,
+      parameters: 21050,
+      commandDigest: '6c966da4',
+      controlReferences: 5285,
+      parameterDigest: '37287016'
   }, '内置、官方和当前工作区第三方模块的每个方法与参数都必须进入全量审计');
   // OpenCV 以内置清单为准：本机未装 SDK 时磁盘上的同名清单是只有骨架的占位包（0 命令、无 targets）。
   const manifest = BUILTIN_MODULES.find(module => module.id === OPENCV_MODULE_ID) || auditedManifests.get('lingbuilder.opencv.sdk');
@@ -2822,8 +2841,9 @@ test('模块封装清单覆盖实际内置模块注册表', async () => {
   assert.match(checklist, /51 个模块、336 条命令/u);
   // 2026-11-27：std.encoding 1.1.0 新增 Base32 四命令（编码/解码/是否Base32/取错误），32→36。
   assert.match(checklist, /`lingbuilder\.std\.encoding` \| 编码转换模块 \| 36/u);
-  assert.match(checklist, /`lingbuilder\.win32\.basic` \| Win32 窗口基础模块 \| 245/u);
-  assert.match(checklist, /`lingbuilder\.win32\.common-controls` \| Win32 高级控件模块 \| 564/u);
+  // 2026-11-27：清单模块行按实算校准（win32.basic 293、common-controls 637 含新增的 列表视图_清空）。
+  assert.match(checklist, /`lingbuilder\.win32\.basic` \| Win32 窗口基础模块 \| 293/u);
+  assert.match(checklist, /`lingbuilder\.win32\.common-controls` \| Win32 高级控件模块 \| 637/u);
   for (const manifest of BUILTIN_MODULES) {
     assert.ok(checklist.includes(`\`${manifest.id}\``), `封装清单缺少 ${manifest.id}`);
   }
@@ -5106,9 +5126,20 @@ test('CEF3 与 FBro 多店铺能力：弹窗/枚举/关闭全部/实例代理进
   // 弹窗首参为整数实例编号（非 controlRef）。
   assert.equal(cef3Bindings.get('CEF3_创建弹窗浏览器')?.parameters?.[0]?.type, 'int');
   // 弹窗窗口边界批次：创建弹窗浏览器尾部 4 个可选 int（左/顶/宽/高，-1＝系统默认），
+  // 认证中继批次（2026-11-19）：再追加尾部 2 个可选 wideString（代理用户名/代理密码），
   // 三条定位命令首参 int 实例编号，边界命令返回 int/JSON 文本/原生句柄 longLong。
   assert.deepEqual(cef3Bindings.get('CEF3_创建弹窗浏览器')?.parameters?.map(p => p.type),
-    ['int', 'wideString', 'wideString', 'wideString', 'int', 'int', 'int', 'int']);
+    ['int', 'wideString', 'wideString', 'wideString', 'int', 'int', 'int', 'int', 'wideString', 'wideString']);
+  const authParams = cef3Bindings.get('CEF3_创建弹窗浏览器')?.parameters?.slice(8) || [];
+  assert.deepEqual(authParams.map(parameter => parameter.name), ['代理用户名', '代理密码']);
+  assert.ok(authParams.every(parameter => parameter.optional === true), 'CEF3 创建弹窗浏览器认证参数必须可选');
+  // 认证中继五命令全部带尾部可选认证参数。
+  for (const name of ['CEF3_设置代理', 'CEF3_设置全局代理', 'CEF3_创建区域', 'CEF3_创建无头浏览器']) {
+    const parameters = cef3Bindings.get(name)?.parameters || [];
+    const trailing = parameters.slice(-2);
+    assert.deepEqual(trailing.map(parameter => parameter.name), ['代理用户名', '代理密码'], `${name} 缺少认证参数`);
+    assert.ok(trailing.every(parameter => parameter.optional === true && parameter.type === 'wideString'), `${name} 认证参数形态不符`);
+  }
   assert.deepEqual(cef3Bindings.get('CEF3_置实例窗口边界')?.parameters?.map(p => p.type),
     ['int', 'int', 'int', 'int', 'int']);
   assert.equal(cef3Bindings.get('CEF3_置实例窗口边界')?.returnType, 'int');
@@ -5139,6 +5170,7 @@ test('CEF3 与 FBro 多店铺能力：弹窗/枚举/关闭全部/实例代理进
       '  事件 _MainWindow_创建完毕()',
       '    CEF3_创建弹窗浏览器(1, "https://example.com", ".cef3/store-a", "http://127.0.0.1:7890")',
       '    CEF3_创建弹窗浏览器(2, "https://example.com", ".cef3/store-b", "", 60, 50, 800, 600)',
+      '    CEF3_创建弹窗浏览器(3, "https://example.com", ".cef3/store-c", "socks5://10.0.0.8:1080", 60, 50, 800, 600, "store-a", "pw-1")',
       '    CEF3_置实例窗口边界(1, 60, 50, -1, -1)',
       '    调试输出(CEF3_取实例窗口边界JSON(1))',
       '    CEF3_取实例窗口句柄(1)',
@@ -5155,6 +5187,11 @@ test('CEF3 与 FBro 多店铺能力：弹窗/枚举/关闭全部/实例代理进
   assert.ok(mainCpp.includes('CEF3_创建弹窗浏览器(1, L"https://example.com", L".cef3/store-a", L"http://127.0.0.1:7890");'), 'CEF3 弹窗宽字符调用点不符');
   // 尾部可选参数：8 参调用按位置透传，4 参旧调用由 C++ 默认值兜底完全兼容。
   assert.ok(mainCpp.includes('CEF3_创建弹窗浏览器(2, L"https://example.com", L".cef3/store-b", L"", 60, 50, 800, 600);'), 'CEF3 弹窗带边界调用点缺失');
+  // 认证中继批次：10 参调用透传认证参数，运行时签名与 V5 配置接线存在。
+  assert.ok(mainCpp.includes('CEF3_创建弹窗浏览器(3, L"https://example.com", L".cef3/store-c", L"socks5://10.0.0.8:1080", 60, 50, 800, 600, L"store-a", L"pw-1");'), 'CEF3 带认证弹窗调用点缺失');
+  assert.ok(mainCpp.includes('const wchar_t* proxyUsername = nullptr, const wchar_t* proxyPassword = nullptr'), 'CEF3 创建运行时缺少认证形参');
+  assert.ok(mainCpp.includes('LB_CEF3_BROWSER_CONFIG_V5') && mainCpp.includes('LB_CEF3_ABI_VERSION_V5'), 'CEF3 创建未走 V5 认证配置');
+  assert.ok(mainCpp.includes('config.proxy_username = authUser.empty() ? nullptr : authUser.c_str();'), 'CEF3 应用代理配置未接线认证字段');
   assert.ok(mainCpp.includes('LB_CEF3_BrowserSetWindowBounds(handle, left, top, width, height)'), '创建时初始定界未接桥导出');
   assert.ok(mainCpp.includes('int CEF3_置实例窗口边界(int instanceId'), '缺少 CEF3_置实例窗口边界 运行时定义');
   assert.ok(mainCpp.includes('CEF3_置实例窗口边界(1, 60, 50, -1, -1);'), 'CEF3 置实例窗口边界调用点缺失');
@@ -5337,7 +5374,7 @@ test('built-in threading module contributes managed task commands and C++ runtim
   assert.ok(completions.some(item => item.label === '线程池_创建'));
   assert.ok(completions.some(item => item.label === '线程任务多参数与完成回调'));
   THREADING_LEGACY_COMMANDS.forEach(command => assert.ok(!completions.some(item => item.label === command)));
-  assert.equal(manifest.version, '2.1.0');
+  assert.equal(manifest.version, '2.2.0');
   assert.deepEqual(manifest.contributes?.commands?.map(command => command.name), THREADING_COMMAND_SPECS.map(command => command.name));
   assert.deepEqual(manifest.bindings?.commands?.map(binding => binding.command), THREADING_COMMAND_SPECS.map(command => command.name));
 
@@ -9678,4 +9715,42 @@ test('内置模块文档门禁：每个模块至少一篇登记文档、登记�
   );
   const withDocs = BUILTIN_MODULES.filter(module => (module.contributes?.docs?.length || 0) > 0);
   assert.equal(withDocs.length, BUILTIN_MODULES.length, '每个内置模块都必须至少登记一篇文档（详情页「文档」页签不允许空模块）');
+});
+
+test('内置模块文档门禁对 CRLF 检出不误报：比对前归一行尾，真实内容漂移仍然报错', async () => {
+  const { auditBuiltinModuleDocs, generateBuiltinModuleDocMarkdown } = await import('../scripts/generate-builtin-module-docs');
+  const { BUILTIN_MODULE_DOCUMENT_PATHS } = await import('../src/services/modules/builtinModuleDocuments');
+  const electronRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lingbuilder-builtin-docs-eol-'));
+  try {
+    const manifestById = new Map(BUILTIN_MODULES.map(module => [module.id, module]));
+    // 模拟 core.autocrlf=true 的干净检出：全部生成文档是 CRLF
+    for (const [moduleId, documentPath] of Object.entries(BUILTIN_MODULE_DOCUMENT_PATHS)) {
+      const manifest = manifestById.get(moduleId);
+      assert.ok(manifest, `登记表中的模块存在：${moduleId}`);
+      const file = path.join(electronRoot, ...documentPath.split('/'));
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, generateBuiltinModuleDocMarkdown(manifest).replace(/\n/gu, '\r\n'), 'utf8');
+    }
+    // 登记表里的模块经聚合链也带有内联 docs（路径就是上面那篇生成文档），只给其余内联文档放占位
+    const generatedPaths = new Set(Object.values(BUILTIN_MODULE_DOCUMENT_PATHS));
+    for (const module of BUILTIN_MODULES) {
+      for (const doc of module.contributes?.docs || []) {
+        if (generatedPaths.has(doc.path)) continue;
+        const file = path.join(electronRoot, ...doc.path.split('/'));
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, '<!-- 内联文档占位 -->\r\n', 'utf8');
+      }
+    }
+    const crlfCheckout = auditBuiltinModuleDocs({ checkGenerated: true, electronRoot });
+    assert.equal(crlfCheckout.ok, true, `CRLF 检出的文档不应被判成与清单不同步：\n${crlfCheckout.problems.join('\n')}`);
+
+    // 对照组：真实内容漂移（不只是行尾）必须仍然报出，且只报这一篇
+    const firstEntry = Object.entries(BUILTIN_MODULE_DOCUMENT_PATHS)[0] as [string, string];
+    await fs.appendFile(path.join(electronRoot, ...firstEntry[1].split('/')), '\r\n手工追加的一行\r\n', 'utf8');
+    const drifted = auditBuiltinModuleDocs({ checkGenerated: true, electronRoot });
+    assert.equal(drifted.ok, false);
+    assert.deepEqual(drifted.problems, [`${firstEntry[0]} 的文档与清单不同步：${firstEntry[1]}（清单已变化，请重跑 npm run module:builtin-docs）`]);
+  } finally {
+    await fs.rm(electronRoot, { recursive: true, force: true });
+  }
 });

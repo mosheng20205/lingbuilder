@@ -36,6 +36,8 @@ const semaphoreArg = '信号量_创建 返回的信号量 ID；已销毁或不�
 const queueArg = '队列_创建 返回的线程队列 ID；队列不存在或已销毁时命令返回失败值。';
 const timeoutArg = '等待超时毫秒数，只允许 -1 或非负整数；-1 表示无限等待，其它负值判为参数错误并返回假。';
 const queueEnqueueTimeoutArg = '队列已满时的阻塞毫秒数，只允许 -1 或非负整数；-1 无限等待，0 表示队列满时立即返回假。';
+const uiSyncHandlerArg = '必须使用 &处理器名；无参数、无返回值的处理器，投递到发起窗口的界面线程执行，可以直接操作控件；界面线程自身调用时原地执行。';
+const uiSyncTimeoutArg = '等待处理器在界面线程执行完的最长毫秒数，≤ 0 表示一直等到执行完或窗口销毁；超时返回假，尚未开始的处理器不再执行，已开始的会继续执行完。';
 
 const taskInvocation = (
   workerParameterIndex: number,
@@ -118,7 +120,10 @@ const specs: ThreadingCommandSpec[] = [
   { name: '队列_入队整数', signature: '队列_入队整数(队列, 整数, 超时毫秒)', description: '把整数放入队尾；有界队列已满时在超时内阻塞等待（-1 无限等待，0 立即返回），队列已销毁时返回假。', parameters: [{ name: '队列', type: 'longLong', description: queueArg}, { name: '整数', type: 'longLong', description: '放入队尾的长整数元素；取出按文本读取时转为十进制文本。'}, { name: '超时毫秒', type: 'int', description: queueEnqueueTimeoutArg}], returnType: 'bool', returnLabel: '逻辑型', category: '队列', insertText: '队列_入队整数($1, $2, -1)' },
   { name: '队列_出队整数', signature: '队列_出队整数(队列, 超时毫秒)', description: '从队首取出并转为整数：整数原样，文本按完整十进制解析（失败返回 0），字节集取前 8 字节小端（不足补 0）；队列为空时在超时内阻塞等待。有效性用上次出队是否成功判断。', parameters: [{ name: '队列', type: 'longLong', description: queueArg}, { name: '超时毫秒', type: 'int', description: '队列为空时的阻塞毫秒数，只允许 -1 或非负整数；返回 0 不代表成功，需用 队列_上次出队是否成功 判断。'}], returnType: 'longLong', returnLabel: '长整数型', category: '队列', insertText: '队列_出队整数($1, -1)' },
   { name: '队列_入队字节集', signature: '队列_入队字节集(队列, 字节集, 超时毫秒)', description: '把字节集放入队尾；有界队列已满时在超时内阻塞等待（-1 无限等待，0 立即返回），队列已销毁时返回假。', parameters: [{ name: '队列', type: 'longLong', description: queueArg}, { name: '字节集', type: 'bytes', description: '放入队尾的字节集元素；取出按文本读取时按 UTF-8 解码。'}, { name: '超时毫秒', type: 'int', description: queueEnqueueTimeoutArg}], returnType: 'bool', returnLabel: '逻辑型', category: '队列', insertText: '队列_入队字节集($1, $2, -1)' },
-  { name: '队列_出队字节集', signature: '队列_出队字节集(队列, 超时毫秒)', description: '从队首取出并转为字节集：字节集原样，文本按 UTF-8 编码，整数转 8 字节小端；队列为空时在超时内阻塞等待。有效性用上次出队是否成功判断。', parameters: [{ name: '队列', type: 'longLong', description: queueArg}, { name: '超时毫秒', type: 'int', description: '队列为空时的阻塞毫秒数，只允许 -1 或非负整数；返回空字节集不代表成功，需用 队列_上次出队是否成功 判断。'}], returnType: 'bytes', returnLabel: '字节集', category: '队列', insertText: '队列_出队字节集($1, -1)' }];
+  { name: '队列_出队字节集', signature: '队列_出队字节集(队列, 超时毫秒)', description: '从队首取出并转为字节集：字节集原样，文本按 UTF-8 编码，整数转 8 字节小端；队列为空时在超时内阻塞等待。有效性用上次出队是否成功判断。', parameters: [{ name: '队列', type: 'longLong', description: queueArg}, { name: '超时毫秒', type: 'int', description: '队列为空时的阻塞毫秒数，只允许 -1 或非负整数；返回空字节集不代表成功，需用 队列_上次出队是否成功 判断。'}], returnType: 'bytes', returnLabel: '字节集', category: '队列', insertText: '队列_出队字节集($1, -1)' },
+  // 与 互斥锁_执行 同为 synchronized 调用形态：生成器把 &处理器 展开为捕获窗口 this 的 lambda，发射 界面_执行并等待(超时毫秒, lambda)。
+  // 命令没有可变参数，variadicParameterIndex 取参数个数（切到参数表末尾，生成零个转发实参）。
+  { name: '界面_执行并等待', signature: '界面_执行并等待(&处理器, 超时毫秒)', description: '工作线程把处理器投递到发起窗口的界面线程同步执行并阻塞到其返回；界面线程自身调用时原地执行，超时或窗口销毁返回假。', parameters: [parameter('处理器', 'handler', uiSyncHandlerArg), parameter('超时毫秒', 'int', uiSyncTimeoutArg)], returnType: 'bool', returnLabel: '逻辑型', category: '同步', insertText: '界面_执行并等待(&$1, $2)', example: '界面_执行并等待(&刷新界面结果, 5000)', invocation: synchronizedInvocation(0, 2) }];
 
 function contribution(spec: ThreadingCommandSpec): ModuleCommandContribution {
   return {
@@ -156,9 +161,9 @@ export const THREADING_MODULE: LingBuilderModuleManifest = {
   schemaVersion: 2,
   id: 'lingbuilder.threading',
   name: '多线程模块',
-  version: '2.1.0',
+  version: '2.2.0',
   category: '系统',
-  description: '提供项目级受管任务、类型化多参数、进度与完成回调、线程池和同步原语，并提供文本/整数/字节集元素的线程安全队列族。',
+  description: '提供项目级受管任务、类型化多参数、进度与完成回调、线程池和同步原语，并提供文本/整数/字节集元素的线程安全队列族；界面_执行并等待 可把处理器从工作线程同步投递到界面线程执行并等待结果。',
   author: 'LingBuilder',
   tags: ['内置', '系统', '多线程', '线程池', '同步', 'C++17'],
   contributes: {
@@ -179,7 +184,8 @@ export const THREADING_MODULE: LingBuilderModuleManifest = {
       { label: '自定义线程池', insertText: '线程池 后台池 = 线程池_创建(4, 1000)\n线程池_提交(后台池, &后台工作, 参数)\n线程池_等待空闲(后台池, 5000)\n线程池_关闭(后台池, 5000)\n线程池_销毁(后台池)', description: '创建、使用并安全销毁有界线程池。' },
       { label: '线程同步原语', insertText: '线程互斥锁 锁 = 互斥锁_创建()\n线程原子整数 计数 = 原子整数_创建(0)\n线程同步事件 就绪 = 线程事件_创建(真, 假)\n线程信号量 限流 = 信号量_创建(2, 2)', description: '创建互斥锁、原子整数、事件和信号量。' }
 ,
-      { label: '队列生产者与消费者', insertText: '线程队列 结果 = 队列_创建(1000)\n线程_提交(&生产者工作, 结果)\n文本型 一条文本 = 队列_出队(结果, 5000)\n逻辑型 有效 = 队列_上次出队是否成功()', description: '工作线程入队、界面线程出队，并用上次出队是否成功判断取数有效性。' }    ],
+      { label: '队列生产者与消费者', insertText: '线程队列 结果 = 队列_创建(1000)\n线程_提交(&生产者工作, 结果)\n文本型 一条文本 = 队列_出队(结果, 5000)\n逻辑型 有效 = 队列_上次出队是否成功()', description: '工作线程入队、界面线程出队，并用上次出队是否成功判断取数有效性。' },
+      { label: '工作线程同步回到界面线程', insertText: '逻辑型 已执行 = 界面_执行并等待(&刷新界面结果, 5000)', description: '在工作处理器里把处理器投递到界面线程执行并等待结果，超时或窗口销毁返回假。' }    ],
     docs: [{ title: '多线程模块使用说明', path: 'docs/modules/threading/README.md' }]
   },
   targets: [{ id: 'windows-msvc-win32', platform: 'windows', arch: 'win32', toolchain: 'msvc', defines: ['LINGBUILDER_THREADING_MODULE'], compileOptions: ['/std:c++17'] }],
