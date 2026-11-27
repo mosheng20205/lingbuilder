@@ -14,7 +14,7 @@
       "background": "#0F172A",
       "titleBarBackground": "#111827",
       "titleBarForeground": "#F8FAFC",
-      "description": "逐条覆盖 15 条模块命令。",
+      "description": "逐条覆盖 16 条模块命令。",
       "designerBackend": "win32",
       "openPlacement": "center",
       "resizable": true,
@@ -116,7 +116,7 @@
           "name": "命令分组选项卡"
         },
         {
-          "content": "命令 1–15：IMAP_连接 至 IMAP_取错误",
+          "content": "命令 1–16：IMAP_连接 至 IMAP_取错误",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -138,7 +138,7 @@
           "containerSlot": "group-01"
         },
         {
-          "content": "本页覆盖 15 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 16 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,

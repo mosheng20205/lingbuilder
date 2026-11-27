@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-29T04:37:06.857Z",
+  "generatedAt": "2026-11-27T13:43:41.533Z",
   "module": {
     "id": "lingbuilder.win32.basic",
     "name": "Win32窗口基础模块",
@@ -935,7 +935,7 @@
       "index": 34,
       "name": "控件_清空项目",
       "signature": "控件_清空项目(控件名)",
-      "description": "清空集合控件项目。",
+      "description": "清空集合控件的全部项目：列表框、组合框、列表视图、树形框、选项卡。列表视图用它一次清空全部数据行（列不变，虚拟列表同样适用），不需要循环 列表视图_删除行；控件类型不支持时返回假。",
       "insertText": "控件_清空项目($1)",
       "returnType": "逻辑型",
       "binding": {

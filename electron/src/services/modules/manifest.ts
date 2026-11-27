@@ -835,6 +835,10 @@ function validateManagedInvocation(binding: any, bindingIndex: number, diagnosti
     diagnostics.push(`命令 ${binding.command} 的 managedTask.operation 不受支持。`);
   }
   const parameters = Array.isArray(binding.parameters) ? binding.parameters : [];
+  // 没有可变参数尾的 synchronized 调用（如 界面_执行并等待）：variadicParameterIndex 取参数个数，表示零个转发实参。
+  const noVariadicTail = invocation.operation === 'synchronized'
+    && invocation.variadicParameterIndex === parameters.length
+    && !parameters.some((parameter: any) => parameter?.variadic === true);
   const indexes = [
     ['workerParameterIndex', 'handler'],
     ['progressParameterIndex', 'handler'],
@@ -845,6 +849,7 @@ function validateManagedInvocation(binding: any, bindingIndex: number, diagnosti
   ] as const;
   indexes.forEach(([key, expectedType]) => {
     const value = invocation[key];
+    if (noVariadicTail && key === 'variadicParameterIndex') return;
     if (value === undefined && !['workerParameterIndex', 'variadicParameterIndex'].includes(key)) return;
     if (!Number.isInteger(value) || value < 0 || value >= parameters.length) {
       diagnostics.push(`命令 ${binding.command} 的 ${key} 不是有效参数索引。`);
@@ -854,7 +859,7 @@ function validateManagedInvocation(binding: any, bindingIndex: number, diagnosti
       diagnostics.push(`命令 ${binding.command} 的 ${key} 必须指向 ${expectedType} 参数。`);
     }
   });
-  if (invocation.variadicParameterIndex !== undefined && parameters[invocation.variadicParameterIndex]?.variadic !== true) {
+  if (!noVariadicTail && invocation.variadicParameterIndex !== undefined && parameters[invocation.variadicParameterIndex]?.variadic !== true) {
     diagnostics.push(`命令 ${binding.command} 的 variadicParameterIndex 必须指向 variadic lingValue 参数。`);
   }
 }

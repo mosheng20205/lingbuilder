@@ -3,7 +3,8 @@
  *
  * - 生成范围：builtinModuleDocuments.ts 登记表中的模块（未手工内联 docs 的那 60 家），
  *   写入 electron/<登记路径>（默认 docs/modules/<slug>/README.md）。
- * - `--check` 模式不写盘，逐字比对现有文件与生成结果，内容漂移即退出码 1
+ * - `--check` 模式不写盘，逐字比对现有文件与生成结果（行尾归一到 LF 后比较，
+ *   `core.autocrlf=true` 的干净检出不会误报），内容漂移即退出码 1
  *   （tests/modules.test.ts 的文档门禁直接消费本导出，清单变化后必须重跑生成）。
  * - 覆盖面门禁：任何内置模块若既没有内联 docs 也不在登记表，立即报错列出清单，
  *   保证「每个内置模块的详情页文档页签都至少有一篇可读文档」。
@@ -235,6 +236,15 @@ function resolveDocFile(electronRoot: string, documentPath: string): string {
 }
 
 /**
+ * 行尾归一后再比对的「文档与清单同步」判定。
+ * 生成器写盘是 LF；`core.autocrlf=true` 下 git 检出（新 worktree、换机、拉取后改写）会把同一份文档变成 CRLF。
+ * 逐字节比对会把这 60 余篇全部误报成「与清单不同步」，所以只看内容；真实的内容漂移仍然会被报出。
+ */
+export function isBuiltinModuleDocInSync(actualText: string, expectedText: string): boolean {
+  return actualText.replace(/\r\n/gu, '\n') === expectedText.replace(/\r\n/gu, '\n');
+}
+
+/**
  * 全量审计：覆盖面（每个内置模块都有文档）+ 登记文件存在性（含手工内联 docs）+ 生成内容同步。
  * `checkGenerated` 为 false 时跳过逐字比对（生成模式在写盘前调用），true 时用于 --check 与测试门禁。
  */
@@ -262,7 +272,7 @@ export function auditBuiltinModuleDocs(options: { checkGenerated: boolean; elect
     if (options.checkGenerated) {
       const expected = generateBuiltinModuleDocMarkdown(manifest);
       const actual = fs.readFileSync(file, 'utf8');
-      if (actual !== expected) {
+      if (!isBuiltinModuleDocInSync(actual, expected)) {
         problems.push(`${moduleId} 的文档与清单不同步：${documentPath}（清单已变化，请重跑 npm run module:builtin-docs）`);
       }
     }
@@ -306,7 +316,7 @@ function main(): number {
     const content = generateBuiltinModuleDocMarkdown(manifest);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-    if (existing !== content) {
+    if (!isBuiltinModuleDocInSync(existing, content)) {
       fs.writeFileSync(file, content, 'utf8');
       written += 1;
     }

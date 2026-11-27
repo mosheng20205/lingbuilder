@@ -14,7 +14,7 @@
       "background": "#0F172A",
       "titleBarBackground": "#111827",
       "titleBarForeground": "#F8FAFC",
-      "description": "逐条覆盖 12 条模块命令。",
+      "description": "逐条覆盖 13 条模块命令。",
       "designerBackend": "win32",
       "openPlacement": "center",
       "resizable": true,
@@ -116,7 +116,7 @@
           "name": "命令分组选项卡"
         },
         {
-          "content": "命令 1–12：窗口_按标题查找 至 窗口_开始边缘缩放",
+          "content": "命令 1–13：窗口_按标题查找 至 窗口_开始边缘缩放",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -138,7 +138,7 @@
           "containerSlot": "group-01"
         },
         {
-          "content": "本页覆盖 12 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 13 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,

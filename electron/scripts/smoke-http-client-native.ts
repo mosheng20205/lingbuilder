@@ -120,8 +120,11 @@ async function buildAndRun(options: {
   });
   if (generated.blockingDiagnostics.length) throw new Error(generated.blockingDiagnostics.join('\n'));
   const mainCpp = generated.files.find(file => file.relativePath === 'main.cpp')?.content || '';
+  // 运行时片段自拆分后落在 lingbuilder_runtime.h（main.cpp 只 include），两处合起来找标记。
+  const runtimeHeader = generated.files.find(file => file.relativePath === 'lingbuilder_runtime.h')?.content || '';
+  const generatedCpp = mainCpp + '\n' + runtimeHeader;
   for (const required of ['class LingHttpClientRuntime', 'WinHttpSendRequest(', 'HTTP客户端_执行同步']) {
-    if (!mainCpp.includes(required)) throw new Error(`生成的 HTTP 客户端 C++ 缺少：${required}`);
+    if (!generatedCpp.includes(required)) throw new Error(`生成的 HTTP 客户端 C++ 缺少：${required}`);
   }
   for (const file of generated.files) {
     const target = path.resolve(options.projectDir, file.relativePath);

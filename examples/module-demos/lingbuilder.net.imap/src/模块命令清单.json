@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-27T11:24:20.630Z",
+  "generatedAt": "2026-11-27T13:54:16.996Z",
   "module": {
     "id": "lingbuilder.net.imap",
     "name": "IMAP邮件接收模块",
-    "version": "1.0.1",
-    "description": "通过 IMAP 协议接收邮件：连接后选择文件夹、取回邮件并解析主题、发件人、日期、正文与附件，支持 SSL(TLS) 加密连接（不校验服务器证书）。"
+    "version": "1.1.0",
+    "description": "通过 IMAP 协议接收邮件：连接后选择文件夹、按条件搜索邮件序号、取回邮件并解析主题、发件人、日期、正文与附件，支持 SSL(TLS) 加密连接（不校验服务器证书）。"
   },
-  "commandCount": 15,
+  "commandCount": 16,
   "commands": [
     {
       "index": 1,
@@ -121,6 +121,29 @@
     },
     {
       "index": 6,
+      "name": "IMAP_搜索",
+      "signature": "IMAP_搜索(条件)",
+      "description": "在当前已选文件夹里按条件搜索，返回匹配邮件的序号列表（JSON 数组文本，序号从 1 起、升序，如 [3,5,9]，无匹配为 []）；未连接、未选择文件夹或服务器拒绝时返回空文本，用 IMAP_取错误 查看原因。",
+      "insertText": "IMAP_搜索(\"$1\")",
+      "returnType": "文本型",
+      "binding": {
+        "command": "IMAP_搜索",
+        "runtimeName": "IMAP_搜索",
+        "parameters": [
+          {
+            "name": "条件",
+            "type": "wideString",
+            "description": "IMAP SEARCH 搜索条件，不含 SEARCH 关键字，例如 UNSEEN、FROM \"alice\" SINCE 1-Feb-2026、SUBJECT \"报表\" UNSEEN；按原样发送，含中文等非 ASCII 字符时自动声明 UTF-8 字符集。"
+          }
+        ],
+        "returnType": "wideString",
+        "encoding": "wide",
+        "example": "IMAP_搜索(\"UNSEEN\")"
+      },
+      "demoInvocation": "IMAP_搜索(\"演示参数1\")"
+    },
+    {
+      "index": 7,
       "name": "IMAP_接收邮件",
       "signature": "IMAP_接收邮件(序号)",
       "description": "取回指定邮件的完整内容并解析为当前邮件上下文，之后用 取主题/取发件人/取正文文本/附件族 命令读取。",
@@ -141,7 +164,7 @@
       "demoInvocation": "IMAP_接收邮件(1)"
     },
     {
-      "index": 7,
+      "index": 8,
       "name": "IMAP_取主题",
       "signature": "IMAP_取主题()",
       "description": "返回已接收邮件的主题（自动解码编码字）。",
@@ -157,7 +180,7 @@
       "demoInvocation": "IMAP_取主题()"
     },
     {
-      "index": 8,
+      "index": 9,
       "name": "IMAP_取发件人",
       "signature": "IMAP_取发件人()",
       "description": "返回已接收邮件的发件人。",
@@ -173,7 +196,7 @@
       "demoInvocation": "IMAP_取发件人()"
     },
     {
-      "index": 9,
+      "index": 10,
       "name": "IMAP_取日期",
       "signature": "IMAP_取日期()",
       "description": "返回已接收邮件的日期头。",
@@ -189,7 +212,7 @@
       "demoInvocation": "IMAP_取日期()"
     },
     {
-      "index": 10,
+      "index": 11,
       "name": "IMAP_取正文文本",
       "signature": "IMAP_取正文文本()",
       "description": "返回已接收邮件的纯文本正文。",
@@ -205,7 +228,7 @@
       "demoInvocation": "IMAP_取正文文本()"
     },
     {
-      "index": 11,
+      "index": 12,
       "name": "IMAP_取网页正文",
       "signature": "IMAP_取网页正文()",
       "description": "返回已接收邮件的 HTML 正文。",
@@ -221,7 +244,7 @@
       "demoInvocation": "IMAP_取网页正文()"
     },
     {
-      "index": 12,
+      "index": 13,
       "name": "IMAP_取附件个数",
       "signature": "IMAP_取附件个数()",
       "description": "返回已接收邮件的附件数量。",
@@ -236,7 +259,7 @@
       "demoInvocation": "IMAP_取附件个数()"
     },
     {
-      "index": 13,
+      "index": 14,
       "name": "IMAP_取附件名称",
       "signature": "IMAP_取附件名称(附件序号)",
       "description": "返回指定附件的文件名。",
@@ -258,7 +281,7 @@
       "demoInvocation": "IMAP_取附件名称(1)"
     },
     {
-      "index": 14,
+      "index": 15,
       "name": "IMAP_保存附件",
       "signature": "IMAP_保存附件(附件序号, 保存路径)",
       "description": "把指定附件内容写入目标文件。",
@@ -285,7 +308,7 @@
       "demoInvocation": "IMAP_保存附件(1, \"module-demo-temp.txt\")"
     },
     {
-      "index": 15,
+      "index": 16,
       "name": "IMAP_取错误",
       "signature": "IMAP_取错误()",
       "description": "返回最近一次 IMAP 错误或服务端响应。",

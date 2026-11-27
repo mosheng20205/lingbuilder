@@ -149,16 +149,19 @@ const pop3 = createStandardModule({
   ]
 });
 
+// IMAP 1.1.0：新增 IMAP_搜索（同步返回，匹配邮件序号列表的 JSON 数组文本）。条件含非 ASCII 字符时自动带
+// CHARSET UTF-8，非 ASCII 片段按同步字面量 {字节数} 发送；纯 ASCII 条件原样单行发送。
 const imap = createStandardModule({
-  id: 'lingbuilder.net.imap', name: 'IMAP邮件接收模块', version: '1.0.1', category: '网络',
-  description: '通过 IMAP 协议接收邮件：连接后选择文件夹、取回邮件并解析主题、发件人、日期、正文与附件，支持 SSL(TLS) 加密连接（不校验服务器证书）。',
-  tags: ['邮件', 'IMAP', '接收'],
+  id: 'lingbuilder.net.imap', name: 'IMAP邮件接收模块', version: '1.1.0', category: '网络',
+  description: '通过 IMAP 协议接收邮件：连接后选择文件夹、按条件搜索邮件序号、取回邮件并解析主题、发件人、日期、正文与附件，支持 SSL(TLS) 加密连接（不校验服务器证书）。',
+  tags: ['邮件', 'IMAP', '接收', '搜索'],
   commands: [
     command('IMAP_连接', [{ name: '服务器', type: 'wideString', description: 'IMAP 服务器主机名或 IP。'}, { name: '端口', type: 'int', description: '服务端口：明文 143、SSL 993；1 到 65535。'}, { name: '用户名', type: 'wideString', description: '登录账号。'}, { name: '密码', type: 'wideString', description: '登录密码。'}, { name: '是否SSL', type: 'bool', description: '真使用 SSL/TLS 加密连接（不校验服务器证书），假使用明文。'}], 'bool', '连接 IMAP 收信服务器并完成登录；失败返回假，用 IMAP_取错误 查看原因。', 'IMAP_连接("imap.example.com", 993, "user@example.com", "密码", 真)'),
     command('IMAP_断开', [], 'void', '断开与收信服务器的连接。'),
     command('IMAP_是否已连接', [], 'bool', '判断当前是否已连接收信服务器。'),
     command('IMAP_选择文件夹', [{ name: '文件夹名称', type: 'wideString', description: '要打开的文件夹名称，例如 INBOX。'}], 'bool', '打开指定邮件文件夹；之后的取件命令都作用于该文件夹。'),
     command('IMAP_取邮件数量', [], 'int', '返回当前文件夹中的邮件数量；未连接或未选择文件夹返回 -1。'),
+    command('IMAP_搜索', [{ name: '条件', type: 'wideString', description: 'IMAP SEARCH 搜索条件，不含 SEARCH 关键字，例如 UNSEEN、FROM "alice" SINCE 1-Feb-2026、SUBJECT "报表" UNSEEN；按原样发送，含中文等非 ASCII 字符时自动声明 UTF-8 字符集。'}], 'wideString', '在当前已选文件夹里按条件搜索，返回匹配邮件的序号列表（JSON 数组文本，序号从 1 起、升序，如 [3,5,9]，无匹配为 []）；未连接、未选择文件夹或服务器拒绝时返回空文本，用 IMAP_取错误 查看原因。', 'IMAP_搜索("UNSEEN")'),
     command('IMAP_接收邮件', [{ name: '序号', type: 'int', description: '邮件序号，从 1 起。'}], 'bool', '取回指定邮件的完整内容并解析为当前邮件上下文，之后用 取主题/取发件人/取正文文本/附件族 命令读取。'),
     command('IMAP_取主题', [], 'wideString', '返回已接收邮件的主题（自动解码编码字）。'),
     command('IMAP_取发件人', [], 'wideString', '返回已接收邮件的发件人。'),

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-27T12:16:16.808Z",
+  "generatedAt": "2026-11-27T15:18:47.076Z",
   "modules": [
     {
       "moduleId": "lingbuilder.advanced.assembly",
@@ -827,20 +827,18 @@
       "groupCount": 5,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.net.http-client/src",
-      "packageName": "HTTP客户端模块完整演示.lcpppkg",
-      "packageBytes": 31615
+      "packageName": "HTTP客户端模块完整演示.lcpppkg"
     },
     {
       "moduleId": "lingbuilder.net.imap",
       "moduleName": "IMAP邮件接收模块",
       "projectId": "module-demo-lingbuilder.net.imap",
-      "commandCount": 15,
+      "commandCount": 16,
       "controlCount": 0,
       "groupCount": 1,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.net.imap/src",
-      "packageName": "IMAP邮件接收模块完整演示.lcpppkg",
-      "packageBytes": 11388
+      "packageName": "IMAP邮件接收模块完整演示.lcpppkg"
     },
     {
       "moduleId": "lingbuilder.net.mail",
@@ -1218,13 +1216,12 @@
       "moduleId": "lingbuilder.threading",
       "moduleName": "多线程模块",
       "projectId": "module-demo-lingbuilder.threading",
-      "commandCount": 66,
+      "commandCount": 67,
       "controlCount": 0,
       "groupCount": 4,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.threading/src",
-      "packageName": "多线程模块完整演示.lcpppkg",
-      "packageBytes": 23364
+      "packageName": "多线程模块完整演示.lcpppkg"
     },
     {
       "moduleId": "lingbuilder.web.http",
@@ -1279,24 +1276,22 @@
       "moduleName": "Win32窗口基础模块",
       "projectId": "module-demo-lingbuilder.win32.basic",
       "commandCount": 293,
-      "controlCount": 13,
+      "controlCount": 15,
       "groupCount": 12,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.win32.basic/src",
-      "packageName": "Win32窗口基础模块完整演示.lcpppkg",
-      "packageBytes": 51897
+      "packageName": "Win32窗口基础模块完整演示.lcpppkg"
     },
     {
       "moduleId": "lingbuilder.win32.common-controls",
       "moduleName": "Win32高级控件模块",
       "projectId": "module-demo-lingbuilder.win32.common-controls",
-      "commandCount": 636,
+      "commandCount": 637,
       "controlCount": 26,
       "groupCount": 12,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.win32.common-controls/src",
-      "packageName": "Win32高级控件模块完整演示.lcpppkg",
-      "packageBytes": 91019
+      "packageName": "Win32高级控件模块完整演示.lcpppkg"
     },
     {
       "moduleId": "lingbuilder.win32.menu",
@@ -1338,13 +1333,12 @@
       "moduleId": "lingbuilder.win32.window-utils",
       "moduleName": "Win32窗口操作模块",
       "projectId": "module-demo-lingbuilder.win32.window-utils",
-      "commandCount": 12,
+      "commandCount": 13,
       "controlCount": 0,
       "groupCount": 1,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.win32.window-utils/src",
-      "packageName": "Win32窗口操作模块完整演示.lcpppkg",
-      "packageBytes": 12331
+      "packageName": "Win32窗口操作模块完整演示.lcpppkg"
     }
   ]
 }

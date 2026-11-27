@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-29T04:37:06.877Z",
+  "generatedAt": "2026-11-27T13:43:39.742Z",
   "module": {
     "id": "lingbuilder.win32.window-utils",
     "name": "Win32窗口操作模块",
     "version": "1.0.0",
     "description": "通过 HWND 安全封装常用窗口查找、标题、显示和位置操作，并提供无边框窗口的拖拽与边缘缩放入口。"
   },
-  "commandCount": 12,
+  "commandCount": 13,
   "commands": [
     {
       "index": 1,
@@ -212,6 +212,33 @@
     },
     {
       "index": 9,
+      "name": "窗口_置顶",
+      "signature": "窗口_置顶(窗口句柄, 是否置顶)",
+      "description": "设置或取消窗口置顶：只改变窗口层级，不激活、不移动、不改大小。当前窗口自己置顶写 窗口_置顶(窗口_取自身句柄(), 真)。",
+      "insertText": "窗口_置顶(0, 真)",
+      "returnType": "逻辑型",
+      "binding": {
+        "command": "窗口_置顶",
+        "runtimeName": "窗口_置顶",
+        "parameters": [
+          {
+            "name": "窗口句柄",
+            "type": "handle",
+            "description": "要设置置顶状态的窗口句柄；句柄无效时返回假。"
+          },
+          {
+            "name": "是否置顶",
+            "type": "bool",
+            "description": "真表示置顶，窗口保持在其它非置顶窗口之上；假表示取消置顶，回到普通窗口层级。"
+          }
+        ],
+        "returnType": "bool",
+        "example": "窗口_置顶(窗口_取自身句柄(), 真)"
+      },
+      "demoInvocation": "窗口_置顶(0, 真)"
+    },
+    {
+      "index": 10,
       "name": "窗口_是否最大化",
       "signature": "窗口_是否最大化(窗口句柄)",
       "description": "判断窗口当前是否处于最大化（IsZoomed）状态。",
@@ -233,7 +260,7 @@
       "demoInvocation": "窗口_是否最大化(0)"
     },
     {
-      "index": 10,
+      "index": 11,
       "name": "窗口_取边界JSON",
       "signature": "窗口_取边界JSON(窗口句柄)",
       "description": "以 JSON 返回窗口屏幕边界（物理像素）：{\"x\":0,\"y\":0,\"width\":0,\"height\":0}；窗口无效时返回 {}。",
@@ -256,7 +283,7 @@
       "demoInvocation": "窗口_取边界JSON(0)"
     },
     {
-      "index": 11,
+      "index": 12,
       "name": "窗口_开始拖拽",
       "signature": "窗口_开始拖拽(窗口句柄)",
       "description": "对无边框窗口启动系统标题栏拖拽：向窗口发送 WM_NCLBUTTONDOWN(HTCAPTION)，进入系统移动循环，直到用户松开鼠标。适合在网页自绘标题栏的 mousedown 处理器里经浏览器桥调用；调用量较大的界面建议节流。",
@@ -278,7 +305,7 @@
       "demoInvocation": "窗口_开始拖拽(0)"
     },
     {
-      "index": 12,
+      "index": 13,
       "name": "窗口_开始边缘缩放",
       "signature": "窗口_开始边缘缩放(窗口句柄, 边缘代码)",
       "description": "对无边框窗口启动系统边缘缩放：向窗口发送 WM_NCLBUTTONDOWN 并携带 Win32 命中代码。边缘代码：10 左、11 右、12 上、13 左上、14 右上、15 下、16 左下、17 右下；其它值返回假。",

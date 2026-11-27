@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-29T04:37:06.843Z",
+  "generatedAt": "2026-11-27T13:43:40.619Z",
   "module": {
     "id": "lingbuilder.threading",
     "name": "多线程模块",
-    "version": "2.1.0",
-    "description": "提供项目级受管任务、类型化多参数、进度与完成回调、线程池和同步原语，并提供文本/整数/字节集元素的线程安全队列族。"
+    "version": "2.2.0",
+    "description": "提供项目级受管任务、类型化多参数、进度与完成回调、线程池和同步原语，并提供文本/整数/字节集元素的线程安全队列族；界面_执行并等待 可把处理器从工作线程同步投递到界面线程执行并等待结果。"
   },
-  "commandCount": 66,
+  "commandCount": 67,
   "commands": [
     {
       "index": 1,
@@ -1980,6 +1980,43 @@
         "description": "从队首取出并转为字节集：字节集原样，文本按 UTF-8 编码，整数转 8 字节小端；队列为空时在超时内阻塞等待。有效性用上次出队是否成功判断。"
       },
       "demoInvocation": "队列_出队字节集(1, 1)"
+    },
+    {
+      "index": 67,
+      "name": "界面_执行并等待",
+      "signature": "界面_执行并等待(&处理器, 超时毫秒)",
+      "description": "工作线程把处理器投递到发起窗口的界面线程同步执行并阻塞到其返回；界面线程自身调用时原地执行，超时或窗口销毁返回假。",
+      "insertText": "界面_执行并等待(&$1, $2)",
+      "returnType": "逻辑型",
+      "category": "同步",
+      "capabilityKind": "managed",
+      "binding": {
+        "command": "界面_执行并等待",
+        "runtimeName": "界面_执行并等待",
+        "parameters": [
+          {
+            "name": "处理器",
+            "type": "handler",
+            "description": "必须使用 &处理器名；无参数、无返回值的处理器，投递到发起窗口的界面线程执行，可以直接操作控件；界面线程自身调用时原地执行。"
+          },
+          {
+            "name": "超时毫秒",
+            "type": "int",
+            "description": "等待处理器在界面线程执行完的最长毫秒数，≤ 0 表示一直等到执行完或窗口销毁；超时返回假，尚未开始的处理器不再执行，已开始的会继续执行完。"
+          }
+        ],
+        "returnType": "bool",
+        "encoding": "raw",
+        "example": "界面_执行并等待(&刷新界面结果, 5000)",
+        "description": "工作线程把处理器投递到发起窗口的界面线程同步执行并阻塞到其返回；界面线程自身调用时原地执行，超时或窗口销毁返回假。",
+        "invocation": {
+          "kind": "managedTask",
+          "operation": "synchronized",
+          "workerParameterIndex": 0,
+          "variadicParameterIndex": 2
+        }
+      },
+      "demoInvocation": "界面_执行并等待(&模块演示工作, 1)"
     }
   ]
 }
