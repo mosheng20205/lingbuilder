@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "enabledModuleIds": [
+    "lingbuilder.win32.basic",
+    "lingbuilder.advanced.process-memory",
+    "lingbuilder.std.buffer",
+    "lingbuilder.cef3.browser",
+    "lingbuilder.cef3.events",
+    "lingbuilder.cef3.objects",
+    "lingbuilder.cef3.session",
+    "lingbuilder.cef3.network",
+    "lingbuilder.cef3.transfer",
+    "lingbuilder.cef3.automation",
+    "lingbuilder.cef3.devtools",
+    "lingbuilder.cef3.views",
+    "lingbuilder.cef3.osr",
+    "lingbuilder.cef3.platform"
+  ],
+  "pinnedVersions": {
+    "lingbuilder.win32.basic": "1.0.0",
+    "lingbuilder.advanced.process-memory": "1.2.0",
+    "lingbuilder.std.buffer": "1.0.0",
+    "lingbuilder.cef3.browser": "3.0.0-alpha.6",
+    "lingbuilder.cef3.events": "3.0.0-alpha.4",
+    "lingbuilder.cef3.objects": "3.0.0-alpha.4",
+    "lingbuilder.cef3.session": "3.0.0-alpha.4",
+    "lingbuilder.cef3.network": "3.0.0-alpha.4",
+    "lingbuilder.cef3.transfer": "3.0.0-alpha.4",
+    "lingbuilder.cef3.automation": "3.0.0-alpha.4",
+    "lingbuilder.cef3.devtools": "3.0.0-alpha.4",
+    "lingbuilder.cef3.views": "3.0.0-alpha.4",
+    "lingbuilder.cef3.osr": "3.0.0-alpha.4",
+    "lingbuilder.cef3.platform": "3.0.0-alpha.4"
+  }
+}

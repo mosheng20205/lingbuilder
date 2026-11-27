@@ -1,0 +1,6 @@
+类 MainWindow
+  事件 _MainWindow_创建完毕()
+    CEF3_创建弹窗浏览器(5, "http://lb-target.test:49999/", ".cef3/relay-popup", "socks5://127.0.0.1:19999", -1, -1, -1, -1, "lbuser", "lbpass")
+    调试输出("弹窗创建调用完成")
+  结束
+结束类

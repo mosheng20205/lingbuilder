@@ -14032,6 +14032,10 @@ ${webSocketServerWindowField}
         std::wstring effectiveCacheDirectory;
         std::wstring proxyMode = L"system";
         std::wstring proxyServer;
+        // 代理认证（2026-11-19）：用户名/密码独立传参，禁止拼进 proxyServer；
+        // 桥侧在创建时按需拉起本机回环认证中继（见 LingBuilderCefBridge ProxyRelay*）。
+        std::wstring proxyUsername;
+        std::wstring proxyPassword;
         std::wstring userAgent;
         std::wstring lastEvent;
         std::wstring lastEventData;
@@ -14077,6 +14081,8 @@ ${webSocketServerWindowField}
     std::wstring cefRootCachePath_;
     // CEF3 全局代理：只影响之后新建实例（控件/弹窗/区域/无头统一回落），已创建实例不变——与 EdgeView 全局代理同口径。
     std::wstring cef3GlobalProxy_;
+    std::wstring cef3GlobalProxyUser_;
+    std::wstring cef3GlobalProxyPass_;
     bool cefInitialized_ = false;
 
     struct FbroBrowserInstance {
@@ -18447,6 +18453,11 @@ ${generateFbroVipIndividualRuntime(false)}
         // 全局代理回落：仅限「从未显式设置过代理」的实例；CEF3_设置代理 传空文本是显式直连（none），不得被覆盖。
         const bool useGlobalProxy = instance.proxyMode != L"none" && instance.proxyServer.empty() && !cef3GlobalProxy_.empty();
         const std::wstring proxyServer = useGlobalProxy ? cef3GlobalProxy_ : instance.proxyServer;
+        // 带认证代理依赖桥内认证中继：非桥构建（直连 CEF API）没有中继，只能显式降级并提示。
+        const std::wstring authUser = useGlobalProxy ? cef3GlobalProxyUser_ : instance.proxyUsername;
+        if (!authUser.empty()) {
+            调试输出(L"CEF3 带账号密码的代理认证需要 CEF3 桥运行时（当前构建未启用桥），本次代理认证已忽略。");
+        }
         std::wstring mode = (instance.proxyMode == L"custom" || useGlobalProxy) && !proxyServer.empty()
             ? L"fixed_servers" : instance.proxyMode == L"none" || (instance.proxyMode == L"custom" && proxyServer.empty())
                 ? L"direct" : L"system";
@@ -18469,6 +18480,12 @@ ${generateFbroVipIndividualRuntime(false)}
         const bool useGlobal = instance.proxyMode != L"none" && instance.proxyServer.empty() && !cef3GlobalProxy_.empty();
         config.proxy_mode = useGlobal ? L"custom" : instance.proxyMode.c_str();
         config.proxy_server = useGlobal ? cef3GlobalProxy_.c_str() : instance.proxyServer.c_str();
+        // 代理认证（V5 尾部字段，2026-11-19）：认证随「生效代理」走——实例自带或全局回落二选一；
+        // 指针都指向长期字符串成员（实例成员或类成员），在桥创建调用返回前始终有效。
+        const std::wstring& authUser = useGlobal ? cef3GlobalProxyUser_ : instance.proxyUsername;
+        const std::wstring& authPass = useGlobal ? cef3GlobalProxyPass_ : instance.proxyPassword;
+        config.proxy_username = authUser.empty() ? nullptr : authUser.c_str();
+        config.proxy_password = authPass.empty() ? nullptr : authPass.c_str();
     }
 
     int CEF3_创建(const wchar_t* controlName) {
@@ -18507,9 +18524,9 @@ ${generateFbroVipIndividualRuntime(false)}
         if (instance->created && instance->bridgeHandle) return 1;
         instance->host = runtime->hwnd;
         if (instance->url.empty() && control.data && control.data[0]) instance->url = control.data;
-        LB_CEF3_BROWSER_CONFIG_V3 bridgeConfig = {};
+        LB_CEF3_BROWSER_CONFIG_V5 bridgeConfig = {};
         bridgeConfig.struct_size = sizeof(bridgeConfig);
-        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V3;
+        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V5;
         bridgeConfig.parent_window = reinterpret_cast<uint64_t>(instance->host);
         bridgeConfig.user_token = static_cast<uint64_t>(control.id);
         bridgeConfig.flags = (instance->enableJs ? LB_CEF3_BROWSER_JAVASCRIPT : 0)
@@ -18523,7 +18540,7 @@ ${generateFbroVipIndividualRuntime(false)}
         CEF3_应用代理配置(*instance, bridgeConfig);
         bridgeConfig.event_callback = &LingWindowBase::CEF3_Bridge事件回调;
         bridgeConfig.event_user_data = this;
-        instance->bridgeHandle = LB_CEF3_BrowserCreate(&bridgeConfig);
+        instance->bridgeHandle = LB_CEF3_BrowserCreate(reinterpret_cast<const LB_CEF3_BROWSER_CONFIG_V3*>(&bridgeConfig));
         instance->created = instance->bridgeHandle != 0;
         if (instance->created) {
             LB_CEF3_SetEventCallbackV4(instance->bridgeHandle, &LingWindowBase::CEF3_Bridge事件回调V4, this);
@@ -18614,9 +18631,9 @@ ${generateFbroVipIndividualRuntime(false)}
         std::wstring url = address && address[0] ? address : instance->currentUrl;
         if (url.empty()) url = L"about:blank";
 #if LINGBUILDER_CEF3_BRIDGE_AVAILABLE
-        LB_CEF3_BROWSER_CONFIG_V3 bridgeConfig = {};
+        LB_CEF3_BROWSER_CONFIG_V5 bridgeConfig = {};
         bridgeConfig.struct_size = sizeof(bridgeConfig);
-        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V3;
+        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V5;
         bridgeConfig.user_token = static_cast<uint64_t>(instance->controlId);
         bridgeConfig.flags = LB_CEF3_BROWSER_CHROME_RUNTIME
             | (instance->enableJs ? LB_CEF3_BROWSER_JAVASCRIPT : 0)
@@ -18628,7 +18645,7 @@ ${generateFbroVipIndividualRuntime(false)}
         CEF3_应用代理配置(*instance, bridgeConfig);
         bridgeConfig.event_callback = &LingWindowBase::CEF3_Bridge事件回调;
         bridgeConfig.event_user_data = this;
-        LB_CEF3_HANDLE popupHandle = LB_CEF3_BrowserCreateChrome(&bridgeConfig);
+        LB_CEF3_HANDLE popupHandle = LB_CEF3_BrowserCreateChrome(reinterpret_cast<const LB_CEF3_BROWSER_CONFIG_V3*>(&bridgeConfig));
         if (popupHandle) instance->bridgePopupHandles.push_back(popupHandle);
         return popupHandle ? 1 : 0;
 #else
@@ -18679,7 +18696,8 @@ ${generateFbroVipIndividualRuntime(false)}
     // 注意：控制台入口的「无头泵窗口」让 hwnd_ 在非窗口项目里也不再为 0，这里绝不允许取 hwnd_ 当父窗口，
     // 也不允许再为本实例创建或附加任何窗口（隐窗宿主不是真无头，用户口径要求的是 CEF 官方 OSR 渲染）。
     int CEF3_创建无头浏览器(int instanceId, const wchar_t* address, const wchar_t* cacheDirectory,
-                             const wchar_t* proxyServer, int viewWidth, int viewHeight) {
+                             const wchar_t* proxyServer, int viewWidth, int viewHeight,
+                             const wchar_t* proxyUsername = nullptr, const wchar_t* proxyPassword = nullptr) {
 #if LINGBUILDER_CEF3_AVAILABLE
         if (instanceId <= 0) { 调试输出(L"CEF3 创建无头浏览器失败：实例编号必须为正整数。"); return 0; }
         if (viewWidth <= 0 || viewHeight <= 0) {
@@ -18701,10 +18719,12 @@ ${generateFbroVipIndividualRuntime(false)}
             ? cacheDirectory : (L"cef3-headless-" + std::to_wstring(instanceId));
         instance->proxyMode = (proxyServer && proxyServer[0]) ? L"fixed_servers" : L"system";
         instance->proxyServer = proxyServer ? proxyServer : L"";
+        instance->proxyUsername = proxyUsername ? proxyUsername : L"";
+        instance->proxyPassword = proxyPassword ? proxyPassword : L"";
         instance->enableJs = true; instance->enableDevTools = false; instance->loadImages = true;
-        LB_CEF3_BROWSER_CONFIG_V4 bridgeConfig = {};
+        LB_CEF3_BROWSER_CONFIG_V5 bridgeConfig = {};
         bridgeConfig.struct_size = sizeof(bridgeConfig);
-        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V4;
+        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V5;
         bridgeConfig.parent_window = 0;              // 真无头：不为浏览器创建任何窗口
         bridgeConfig.user_token = static_cast<uint64_t>(runtimeId);
         bridgeConfig.flags = LB_CEF3_BROWSER_WINDOWLESS | LB_CEF3_BROWSER_JAVASCRIPT | LB_CEF3_BROWSER_IMAGES;
@@ -18717,7 +18737,7 @@ ${generateFbroVipIndividualRuntime(false)}
         bridgeConfig.osr_height = static_cast<uint32_t>(viewHeight);
         bridgeConfig.event_callback = &LingWindowBase::CEF3_Bridge事件回调;
         bridgeConfig.event_user_data = this;
-        LB_CEF3_HANDLE handle = LB_CEF3_BrowserCreateWindowless(&bridgeConfig);
+        LB_CEF3_HANDLE handle = LB_CEF3_BrowserCreateWindowless(reinterpret_cast<const LB_CEF3_BROWSER_CONFIG_V4*>(&bridgeConfig));
         if (!handle) { 调试输出(L"CEF3 创建无头浏览器失败：OSR 浏览器创建失败（检查 CEF3 桥与运行时）。"); return 0; }
         instance->bridgeHandle = handle;
         // 只登记 created，不得预置 bridgeReady：此刻 CEF 侧浏览器还没建出来，预置会把
@@ -18728,12 +18748,12 @@ ${generateFbroVipIndividualRuntime(false)}
         调试输出(L"CEF3 无头浏览器已创建（OSR 渲染，不创建窗口，一期不提供截图）。");
         return 1;
 #else
-        (void)instanceId; (void)address; (void)cacheDirectory; (void)proxyServer; (void)viewWidth; (void)viewHeight;
+        (void)instanceId; (void)address; (void)cacheDirectory; (void)proxyServer; (void)viewWidth; (void)viewHeight; (void)proxyUsername; (void)proxyPassword;
         调试输出(L"CEF3 创建无头浏览器失败：当前构建未启用 CEF3 桥。");
         return 0;
 #endif
 #else
-        (void)instanceId; (void)address; (void)cacheDirectory; (void)proxyServer; (void)viewWidth; (void)viewHeight;
+        (void)instanceId; (void)address; (void)cacheDirectory; (void)proxyServer; (void)viewWidth; (void)viewHeight; (void)proxyUsername; (void)proxyPassword;
         调试输出(L"CEF3 不可用：构建环境缺少 CEF3 SDK。");
         return 0;
 #endif
@@ -18756,7 +18776,7 @@ ${generateFbroVipIndividualRuntime(false)}
 #endif
     }
 
-    int CEF3_创建弹窗浏览器(int instanceId, const wchar_t* address, const wchar_t* cacheDirectory, const wchar_t* proxyServer, int left = -1, int top = -1, int width = -1, int height = -1) {
+    int CEF3_创建弹窗浏览器(int instanceId, const wchar_t* address, const wchar_t* cacheDirectory, const wchar_t* proxyServer, int left = -1, int top = -1, int width = -1, int height = -1, const wchar_t* proxyUsername = nullptr, const wchar_t* proxyPassword = nullptr) {
 #if LINGBUILDER_CEF3_AVAILABLE
         if (instanceId <= 0) { 调试输出(L"CEF3 创建弹窗失败：实例编号必须为正整数。"); return 0; }
 #if LINGBUILDER_CEF3_BRIDGE_AVAILABLE
@@ -18773,10 +18793,12 @@ ${generateFbroVipIndividualRuntime(false)}
         instance->cacheDirectory = cacheDirectory ? cacheDirectory : (L"cef3-popup-" + std::to_wstring(instanceId));
         instance->proxyMode = (proxyServer && proxyServer[0]) ? L"fixed_servers" : L"system";
         instance->proxyServer = proxyServer ? proxyServer : L"";
+        instance->proxyUsername = proxyUsername ? proxyUsername : L"";
+        instance->proxyPassword = proxyPassword ? proxyPassword : L"";
         instance->enableJs = true; instance->enableDevTools = true; instance->loadImages = true;
-        LB_CEF3_BROWSER_CONFIG_V3 bridgeConfig = {};
+        LB_CEF3_BROWSER_CONFIG_V5 bridgeConfig = {};
         bridgeConfig.struct_size = sizeof(bridgeConfig);
-        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V3;
+        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V5;
         bridgeConfig.parent_window = 0;
         bridgeConfig.user_token = static_cast<uint64_t>(runtimeId);
         bridgeConfig.flags = LB_CEF3_BROWSER_CHROME_RUNTIME | LB_CEF3_BROWSER_JAVASCRIPT | LB_CEF3_BROWSER_IMAGES | LB_CEF3_BROWSER_DEVTOOLS;
@@ -18785,7 +18807,7 @@ ${generateFbroVipIndividualRuntime(false)}
         CEF3_应用代理配置(*instance, bridgeConfig);
         bridgeConfig.event_callback = &LingWindowBase::CEF3_Bridge事件回调;
         bridgeConfig.event_user_data = this;
-        LB_CEF3_HANDLE handle = LB_CEF3_BrowserCreateChrome(&bridgeConfig);
+        LB_CEF3_HANDLE handle = LB_CEF3_BrowserCreateChrome(reinterpret_cast<const LB_CEF3_BROWSER_CONFIG_V3*>(&bridgeConfig));
         if (!handle) { 调试输出(L"CEF3 创建弹窗失败：Chrome Runtime 顶层窗口创建失败（检查 CEF3 桥与运行时）。"); return 0; }
         instance->bridgeHandle = handle;
         instance->created = true;   // 同无头路径：bridgeReady 只能由「已就绪」确认或创建完成事件置位
@@ -18800,18 +18822,18 @@ ${generateFbroVipIndividualRuntime(false)}
         cefBrowsers_[runtimeId] = std::move(instance);
         return 1;
 #else
-        (void)address; (void)cacheDirectory; (void)proxyServer; (void)left; (void)top; (void)width; (void)height;
+        (void)address; (void)cacheDirectory; (void)proxyServer; (void)left; (void)top; (void)width; (void)height; (void)proxyUsername; (void)proxyPassword;
         调试输出(L"CEF3 创建弹窗失败：当前构建未启用 CEF3 桥。");
         return 0;
 #endif
 #else
-        (void)instanceId; (void)address; (void)cacheDirectory; (void)proxyServer; (void)left; (void)top; (void)width; (void)height;
+        (void)instanceId; (void)address; (void)cacheDirectory; (void)proxyServer; (void)left; (void)top; (void)width; (void)height; (void)proxyUsername; (void)proxyPassword;
         调试输出(L"CEF3 不可用：构建环境缺少 CEF3 SDK。");
         return 0;
 #endif
     }
 
-    int CEF3_创建区域(int instanceId, int left, int top, int width, int height, const wchar_t* address, const wchar_t* cacheDirectory, const wchar_t* proxyServer) {
+    int CEF3_创建区域(int instanceId, int left, int top, int width, int height, const wchar_t* address, const wchar_t* cacheDirectory, const wchar_t* proxyServer, const wchar_t* proxyUsername = nullptr, const wchar_t* proxyPassword = nullptr) {
 #if LINGBUILDER_CEF3_AVAILABLE
         if (instanceId <= 0 || width <= 0 || height <= 0) { 调试输出(L"CEF3 创建区域失败：实例编号与宽高必须为正整数。"); return 0; }
 #if LINGBUILDER_CEF3_BRIDGE_AVAILABLE
@@ -18832,10 +18854,12 @@ ${generateFbroVipIndividualRuntime(false)}
         instance->cacheDirectory = cacheDirectory ? cacheDirectory : (L"cef3-region-" + std::to_wstring(instanceId));
         instance->proxyMode = (proxyServer && proxyServer[0]) ? L"fixed_servers" : L"system";
         instance->proxyServer = proxyServer ? proxyServer : L"";
+        instance->proxyUsername = proxyUsername ? proxyUsername : L"";
+        instance->proxyPassword = proxyPassword ? proxyPassword : L"";
         instance->enableJs = true; instance->enableDevTools = true; instance->loadImages = true;
-        LB_CEF3_BROWSER_CONFIG_V3 bridgeConfig = {};
+        LB_CEF3_BROWSER_CONFIG_V5 bridgeConfig = {};
         bridgeConfig.struct_size = sizeof(bridgeConfig);
-        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V3;
+        bridgeConfig.abi_version = LB_CEF3_ABI_VERSION_V5;
         bridgeConfig.parent_window = reinterpret_cast<uint64_t>(host);
         bridgeConfig.user_token = static_cast<uint64_t>(runtimeId);
         bridgeConfig.flags = LB_CEF3_BROWSER_JAVASCRIPT | LB_CEF3_BROWSER_IMAGES | LB_CEF3_BROWSER_DEVTOOLS;
@@ -18845,7 +18869,7 @@ ${generateFbroVipIndividualRuntime(false)}
         bridgeConfig.event_callback = &LingWindowBase::CEF3_Bridge事件回调;
         bridgeConfig.event_user_data = this;
         CefBrowserInstance* stored = instance.get();
-        LB_CEF3_HANDLE handle = LB_CEF3_BrowserCreate(&bridgeConfig);
+        LB_CEF3_HANDLE handle = LB_CEF3_BrowserCreate(reinterpret_cast<const LB_CEF3_BROWSER_CONFIG_V3*>(&bridgeConfig));
         if (!handle) { if (host && IsWindow(host)) DestroyWindow(host); 调试输出(L"CEF3 创建区域失败：浏览器创建请求失败。"); return 0; }
         stored->bridgeHandle = handle; stored->created = true;
         stored->currentUrl = bridgeConfig.initial_url ? bridgeConfig.initial_url : L"";
@@ -18854,12 +18878,12 @@ ${generateFbroVipIndividualRuntime(false)}
         CEF3_补齐Bridge订阅(*stored);
         return 1;
 #else
-        (void)left; (void)top; (void)width; (void)height; (void)address; (void)cacheDirectory; (void)proxyServer;
+        (void)left; (void)top; (void)width; (void)height; (void)address; (void)cacheDirectory; (void)proxyServer; (void)proxyUsername; (void)proxyPassword;
         调试输出(L"CEF3 创建区域失败：当前构建未启用 CEF3 桥。");
         return 0;
 #endif
 #else
-        (void)instanceId; (void)left; (void)top; (void)width; (void)height; (void)address; (void)cacheDirectory; (void)proxyServer;
+        (void)instanceId; (void)left; (void)top; (void)width; (void)height; (void)address; (void)cacheDirectory; (void)proxyServer; (void)proxyUsername; (void)proxyPassword;
         调试输出(L"CEF3 不可用：构建环境缺少 CEF3 SDK。");
         return 0;
 #endif
@@ -20133,12 +20157,14 @@ ${generateFbroVipIndividualRuntime(false)}
         return 1;
     }
 
-    int CEF3_设置代理(const wchar_t* controlName, const wchar_t* proxy) {
+    int CEF3_设置代理(const wchar_t* controlName, const wchar_t* proxy, const wchar_t* username = nullptr, const wchar_t* password = nullptr) {
         CefBrowserInstance* instance = CEF3_查找实例(controlName);
         if (!instance) return 0;
         if (instance->created) { 调试输出(L"CEF3 设置代理需在创建前调用。"); return 0; }
         instance->proxyServer = proxy ? proxy : L"";
         instance->proxyMode = instance->proxyServer.empty() ? L"none" : L"custom";
+        instance->proxyUsername = username ? username : L"";
+        instance->proxyPassword = password ? password : L"";
         return 1;
     }
 
@@ -20154,18 +20180,22 @@ ${generateFbroVipIndividualRuntime(false)}
     // ===== CEF3 全局代理（与 EdgeView 同口径补齐） =====
     // 全局代理只影响之后新建实例（控件/弹窗/区域/无头创建时未自带代理即回落），已创建实例不变；
     // 显式直连（CEF3_设置代理 传空）不参与回落。
-    // 带认证的代理当前不被支持（2026-09-20 真机二分结论：CEF 150 既不把代理 407 投递给
-    // CefRequestHandler::GetAuthCredentials，资源级注入 Proxy-Authorization 又会被 network service
-    // 静默吞掉请求）；需要代理认证请改用 FBro（FBro会话_设置代理认证）或 EdgeView，
-    // 桥内回环认证中继方案见 docs/FUTURE_OPTIMIZATIONS.md。fixed_servers 只接受 scheme://host:port，
+    // 带认证代理（2026-11-19 起支持）：用户名/密码独立传参，桥内拉起本机回环认证中继对上游完成
+    // SOCKS5(RFC1929) 或 HTTP(Basic) 认证，CEF 侧全程无感知（2026-09-20 真机二分结论：CEF 150 既
+    // 不把代理 407 投递给 GetAuthCredentials，资源级注入 Proxy-Authorization 又会被 network service
+    // 静默吞掉请求，直接注入两条路都不可达）。fixed_servers 只接受 scheme://host:port，
     // 禁止把用户名密码拼进代理地址。
-    int CEF3_设置全局代理(const wchar_t* proxy) {
+    int CEF3_设置全局代理(const wchar_t* proxy, const wchar_t* username = nullptr, const wchar_t* password = nullptr) {
         cef3GlobalProxy_ = proxy ? proxy : L"";
+        cef3GlobalProxyUser_ = username ? username : L"";
+        cef3GlobalProxyPass_ = password ? password : L"";
         return 1;
     }
 
     int CEF3_清除全局代理() {
         cef3GlobalProxy_.clear();
+        cef3GlobalProxyUser_.clear();
+        cef3GlobalProxyPass_.clear();
         return 1;
     }
 
@@ -26395,6 +26425,12 @@ ${DATA_GRID_NATIVE_METHODS}
             return true;
         }
         return ListView_DeleteItem(runtime->hwnd, rowIndex) != FALSE;
+    }
+    bool 列表视图_清空(const wchar_t* controlName) {
+        RuntimeControl* runtime = FindRuntimeControlByName(controlName); const ControlSpec* control = runtime ? FindControl(runtime->id) : nullptr; if (!runtime || !control || !IsType(*control, L"ListView")) return false;
+        if (control->value != 0) { runtime->listViewRows.clear(); ListView_SetItemCountEx(runtime->hwnd, 0, LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL); }
+        else ListView_DeleteAllItems(runtime->hwnd);
+        return true;
     }
     bool 列表视图_设置单元格(const wchar_t* controlName, int rowIndex, int columnIndex, const wchar_t* text) {
         RuntimeControl* runtime = FindRuntimeControlByName(controlName); const ControlSpec* control = runtime ? FindControl(runtime->id) : nullptr; if (!runtime || !control || !IsType(*control, L"ListView") || rowIndex < 0 || columnIndex < 0) return false;

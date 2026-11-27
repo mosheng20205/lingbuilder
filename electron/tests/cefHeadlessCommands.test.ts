@@ -20,7 +20,7 @@ const HEADLESS_COMMANDS = [
 
 // 参数类型序列与返回类型（brief 表）：contributes 用中文类型，binding 用 ABI 类型。
 const HEADLESS_SIGNATURES: Record<string, { parameters: Array<[string, string]>; abi: string; ling: string }> = {
-  'CEF3_创建无头浏览器': { parameters: [['实例编号', 'int'], ['地址', 'wideString'], ['独立缓存目录', 'wideString'], ['代理地址', 'wideString'], ['视口宽', 'int'], ['视口高', 'int']], abi: 'int', ling: '整数型' },
+  'CEF3_创建无头浏览器': { parameters: [['实例编号', 'int'], ['地址', 'wideString'], ['独立缓存目录', 'wideString'], ['代理地址', 'wideString'], ['视口宽', 'int'], ['视口高', 'int'], ['代理用户名', 'wideString'], ['代理密码', 'wideString']], abi: 'int', ling: '整数型' },
   'CEF3无头_是否已创建': { parameters: [['实例编号', 'int']], abi: 'int', ling: '整数型' },
   'CEF3无头_设置视口': { parameters: [['实例编号', 'int'], ['视口宽', 'int'], ['视口高', 'int']], abi: 'int', ling: '整数型' },
   'CEF3无头_取视口JSON': { parameters: [['实例编号', 'int']], abi: 'wideString', ling: '文本型' },
@@ -338,9 +338,10 @@ test('queued navigation is flushed from one place and does not depend on the eve
   assert.doesNotMatch(create, /bridgeReady = true/, '无头创建不得预置 bridgeReady');
   assert.match(create, /instance->created = true;/);
   for (const signature of [
-    // 1029 弹窗边界批次为创建签名追加 4 个可选位置尾参（-1 = 不定界）。
-    'int CEF3_创建弹窗浏览器(int instanceId, const wchar_t* address, const wchar_t* cacheDirectory, const wchar_t* proxyServer, int left = -1, int top = -1, int width = -1, int height = -1)',
-    'int CEF3_创建区域(int instanceId, int left, int top, int width, int height, const wchar_t* address, const wchar_t* cacheDirectory, const wchar_t* proxyServer)'
+    // 1029 弹窗边界批次为创建签名追加 4 个可选位置尾参（-1 = 不定界）；1119 认证中继批次
+    // 再追加「代理用户名/代理密码」两个可选尾参（nullptr = 维持旧行为）。
+    'int CEF3_创建弹窗浏览器(int instanceId, const wchar_t* address, const wchar_t* cacheDirectory, const wchar_t* proxyServer, int left = -1, int top = -1, int width = -1, int height = -1, const wchar_t* proxyUsername = nullptr, const wchar_t* proxyPassword = nullptr)',
+    'int CEF3_创建区域(int instanceId, int left, int top, int width, int height, const wchar_t* address, const wchar_t* cacheDirectory, const wchar_t* proxyServer, const wchar_t* proxyUsername = nullptr, const wchar_t* proxyPassword = nullptr)'
   ]) {
     assert.doesNotMatch(memberBody(code, signature), /bridgeReady = true/, `${signature.split('(')[0]} 不得预置 bridgeReady`);
   }
@@ -360,7 +361,9 @@ test('every headless runtime wrapper exists in generated C++ and resolves by ins
     if (command === 'CEF3_创建无头浏览器') continue;
     const body = memberBody(code, signature);
     assert.ok(body.includes('CEF3_查找无头实例(instanceId)'), `${command} 必须按实例编号解析实例`);
-    for (const banned of ['hwnd_', 'CreateWindowExW', 'ShowWindow', 'SetWindowPos', 'reinterpret_cast']) {
+    // reinterpret_cast 允许出现：1119 起无头创建发 V5 配置、按桥导出签名 cast 到 V4*（设计内）；
+    // 红线只拦「隐窗伪装真无头」——hwnd_ 与 parent_window 的句柄转换才是那个回归。
+    for (const banned of ['hwnd_', 'CreateWindowExW', 'ShowWindow', 'SetWindowPos', 'parent_window = reinterpret_cast']) {
       assert.ok(!body.includes(banned), `${command} 的无头包装不得出现 ${banned}`);
     }
     // 每条包装的失败路径都要有中文诊断，不得静默返回。

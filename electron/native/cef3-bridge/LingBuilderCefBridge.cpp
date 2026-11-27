@@ -110,6 +110,11 @@
 #include <unordered_set>
 #include <vector>
 
+// Winsock 必须先于 windows.h：认证中继代理（ProxyRelay*）用原始套接字对上游完成
+// SOCKS5/HTTP 代理认证，CEF/Chromium 侧不感知（见 OnBeforeResourceLoad 的二分结论）。
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
 #include <windows.h>
 
 namespace {
@@ -994,6 +999,826 @@ std::shared_ptr<BufferState> GetBuffer(LB_CEF3_BUFFER_HANDLE handle, int& status
   return entry.buffer;
 }
 
+// ===== 认证中继代理（2026-11-19）=====
+// CEF 150 无法直接支持带认证代理（407 挑战不投递 GetAuthCredentials、OnBeforeResourceLoad
+// 注入 Proxy-Authorization 被 network service 静默吞掉，二分结论见 OnBeforeResourceLoad 注释）。
+// 桥内置本机回环 HTTP 代理中继：下游对 CEF 完全无认证（http://127.0.0.1:<随机口>），上游按
+// 配置完成 SOCKS5(RFC1929 账号密码) 或 HTTP(Basic) 认证。生命周期：每个（上游,账号,密码）组合
+// 一个监听端点，引用计数挂在 BrowserState 上，浏览器销毁归零即停；端点只接受 127.0.0.1 连接，
+// 凭据只存在于本进程内存。
+
+struct ProxyUpstreamConfig {
+  std::wstring scheme;      // L"socks5" 或 L"http"
+  std::wstring host;
+  int port = 0;
+  std::wstring user;
+  std::wstring password;
+};
+
+// 一份浏览器实例持有的中继租约；active=false 表示未使用中继（无认证代理或非代理）。
+struct ProxyRelayLease {
+  bool active = false;
+  std::wstring key;             // 端点去重键（scheme|host|port|user|password）
+  std::wstring local_server;    // L"http://127.0.0.1:<port>"
+  std::wstring upstream_server; // 用户声明的原始代理地址（诊断展示用）
+};
+
+struct ProxyRelayEndpoint {
+  ProxyUpstreamConfig upstream;
+  SOCKET listen_socket = INVALID_SOCKET;
+  std::thread accept_thread;
+  std::atomic<int> refcount{0};
+  std::atomic<bool> stopping{false};
+  std::mutex sockets_mutex;
+  std::unordered_set<SOCKET> client_sockets;
+  int port = 0;
+  std::mutex error_mutex;
+  std::wstring last_error;
+
+  ~ProxyRelayEndpoint() {
+    // 进程退出路径可能没人调 Release：此时绝不能带着 joinable 线程析构（std::terminate）。
+    if (accept_thread.joinable()) accept_thread.detach();
+  }
+};
+
+std::mutex g_proxy_relay_mutex;
+std::unordered_map<std::wstring, std::shared_ptr<ProxyRelayEndpoint>> g_proxy_relay_endpoints;
+
+void ProxyRelayRecordError(const std::shared_ptr<ProxyRelayEndpoint>& endpoint, const std::wstring& text) {
+  if (!endpoint) return;
+  std::lock_guard<std::mutex> lock(endpoint->error_mutex);
+  if (endpoint->last_error.size() < 2048) endpoint->last_error = text;
+}
+
+bool ProxyRelayTraceEnabled() {
+  static const bool enabled = [] {
+    char value[8] = {};
+    DWORD size = ::GetEnvironmentVariableA("LINGBUILDER_CEF3_RELAY_DEBUG", value, sizeof(value));
+    return size > 0 && size < sizeof(value) && value[0] != '0';
+  }();
+  return enabled;
+}
+
+void ProxyRelayTrace(const std::wstring& text) {
+  if (!ProxyRelayTraceEnabled()) return;
+  std::fwprintf(stderr, L"[cef3-relay] %ls\n", text.c_str());
+  std::fflush(stderr);
+}
+
+std::string ProxyRelayWideToUtf8(const std::wstring& value) {
+  if (value.empty()) return {};
+  const int length = ::WideCharToMultiByte(CP_UTF8, 0, value.c_str(), static_cast<int>(value.size()),
+                                           nullptr, 0, nullptr, nullptr);
+  if (length <= 0) return {};
+  std::string result(static_cast<size_t>(length), '\0');
+  ::WideCharToMultiByte(CP_UTF8, 0, value.c_str(), static_cast<int>(value.size()),
+                        result.data(), length, nullptr, nullptr);
+  return result;
+}
+
+std::wstring ProxyRelayUtf8ToWide(const std::string& value) {
+  if (value.empty()) return L"";
+  const int length = ::MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), nullptr, 0);
+  if (length <= 0) return L"";
+  std::wstring result(static_cast<size_t>(length), L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), result.data(), length);
+  return result;
+}
+
+std::string ProxyRelayBase64Encode(const std::string& input) {
+  static const char kTable[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string output;
+  output.reserve(((input.size() + 2) / 3) * 4);
+  size_t index = 0;
+  while (index + 3 <= input.size()) {
+    const uint32_t value = (static_cast<uint32_t>(static_cast<unsigned char>(input[index])) << 16)
+        | (static_cast<uint32_t>(static_cast<unsigned char>(input[index + 1])) << 8)
+        | static_cast<uint32_t>(static_cast<unsigned char>(input[index + 2]));
+    output += kTable[(value >> 18) & 63];
+    output += kTable[(value >> 12) & 63];
+    output += kTable[(value >> 6) & 63];
+    output += kTable[value & 63];
+    index += 3;
+  }
+  if (input.size() - index == 1) {
+    const uint32_t value = static_cast<uint32_t>(static_cast<unsigned char>(input[index])) << 16;
+    output += kTable[(value >> 18) & 63];
+    output += kTable[(value >> 12) & 63];
+    output += "==";
+  } else if (input.size() - index == 2) {
+    const uint32_t value = (static_cast<uint32_t>(static_cast<unsigned char>(input[index])) << 16)
+        | (static_cast<uint32_t>(static_cast<unsigned char>(input[index + 1])) << 8);
+    output += kTable[(value >> 18) & 63];
+    output += kTable[(value >> 12) & 63];
+    output += kTable[(value >> 6) & 63];
+    output += "=";
+  }
+  return output;
+}
+
+bool ProxyRelayEnsureWsaStartup() {
+  static std::atomic<bool> initialized{false};
+  static std::mutex once_mutex;
+  if (initialized.load(std::memory_order_acquire)) return true;
+  std::lock_guard<std::mutex> lock(once_mutex);
+  if (initialized.load(std::memory_order_relaxed)) return true;
+  WSADATA data{};
+  if (::WSAStartup(MAKEWORD(2, 2), &data) != 0) return false;
+  initialized.store(true, std::memory_order_release);
+  return true;
+}
+
+// 解析「scheme://host[:port]」形式的上游代理声明；凭据独立传参，host 部分出现 '@' 一律拒绝。
+bool ProxyRelayParseUpstream(const std::wstring& server, const std::wstring& user,
+                             const std::wstring& password, ProxyUpstreamConfig& out,
+                             std::wstring& error) {
+  std::wstring trimmed = server;
+  while (!trimmed.empty() && (trimmed.front() == L' ' || trimmed.front() == L'\t')) trimmed.erase(trimmed.begin());
+  while (!trimmed.empty() && (trimmed.back() == L' ' || trimmed.back() == L'\t')) trimmed.pop_back();
+  const size_t scheme_end = trimmed.find(L"://");
+  if (scheme_end == std::wstring::npos || scheme_end == 0) {
+    error = L"代理地址必须以 http:// 或 socks5:// 开头。";
+    return false;
+  }
+  std::wstring scheme = trimmed.substr(0, scheme_end);
+  for (wchar_t& ch : scheme) ch = static_cast<wchar_t>(towlower(ch));
+  std::wstring authority = trimmed.substr(scheme_end + 3);
+  if (authority.find(L'@') != std::wstring::npos || authority.find(L'/') != std::wstring::npos
+      || authority.find(L'?') != std::wstring::npos) {
+    error = L"代理地址只接受 scheme://host:port 形式，禁止把凭据或路径拼进代理地址。";
+    return false;
+  }
+  if (scheme == L"socks5" || scheme == L"socks5h") {
+    out.scheme = L"socks5";
+  } else if (scheme == L"http") {
+    out.scheme = L"http";
+  } else {
+    error = L"带认证中继目前支持 http:// 与 socks5:// 两种上游代理（其他 scheme 请先去掉认证或改用上述形式）。";
+    return false;
+  }
+  std::wstring host;
+  std::wstring port_text;
+  if (!authority.empty() && authority.front() == L'[') {
+    const size_t close = authority.find(L']');
+    if (close == std::wstring::npos) { error = L"代理地址的 IPv6 字面量缺少右方括号。"; return false; }
+    host = authority.substr(1, close - 1);
+    if (close + 1 < authority.size() && authority[close + 1] == L':') port_text = authority.substr(close + 2);
+  } else {
+    const size_t colon = authority.rfind(L':');
+    if (colon == std::wstring::npos) {
+      host = authority;
+    } else {
+      host = authority.substr(0, colon);
+      port_text = authority.substr(colon + 1);
+    }
+  }
+  if (host.empty()) { error = L"代理地址缺少主机名。"; return false; }
+  out.host = host;
+  if (port_text.empty()) {
+    out.port = out.scheme == L"socks5" ? 1080 : 80;
+  } else {
+    int parsed = 0;
+    try { parsed = std::stoi(port_text); } catch (...) { parsed = 0; }
+    if (parsed <= 0 || parsed > 65535) { error = L"代理端口必须是 1~65535 的整数。"; return false; }
+    out.port = parsed;
+  }
+  out.user = user;
+  out.password = password;
+  if (out.user.size() > 255 || out.password.size() > 255) {
+    error = L"代理账号或密码超过 255 字节上限。";
+    return false;
+  }
+  return true;
+}
+
+SOCKET ProxyRelayConnectTcp(const std::wstring& host, int port, int timeout_ms, std::wstring& error) {
+  addrinfoW hints{};
+  hints.ai_family = AF_UNSPEC;
+  hints.ai_socktype = SOCK_STREAM;
+  hints.ai_protocol = IPPROTO_TCP;
+  addrinfoW* results = nullptr;
+  const std::wstring port_text = std::to_wstring(port);
+  if (::GetAddrInfoW(host.c_str(), port_text.c_str(), &hints, &results) != 0 || !results) {
+    error = L"无法解析代理主机 " + host + L":" + port_text;
+    return INVALID_SOCKET;
+  }
+  SOCKET connected_socket = INVALID_SOCKET;
+  for (addrinfoW* candidate = results; candidate; candidate = candidate->ai_next) {
+    SOCKET attempt = ::socket(candidate->ai_family, SOCK_STREAM, candidate->ai_protocol);
+    if (attempt == INVALID_SOCKET) continue;
+    u_long non_blocking = 1;
+    ::ioctlsocket(attempt, FIONBIO, &non_blocking);
+    if (::connect(attempt, candidate->ai_addr, static_cast<int>(candidate->ai_addrlen)) == SOCKET_ERROR) {
+      fd_set write_set{};
+      fd_set error_set{};
+      FD_ZERO(&write_set);
+      FD_ZERO(&error_set);
+      FD_SET(attempt, &write_set);
+      FD_SET(attempt, &error_set);
+      timeval wait{};
+      wait.tv_sec = timeout_ms / 1000;
+      wait.tv_usec = (timeout_ms % 1000) * 1000;
+      int so_error = 0;
+      int so_error_size = sizeof(so_error);
+      const int ready = ::select(0, nullptr, &write_set, &error_set, &wait);
+      if (ready <= 0 || ::getsockopt(attempt, SOL_SOCKET, SO_ERROR,
+                                     reinterpret_cast<char*>(&so_error), &so_error_size) != 0 || so_error != 0) {
+        ::closesocket(attempt);
+        continue;
+      }
+    }
+    non_blocking = 0;
+    ::ioctlsocket(attempt, FIONBIO, &non_blocking);
+    connected_socket = attempt;
+    break;
+  }
+  ::FreeAddrInfoW(results);
+  if (connected_socket == INVALID_SOCKET && error.empty()) {
+    error = L"连接上游代理失败（超时或被拒绝）";
+  }
+  return connected_socket;
+}
+
+void ProxyRelayApplySocketTimeouts(SOCKET socket, DWORD milliseconds) {
+  ::setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&milliseconds), sizeof(milliseconds));
+  ::setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&milliseconds), sizeof(milliseconds));
+}
+
+bool ProxyRelayRecvExact(SOCKET socket, char* buffer, int length) {
+  int received = 0;
+  while (received < length) {
+    const int chunk = ::recv(socket, buffer + received, length - received, 0);
+    if (chunk <= 0) return false;
+    received += chunk;
+  }
+  return true;
+}
+
+// SOCKS5 上游握手（RFC1928 + RFC1929 账号密码）；目标主机按域名下发，由代理侧解析。
+bool ProxyRelaySocks5Dial(SOCKET upstream, const std::string& target_host_utf8, int target_port,
+                          const ProxyUpstreamConfig& config, std::wstring& error) {
+  const unsigned char greeting[4] = {0x05, 0x02, 0x00, 0x02};
+  if (::send(upstream, reinterpret_cast<const char*>(greeting), sizeof(greeting), 0) != sizeof(greeting)) {
+    error = L"向上游 SOCKS5 代理发送握手失败。";
+    return false;
+  }
+  unsigned char method[2] = {};
+  if (!ProxyRelayRecvExact(upstream, reinterpret_cast<char*>(method), 2) || method[0] != 0x05) {
+    error = L"上游 SOCKS5 代理握手应答无效。";
+    return false;
+  }
+  if (method[1] == 0x02) {
+    const std::string user_utf8 = ProxyRelayWideToUtf8(config.user);
+    const std::string password_utf8 = ProxyRelayWideToUtf8(config.password);
+    if (user_utf8.empty() || user_utf8.size() > 255 || password_utf8.size() > 255) {
+      error = L"代理账号或密码无法编码为认证载荷。";
+      return false;
+    }
+    std::string auth;
+    auth += static_cast<char>(0x01);
+    auth += static_cast<char>(user_utf8.size());
+    auth += user_utf8;
+    auth += static_cast<char>(password_utf8.size());
+    auth += password_utf8;
+    if (::send(upstream, auth.data(), static_cast<int>(auth.size()), 0) != static_cast<int>(auth.size())) {
+      error = L"向上游 SOCKS5 代理发送认证失败。";
+      return false;
+    }
+    unsigned char auth_reply[2] = {};
+    if (!ProxyRelayRecvExact(upstream, reinterpret_cast<char*>(auth_reply), 2)) {
+      error = L"上游 SOCKS5 代理认证应答读取失败。";
+      return false;
+    }
+    if (auth_reply[1] != 0x00) {
+      error = L"上游 SOCKS5 代理认证失败：账号或密码被拒绝（状态 " + std::to_wstring(auth_reply[1]) + L"）。";
+      return false;
+    }
+  } else if (method[1] != 0x00) {
+    error = L"上游 SOCKS5 代理不接受本中继的认证方式（需要 RFC1929 账号密码或免认证）。";
+    return false;
+  }
+  if (target_host_utf8.empty() || target_host_utf8.size() > 255) {
+    error = L"目标主机名超出 SOCKS5 域名长度限制。";
+    return false;
+  }
+  std::string request;
+  request += static_cast<char>(0x05);
+  request += static_cast<char>(0x01);
+  request += static_cast<char>(0x00);
+  request += static_cast<char>(0x03);
+  request += static_cast<char>(target_host_utf8.size());
+  request += target_host_utf8;
+  request += static_cast<char>((target_port >> 8) & 0xFF);
+  request += static_cast<char>(target_port & 0xFF);
+  if (::send(upstream, request.data(), static_cast<int>(request.size()), 0) != static_cast<int>(request.size())) {
+    error = L"向上游 SOCKS5 代理发送连接请求失败。";
+    return false;
+  }
+  unsigned char reply_head[4] = {};
+  if (!ProxyRelayRecvExact(upstream, reinterpret_cast<char*>(reply_head), 4) || reply_head[0] != 0x05) {
+    error = L"上游 SOCKS5 代理连接应答无效。";
+    return false;
+  }
+  if (reply_head[1] != 0x00) {
+    const wchar_t* reasons[] = {L"成功", L"SOCKS5 一般性失败", L"规则不允许连接", L"网络不可达",
+                                L"目标主机不可达", L"连接被上游拒绝", L"TTL 过期", L"命令不支持",
+                                L"目标地址类型不支持"};
+    const size_t code = reply_head[1] < 9 ? reply_head[1] : 0;
+    error = std::wstring(L"上游 SOCKS5 代理连接目标失败：") + reasons[code]
+        + L"（状态 " + std::to_wstring(reply_head[1]) + L"）。";
+    return false;
+  }
+  size_t bound_bytes = 0;
+  if (reply_head[3] == 0x01) bound_bytes = 4;
+  else if (reply_head[3] == 0x04) bound_bytes = 16;
+  else if (reply_head[3] == 0x03) {
+    unsigned char length_byte = 0;
+    if (!ProxyRelayRecvExact(upstream, reinterpret_cast<char*>(&length_byte), 1)) {
+      error = L"上游 SOCKS5 代理连接应答无效。";
+      return false;
+    }
+    bound_bytes = length_byte;
+  } else {
+    error = L"上游 SOCKS5 代理连接应答地址类型无效。";
+    return false;
+  }
+  std::string bound(bound_bytes + 2, '\0');
+  if (!ProxyRelayRecvExact(upstream, bound.data(), static_cast<int>(bound.size()))) {
+    error = L"上游 SOCKS5 代理连接应答读取不完整。";
+    return false;
+  }
+  return true;
+}
+
+// HTTP 上游 CONNECT 隧道（含 Basic 认证头）。
+bool ProxyRelayHttpConnectDial(SOCKET upstream, const std::string& target_host_utf8, int target_port,
+                               const ProxyUpstreamConfig& config, std::wstring& error) {
+  std::string authority = target_host_utf8 + ":" + std::to_string(target_port);
+  std::string request = "CONNECT " + authority + " HTTP/1.1\r\nHost: " + authority + "\r\n";
+  if (!config.user.empty()) {
+    request += "Proxy-Authorization: Basic "
+        + ProxyRelayBase64Encode(ProxyRelayWideToUtf8(config.user) + ":" + ProxyRelayWideToUtf8(config.password))
+        + "\r\n";
+  }
+  request += "Proxy-Connection: keep-alive\r\n\r\n";
+  if (::send(upstream, request.data(), static_cast<int>(request.size()), 0) != static_cast<int>(request.size())) {
+    error = L"向上游 HTTP 代理发送 CONNECT 失败。";
+    return false;
+  }
+  std::string reply;
+  char buffer[4096];
+  for (;;) {
+    const int chunk = ::recv(upstream, buffer, sizeof(buffer), 0);
+    if (chunk <= 0) { error = L"上游 HTTP 代理 CONNECT 应答读取失败。"; return false; }
+    reply.append(buffer, static_cast<size_t>(chunk));
+    if (reply.find("\r\n\r\n") != std::string::npos || reply.size() > 16384) break;
+  }
+  const size_t line_end = reply.find("\r\n");
+  const std::string status_line = reply.substr(0, line_end == std::string::npos ? reply.size() : line_end);
+  if (status_line.find(" 200") == std::string::npos) {
+    error = L"上游 HTTP 代理拒绝 CONNECT：" + ProxyRelayUtf8ToWide(status_line);
+    return false;
+  }
+  return true;
+}
+
+// 单向字节泵；任一侧断开即双边 shutdown，另一条泵立即退出。
+void ProxyRelayPumpDirection(SOCKET from, SOCKET to, const std::shared_ptr<std::atomic<bool>>& dead) {
+  char buffer[16384];
+  for (;;) {
+    if (dead->load(std::memory_order_acquire)) break;
+    const int received = ::recv(from, buffer, sizeof(buffer), 0);
+    if (received <= 0) break;
+    int offset = 0;
+    bool send_failed = false;
+    while (offset < received) {
+      const int sent = ::send(to, buffer + offset, received - offset, 0);
+      if (sent == SOCKET_ERROR) { send_failed = true; break; }
+      offset += sent;
+    }
+    if (send_failed) break;
+  }
+  ::shutdown(from, SD_BOTH);
+  ::shutdown(to, SD_BOTH);
+  dead->store(true, std::memory_order_release);
+}
+
+// 解析下游请求首部；CONNECT 返回 authority（host:port），普通请求返回绝对 URI 的 host 与端口。
+bool ProxyRelayParseDownstreamHead(const std::string& head, bool& is_connect, std::wstring& host,
+                                   int& port, std::wstring& error) {
+  const size_t line_end = head.find("\r\n");
+  if (line_end == std::string::npos) { error = L"下游请求首部不完整。"; return false; }
+  const std::string line = head.substr(0, line_end);
+  const size_t first_space = line.find(' ');
+  if (first_space == std::string::npos) { error = L"下游请求行格式无效。"; return false; }
+  const std::string method = line.substr(0, first_space);
+  const size_t second_space = line.find(' ', first_space + 1);
+  if (second_space == std::string::npos) { error = L"下游请求行格式无效。"; return false; }
+  const std::string target = line.substr(first_space + 1, second_space - first_space - 1);
+  if (method == "CONNECT") {
+    is_connect = true;
+  } else {
+    is_connect = false;
+    const size_t scheme_end = target.find("://");
+    if (scheme_end == std::string::npos) {
+      error = L"普通 HTTP 请求必须使用绝对 URI（浏览器经代理访问时自动满足）。";
+      return false;
+    }
+    const size_t authority_start = scheme_end + 3;
+    const size_t authority_end = target.find('/', authority_start);
+    const std::string authority = target.substr(authority_start,
+        authority_end == std::string::npos ? std::string::npos : authority_end - authority_start);
+    const size_t colon = authority.rfind(':');
+    std::string host_text;
+    std::string port_text;
+    if (!authority.empty() && authority.front() == '[') {
+      const size_t close = authority.find(']');
+      if (close == std::string::npos) { error = L"目标 IPv6 字面量缺少右方括号。"; return false; }
+      host_text = authority.substr(1, close - 1);
+      if (close + 1 < authority.size() && authority[close + 1] == ':') port_text = authority.substr(close + 2);
+    } else if (colon == std::string::npos) {
+      host_text = authority;
+    } else {
+      host_text = authority.substr(0, colon);
+      port_text = authority.substr(colon + 1);
+    }
+    host = ProxyRelayUtf8ToWide(host_text);
+    port = 80;
+    if (!port_text.empty()) {
+      try { port = std::stoi(port_text); } catch (...) { port = 0; }
+    }
+    if (host.empty() || port <= 0 || port > 65535) { error = L"目标主机或端口无效。"; return false; }
+    return true;
+  }
+  // CONNECT authority：host:port（支持 [v6]:port）
+  std::string host_text;
+  std::string port_text;
+  if (!target.empty() && target.front() == '[') {
+    const size_t close = target.find(']');
+    if (close == std::string::npos) { error = L"目标 IPv6 字面量缺少右方括号。"; return false; }
+    host_text = target.substr(1, close - 1);
+    if (close + 1 < target.size() && target[close + 1] == ':') port_text = target.substr(close + 2);
+  } else {
+    const size_t colon = target.rfind(':');
+    if (colon == std::string::npos) { error = L"CONNECT 目标缺少端口。"; return false; }
+    host_text = target.substr(0, colon);
+    port_text = target.substr(colon + 1);
+  }
+  host = ProxyRelayUtf8ToWide(host_text);
+  port = 0;
+  if (!port_text.empty()) {
+    try { port = std::stoi(port_text); } catch (...) { port = 0; }
+  }
+  if (host.empty() || port <= 0 || port > 65535) { error = L"CONNECT 目标主机或端口无效。"; return false; }
+  return true;
+}
+
+// 读一个以 \r\n\r\n 结束的 HTTP 首部（含上限）；对端干净关闭返回 false 且 head 为空。
+bool ProxyRelayReadHead(SOCKET socket, std::string& head, size_t limit) {
+  char buffer[8192];
+  head.clear();
+  for (;;) {
+    const int chunk = ::recv(socket, buffer, sizeof(buffer), 0);
+    if (chunk <= 0) return false;
+    head.append(buffer, static_cast<size_t>(chunk));
+    if (head.find("\r\n\r\n") != std::string::npos) return true;
+    if (head.size() > limit) return false;
+  }
+}
+
+bool ProxyRelaySendAll(SOCKET socket, const char* data, size_t length) {
+  size_t offset = 0;
+  while (offset < length) {
+    const int sent = ::send(socket, data + offset, static_cast<int>(length - offset), 0);
+    if (sent == SOCKET_ERROR || sent <= 0) return false;
+    offset += static_cast<size_t>(sent);
+  }
+  return true;
+}
+
+// 解析首部里的消息体框架：chunked / Content-Length；均无时长度记 -1（无消息体或连接关闭式）。
+void ProxyRelayInspectFraming(const std::string& head, bool& chunked, long long& content_length) {
+  chunked = false;
+  content_length = -1;
+  std::string lower;
+  lower.reserve(head.size());
+  for (char ch : head) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+  if (lower.find("transfer-encoding: chunked") != std::string::npos) chunked = true;
+  const size_t position = lower.find("content-length:");
+  if (position != std::string::npos) {
+    content_length = std::strtoll(head.c_str() + position + 15, nullptr, 10);
+    if (content_length < 0) content_length = -1;
+  }
+}
+
+bool ProxyRelayForwardExact(SOCKET from, SOCKET to, long long length) {
+  char buffer[16384];
+  long long remaining = length;
+  while (remaining > 0) {
+    int want = remaining > static_cast<long long>(sizeof(buffer))
+        ? static_cast<int>(sizeof(buffer)) : static_cast<int>(remaining);
+    const int received = ::recv(from, buffer, want, 0);
+    if (received <= 0) return false;
+    if (!ProxyRelaySendAll(to, buffer, static_cast<size_t>(received))) return false;
+    remaining -= received;
+  }
+  return true;
+}
+
+// 转发 chunked 消息体直到 0 长度块结束（\r\n0[;…]\r\n\r\n 或结尾出现 "0\r\n\r\n"）。
+bool ProxyRelayForwardChunked(SOCKET from, SOCKET to, const std::shared_ptr<std::atomic<bool>>& dead) {
+  std::string pending;
+  char buffer[16384];
+  for (;;) {
+    if (dead->load(std::memory_order_acquire)) return false;
+    const int received = ::recv(from, buffer, sizeof(buffer), 0);
+    if (received <= 0) return false;
+    pending.append(buffer, static_cast<size_t>(received));
+    if (!ProxyRelaySendAll(to, buffer, static_cast<size_t>(received))) return false;
+    // 结束块的判定按「整段流」做：0 块行 + CRLF + 可选 trailers 再 + CRLF。
+    const size_t terminator = pending.find("\r\n0\r\n");
+    if (terminator != std::string::npos) {
+      const size_t final_end = pending.find("\r\n\r\n", terminator + 3);
+      if (final_end != std::string::npos) return true;
+    } else if (pending.rfind("0\r\n\r\n", 0) == 0 && pending.size() >= 5) {
+      // 极端情况：0 块是这一段的开头且整段就是结尾。
+      return true;
+    }
+    if (pending.size() > 262144) pending.erase(0, pending.size() - 4096);
+  }
+}
+
+// http 上游 + 普通 HTTP 请求：逐请求在首行后插入 Proxy-Authorization 再转发，
+// 按 Content-Length/chunked 框架搬运消息体，keep-alive 连接上的后续请求逐个改写（2026-11-19）。
+void ProxyRelayHttpPlainRelayLoop(SOCKET client, SOCKET upstream, const ProxyUpstreamConfig& upstream_config,
+                                  const std::shared_ptr<std::atomic<bool>>& dead,
+                                  const std::shared_ptr<ProxyRelayEndpoint>& endpoint,
+                                  std::string first_head) {
+  const std::string auth_header = "Proxy-Authorization: Basic "
+      + ProxyRelayBase64Encode(ProxyRelayWideToUtf8(upstream_config.user) + ":"
+          + ProxyRelayWideToUtf8(upstream_config.password)) + "\r\n";
+  std::string head = std::move(first_head);
+  for (;;) {
+    if (dead->load(std::memory_order_acquire) || head.empty()) return;
+    const size_t first_line_end = head.find("\r\n");
+    if (first_line_end == std::string::npos) return;
+    const std::string outgoing = head.substr(0, first_line_end) + "\r\n" + auth_header + head.substr(first_line_end + 2);
+    if (!ProxyRelaySendAll(upstream, outgoing.data(), outgoing.size())) {
+      ProxyRelayRecordError(endpoint, L"向上游转发请求首部失败。");
+      return;
+    }
+    bool request_chunked = false;
+    long long request_length = -1;
+    ProxyRelayInspectFraming(head, request_chunked, request_length);
+    const std::string method = head.substr(0, head.find(' '));
+    if (request_chunked) {
+      if (!ProxyRelayForwardChunked(client, upstream, dead)) return;
+    } else if (request_length > 0 && method != "HEAD") {
+      if (!ProxyRelayForwardExact(client, upstream, request_length)) return;
+    }
+    std::string response_head;
+    if (!ProxyRelayReadHead(upstream, response_head, 131072)) return;
+    if (!ProxyRelaySendAll(client, response_head.data(), response_head.size())) return;
+    bool response_chunked = false;
+    long long response_length = -1;
+    ProxyRelayInspectFraming(response_head, response_chunked, response_length);
+    const bool no_body_status = response_head.compare(0, 12, "HTTP/1.1 204", 12) == 0
+        || response_head.compare(0, 12, "HTTP/1.1 304", 12) == 0
+        || response_head.compare(0, 12, "HTTP/1.0 204", 12) == 0
+        || response_head.compare(0, 12, "HTTP/1.0 304", 12) == 0;
+    if (response_chunked) {
+      if (!ProxyRelayForwardChunked(upstream, client, dead)) return;
+    } else if (!no_body_status && method != "HEAD" && response_length > 0) {
+      if (!ProxyRelayForwardExact(upstream, client, response_length)) return;
+    } else if (response_length < 0 && response_head.compare(0, 8, "HTTP/1.0", 8) == 0) {
+      // HTTP/1.0 且无长度：响应直到连接关闭，直接对穿到 EOF。
+      std::thread closer(ProxyRelayPumpDirection, upstream, client, dead);
+      closer.join();
+      return;
+    } else if (response_length < 0 && method != "HEAD" && !no_body_status) {
+      // HTTP/1.1 无长度无 chunked：按连接关闭式响应对穿。
+      std::thread closer(ProxyRelayPumpDirection, upstream, client, dead);
+      closer.join();
+      return;
+    }
+    if (!ProxyRelayReadHead(client, head, 131072)) return;
+  }
+}
+
+void ProxyRelayConnectionThread(std::shared_ptr<ProxyRelayEndpoint> endpoint, SOCKET client) {
+  const std::shared_ptr<std::atomic<bool>> dead = std::make_shared<std::atomic<bool>>(false);
+  SOCKET upstream = INVALID_SOCKET;
+  // 端点已进入停机（accept 后才注册的漏网连接）：直接关掉，避免泵挂到空闲超时。
+  if (endpoint->stopping.load(std::memory_order_acquire)) {
+    ::closesocket(client);
+    std::lock_guard<std::mutex> lock(endpoint->sockets_mutex);
+    endpoint->client_sockets.erase(client);
+    return;
+  }
+  std::string head;
+  bool raw_tunnel = false;      // true＝透明双泵（CONNECT 隧道或 SOCKS5 上游）
+  bool is_connect = false;
+  std::wstring target_host;
+  int target_port = 0;
+  do {
+    ProxyRelayApplySocketTimeouts(client, 60000);
+    {
+      char buffer[8192];
+      bool head_complete = false;
+      bool client_gone = false;
+      while (!head_complete && head.size() <= 32768) {
+        const int chunk = ::recv(client, buffer, sizeof(buffer), 0);
+        if (chunk <= 0) { client_gone = true; break; }
+        head.append(buffer, static_cast<size_t>(chunk));
+        if (head.find("\r\n\r\n") != std::string::npos) head_complete = true;
+      }
+      if (client_gone || !head_complete) break;
+    }
+    std::wstring error;
+    if (!ProxyRelayParseDownstreamHead(head, is_connect, target_host, target_port, error)) {
+      ProxyRelayRecordError(endpoint, L"下游请求解析失败：" + error);
+      break;
+    }
+    const std::string target_host_utf8 = ProxyRelayWideToUtf8(target_host);
+    ProxyRelayApplySocketTimeouts(client, 300000);
+    if (endpoint->upstream.scheme == L"socks5") {
+      upstream = ProxyRelayConnectTcp(endpoint->upstream.host, endpoint->upstream.port, 8000, error);
+      if (upstream == INVALID_SOCKET) {
+        ProxyRelayRecordError(endpoint, L"连接上游 SOCKS5 代理失败：" + error);
+        break;
+      }
+      ProxyRelayApplySocketTimeouts(upstream, 15000);
+      // SOCKS5 认证在握手层完成，之后对上层协议完全透明：普通 HTTP 与 CONNECT 都走透明双泵。
+      if (!ProxyRelaySocks5Dial(upstream, target_host_utf8, target_port, endpoint->upstream, error)) {
+        ProxyRelayRecordError(endpoint, L"上游 SOCKS5 通道建立失败：" + error);
+        break;
+      }
+      raw_tunnel = true;
+    } else {
+      upstream = ProxyRelayConnectTcp(endpoint->upstream.host, endpoint->upstream.port, 8000, error);
+      if (upstream == INVALID_SOCKET) {
+        ProxyRelayRecordError(endpoint, L"连接上游 HTTP 代理失败：" + error);
+        break;
+      }
+      ProxyRelayApplySocketTimeouts(upstream, 15000);
+      if (is_connect) {
+        if (!ProxyRelayHttpConnectDial(upstream, target_host_utf8, target_port, endpoint->upstream, error)) {
+          ProxyRelayRecordError(endpoint, L"上游 HTTP CONNECT 隧道建立失败：" + error);
+          break;
+        }
+        raw_tunnel = true;
+      }
+    }
+    ProxyRelayApplySocketTimeouts(upstream, 300000);
+    ProxyRelayTrace(std::wstring(L"tunnel ") + (is_connect ? L"CONNECT " : L"GET ")
+        + target_host + L":" + std::to_wstring(target_port) + L" via "
+        + endpoint->upstream.scheme + L"://" + endpoint->upstream.host + L":"
+        + std::to_wstring(endpoint->upstream.port));
+
+    if (raw_tunnel) {
+      if (is_connect) {
+        static const char kEstablished[] = "HTTP/1.1 200 Connection established\r\n\r\n";
+        if (!ProxyRelaySendAll(client, kEstablished, sizeof(kEstablished) - 1)) break;
+      } else if (endpoint->upstream.scheme == L"socks5") {
+        // SOCKS5 透明隧道：首个请求头原样送入隧道（HTTP 上游的普通请求走下方逐请求改写循环）。
+        if (!ProxyRelaySendAll(upstream, head.data(), head.size())) {
+          ProxyRelayRecordError(endpoint, L"向上游转发请求首部失败。");
+          break;
+        }
+      }
+      if (raw_tunnel) {
+        std::thread client_to_upstream(ProxyRelayPumpDirection, client, upstream, dead);
+        ProxyRelayPumpDirection(upstream, client, dead);
+        client_to_upstream.join();
+      }
+    } else {
+      // http 上游 + 普通 HTTP 请求：keep-alive 连接逐请求改写认证头。
+      ProxyRelayHttpPlainRelayLoop(client, upstream, endpoint->upstream, dead, endpoint, std::move(head));
+      head.clear();
+    }
+  } while (false);
+
+  ::shutdown(client, SD_BOTH);
+  if (upstream != INVALID_SOCKET) {
+    ::shutdown(upstream, SD_BOTH);
+    ::closesocket(upstream);
+  }
+  ::closesocket(client);
+  {
+    std::lock_guard<std::mutex> lock(endpoint->sockets_mutex);
+    endpoint->client_sockets.erase(client);
+  }
+}
+
+void ProxyRelayAcceptLoop(std::shared_ptr<ProxyRelayEndpoint> endpoint) {
+  for (;;) {
+    if (endpoint->stopping.load(std::memory_order_acquire)) break;
+    SOCKET client = ::accept(endpoint->listen_socket, nullptr, nullptr);
+    if (client == INVALID_SOCKET) {
+      if (endpoint->stopping.load(std::memory_order_acquire)) break;
+      ::Sleep(50);
+      continue;
+    }
+    // 只接受本机回环连接：中继带凭据，绝不能被局域网其它进程借用。
+    sockaddr_in peer{};
+    int peer_length = sizeof(peer);
+    if (::getpeername(client, reinterpret_cast<sockaddr*>(&peer), &peer_length) != 0
+        || ntohl(peer.sin_addr.S_un.S_addr) != INADDR_LOOPBACK) {
+      ::closesocket(client);
+      continue;
+    }
+    {
+      std::lock_guard<std::mutex> lock(endpoint->sockets_mutex);
+      endpoint->client_sockets.insert(client);
+    }
+    std::thread(ProxyRelayConnectionThread, endpoint, client).detach();
+  }
+}
+
+bool ProxyRelayAcquire(const std::wstring& server, const std::wstring& user, const std::wstring& password,
+                       ProxyRelayLease& lease, std::wstring& error) {
+  if (!ProxyRelayEnsureWsaStartup()) {
+    error = L"网络子系统（Winsock）初始化失败，无法启动认证中继。";
+    return false;
+  }
+  ProxyUpstreamConfig upstream;
+  if (!ProxyRelayParseUpstream(server, user, password, upstream, error)) return false;
+  const std::wstring key = upstream.scheme + L"|" + upstream.host + L"|" + std::to_wstring(upstream.port)
+      + L"|" + upstream.user + L"|" + upstream.password;
+  std::shared_ptr<ProxyRelayEndpoint> endpoint;
+  {
+    std::lock_guard<std::mutex> lock(g_proxy_relay_mutex);
+    auto found = g_proxy_relay_endpoints.find(key);
+    if (found != g_proxy_relay_endpoints.end()) {
+      endpoint = found->second;
+      endpoint->refcount.fetch_add(1, std::memory_order_relaxed);
+    } else {
+      endpoint = std::make_shared<ProxyRelayEndpoint>();
+      endpoint->upstream = upstream;
+      endpoint->listen_socket = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+      if (endpoint->listen_socket == INVALID_SOCKET) {
+        error = L"认证中继监听套接字创建失败。";
+        return false;
+      }
+      sockaddr_in address{};
+      address.sin_family = AF_INET;
+      address.sin_addr.S_un.S_addr = htonl(INADDR_LOOPBACK);
+      address.sin_port = 0;  // 随机空闲口，避免与业务端口冲突
+      if (::bind(endpoint->listen_socket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0
+          || ::listen(endpoint->listen_socket, SOMAXCONN) != 0) {
+        ::closesocket(endpoint->listen_socket);
+        endpoint->listen_socket = INVALID_SOCKET;
+        error = L"认证中继监听口绑定失败。";
+        return false;
+      }
+      sockaddr_in bound{};
+      int bound_length = sizeof(bound);
+      if (::getsockname(endpoint->listen_socket, reinterpret_cast<sockaddr*>(&bound), &bound_length) != 0) {
+        ::closesocket(endpoint->listen_socket);
+        endpoint->listen_socket = INVALID_SOCKET;
+        error = L"认证中继监听口读取失败。";
+        return false;
+      }
+      endpoint->port = ntohs(bound.sin_port);
+      endpoint->refcount.store(1, std::memory_order_relaxed);
+      endpoint->accept_thread = std::thread(ProxyRelayAcceptLoop, endpoint);
+      g_proxy_relay_endpoints.emplace(key, endpoint);
+    }
+  }
+  lease.active = true;
+  lease.key = key;
+  lease.local_server = L"http://127.0.0.1:" + std::to_wstring(endpoint->port);
+  lease.upstream_server = server;
+  ProxyRelayTrace(L"acquire " + lease.local_server + L" -> " + server);
+  return true;
+}
+
+void ProxyRelayRelease(ProxyRelayLease& lease) {
+  if (!lease.active) return;
+  lease.active = false;
+  ProxyRelayTrace(L"release " + lease.local_server);
+  std::shared_ptr<ProxyRelayEndpoint> endpoint;
+  {
+    std::lock_guard<std::mutex> lock(g_proxy_relay_mutex);
+    auto found = g_proxy_relay_endpoints.find(lease.key);
+    if (found == g_proxy_relay_endpoints.end()) return;
+    endpoint = found->second;
+    const int remaining = endpoint->refcount.fetch_sub(1, std::memory_order_relaxed) - 1;
+    if (remaining > 0) return;
+    g_proxy_relay_endpoints.erase(found);
+    endpoint->stopping.store(true, std::memory_order_release);
+    if (endpoint->listen_socket != INVALID_SOCKET) {
+      ::closesocket(endpoint->listen_socket);   // 解除 accept 阻塞
+      endpoint->listen_socket = INVALID_SOCKET;
+    }
+    {
+      std::lock_guard<std::mutex> sockets_lock(endpoint->sockets_mutex);
+      for (SOCKET client : endpoint->client_sockets) ::shutdown(client, SD_BOTH);
+    }
+  }
+  if (endpoint->accept_thread.joinable()) endpoint->accept_thread.join();
+}
+
 struct BrowserState {
   std::mutex mutex;
   std::condition_variable changed;
@@ -1014,6 +1839,9 @@ struct BrowserState {
   std::wstring url;
   std::wstring profile_path;
   std::wstring proxy_server;
+  // 认证中继租约：proxy_server 记录用户声明的原始地址（BrowserGetProxy 对外展示），
+  // 实际发给 RequestContext 的是租约里的 127.0.0.1 回环口；浏览器状态销毁时归零引用。
+  ProxyRelayLease proxy_relay_lease;
   CefRefPtr<CefBrowser> browser;
   CefRefPtr<CefClient> client;
   CefRefPtr<CefRequestContext> request_context;
@@ -1044,6 +1872,12 @@ struct BrowserState {
   std::shared_ptr<DownloadItemCallbackState> last_download_callback;
   uint64_t next_hook_id = 1;
   std::vector<JsHookScript> hooks;
+
+  ~BrowserState() {
+    // 无论浏览器在哪条路径（OnBeforeClose、创建失败回收、HandleRelease）走完生命周期，
+    // 引用计数在这里统一归零；中继端点由引用计数决定何时真正停监听。
+    ProxyRelayRelease(proxy_relay_lease);
+  }
 };
 
 struct ClientState {
@@ -8675,8 +9509,9 @@ class BridgeClient final : public CefClient,
     // 代理认证注入路线真机二分结论（2026-09-20，勿删）：CEF 150 不把代理 407 投递给
     // CefRequestHandler::GetAuthCredentials（探针 0 命中而代理侧确有挑战），在本回调里
     // SetHeaderByName 注入 Proxy-Authorization 又会被 network service 静默吞掉整个请求
-    // （启用一行、桩侧零流量；注释该行、流量立即恢复）。带认证代理唯一可靠路线是桥内置
-    // 本机回环「认证中继代理」（对上游自带凭据、支持 CONNECT 隧道），见 LB_CEF3_BrowserSetProxyAuth。
+    // （启用一行、桩侧零流量；注释该行、流量立即恢复）。带认证代理的可靠路线＝桥内置
+    // 本机回环「认证中继代理」（对上游自带凭据、支持 CONNECT 隧道），已于 2026-11-19
+    // 实现：见 ProxyRelay* 系列（LB_CEF3_BROWSER_CONFIG_V5 的 proxy_username/proxy_password）。
     if (!callback
         || !IsResourceRequestHandlerSubscriptionEnabled(
             state_, kResourceRequestBeforeLoad)) {
@@ -11779,18 +12614,24 @@ std::wstring NormalizeProfileKey(const wchar_t* value, uint64_t user_token) {
   return L"profile-" + std::to_wstring(user_token) + L"-" + std::to_wstring(static_cast<unsigned long long>(digest));
 }
 
-LB_CEF3_HANDLE CreateBrowserHandle(const LB_CEF3_BROWSER_CONFIG_V4* config, bool chrome_runtime) {
+LB_CEF3_HANDLE CreateBrowserHandle(const LB_CEF3_BROWSER_CONFIG_V5* config, bool chrome_runtime) {
   if (!g_cef_initialized.load()) { Fail(LB_CEF3_ERROR_OPERATION_FAILED, L"CEF3尚未初始化"); return 0; }
   if (!config) { Fail(LB_CEF3_ERROR_INVALID_ARGUMENT, L"浏览器配置版本无效"); return 0; }
   const bool declares_v4 = config->abi_version == LB_CEF3_ABI_VERSION_V4;
+  const bool declares_v5 = config->abi_version == LB_CEF3_ABI_VERSION_V5;
+  // V4 的 osr 字段与 V5 的认证字段都挂在 V3 前缀之后：声明了哪个版本，
+  // struct_size 就必须覆盖到哪个版本的尾部，截断配置直接中文拒绝。
   const bool viewport_present =
-      declares_v4 && config->struct_size >= sizeof(LB_CEF3_BROWSER_CONFIG_V4);
+      (declares_v4 || declares_v5) && config->struct_size >= sizeof(LB_CEF3_BROWSER_CONFIG_V4);
+  const bool auth_declared =
+      declares_v5 && config->struct_size >= sizeof(LB_CEF3_BROWSER_CONFIG_V5);
   if (config->struct_size < sizeof(LB_CEF3_BROWSER_CONFIG_V3)
-      || (config->abi_version != LB_CEF3_ABI_VERSION_V3 && !viewport_present)) {
-    // 诊断口径：声明 V4 的配置（含 struct_size 未覆盖 osr_width/osr_height 的截断配置）
-    // 一律给无头专用中文诊断；其余（长度不足 V3、ABI 既非 V3 也非 V4）给通用诊断。
+      || (config->abi_version != LB_CEF3_ABI_VERSION_V3 && !viewport_present)
+      || (declares_v5 && !auth_declared)) {
+    // 诊断口径：声明 V4/V5 的配置（含 struct_size 未覆盖尾部字段的截断配置）
+    // 一律给无头专用中文诊断；其余（长度不足 V3、ABI 不在支持范围）给通用诊断。
     Fail(LB_CEF3_ERROR_INVALID_ARGUMENT,
-         declares_v4 ? L"无头浏览器配置版本无效" : L"浏览器配置版本无效");
+         (declares_v4 || declares_v5) ? L"无头浏览器配置版本无效" : L"浏览器配置版本无效");
     return 0;
   }
   const bool windowless = (config->flags & LB_CEF3_BROWSER_WINDOWLESS) != 0;
@@ -11827,9 +12668,27 @@ LB_CEF3_HANDLE CreateBrowserHandle(const LB_CEF3_BROWSER_CONFIG_V4* config, bool
   std::wstring proxy_mode = config->proxy_mode ? config->proxy_mode : L"system";
   if (proxy_mode == L"none") proxy_mode = L"direct";
   if (proxy_mode == L"custom") proxy_mode = L"fixed_servers";
+  // 认证中继（2026-11-19）：fixed_servers 且声明了 V5 认证字段、用户名非空时，桥在本机
+  // 回环拉起带上游认证的中继；CEF 实际代理写 http://127.0.0.1:<随机口>（对 CEF 无认证），
+  // BrowserGetProxy / 取实例代理 仍展示用户声明的原始地址。
+  std::wstring effective_proxy_server = config->proxy_server ? config->proxy_server : L"";
+  const std::wstring proxy_username =
+      auth_declared && config->proxy_username ? config->proxy_username : L"";
+  const std::wstring proxy_password =
+      auth_declared && config->proxy_password ? config->proxy_password : L"";
+  if (proxy_mode == L"fixed_servers" && !effective_proxy_server.empty() && !proxy_username.empty()) {
+    std::wstring relay_error;
+    ProxyRelayLease relay_lease;
+    if (!ProxyRelayAcquire(effective_proxy_server, proxy_username, proxy_password, relay_lease, relay_error)) {
+      Fail(LB_CEF3_ERROR_OPERATION_FAILED, L"CEF3 认证中继启动失败：" + relay_error);
+      return 0;
+    }
+    effective_proxy_server = relay_lease.local_server;
+    state->proxy_relay_lease = std::move(relay_lease);
+  }
   auto context_handler_state = std::make_shared<RequestContextHandlerState>();
   CefRefPtr<CefRequestContextHandler> context_handler = new BridgeRequestContextHandler(
-    proxy_mode, config->proxy_server ? config->proxy_server : L"",
+    proxy_mode, effective_proxy_server,
     context_handler_state);
   context_handler_state->handler = context_handler;
   state->request_context_handler = context_handler_state;
@@ -21986,11 +22845,11 @@ int LB_CEF3_CALL LB_CEF3_Shutdown(void) {
   return LB_CEF3_OK;
 }
 
-static LB_CEF3_BROWSER_CONFIG_V4 WidenBrowserConfigV3(
+static LB_CEF3_BROWSER_CONFIG_V5 WidenBrowserConfigV3(
     const LB_CEF3_BROWSER_CONFIG_V3* config) {
-  LB_CEF3_BROWSER_CONFIG_V4 widened = {};
+  LB_CEF3_BROWSER_CONFIG_V5 widened = {};
   // 保留调用方自己声明的结构体长度：CreateBrowserHandle 的 V3 长度门禁必须继续有效，
-  // 不得因为加宽成 V4 形状就接受调用方未声明的尾部字段。尾部字段固定为 0=未设置视口。
+  // 不得因为加宽成 V5 形状就接受调用方未声明的尾部字段。尾部字段固定为 0=未设置视口。
   widened.struct_size = config->struct_size;
   widened.abi_version = config->abi_version;
   widened.parent_window = config->parent_window;
@@ -22002,6 +22861,15 @@ static LB_CEF3_BROWSER_CONFIG_V4 WidenBrowserConfigV3(
   widened.proxy_server = config->proxy_server;
   widened.event_callback = config->event_callback;
   widened.event_user_data = config->event_user_data;
+  // 生成器新工程以 V5 形状传入（abi_version=V5、长度覆盖认证字段）：控件/弹窗/区域路径
+  // 都经本函数加宽，尾部代理认证字段必须原样保留，否则认证中继不会拉起、请求以无认证
+  // 打到上游被拒（ERR_SOCKS_CONNECTION_FAILED / 407），无头路径不经加宽不受影响。
+  if (config->abi_version == LB_CEF3_ABI_VERSION_V5
+      && config->struct_size >= sizeof(LB_CEF3_BROWSER_CONFIG_V5)) {
+    const auto* declared_v5 = reinterpret_cast<const LB_CEF3_BROWSER_CONFIG_V5*>(config);
+    widened.proxy_username = declared_v5->proxy_username;
+    widened.proxy_password = declared_v5->proxy_password;
+  }
   return widened;
 }
 
@@ -22009,11 +22877,12 @@ LB_CEF3_HANDLE LB_CEF3_CALL LB_CEF3_BrowserCreate(const LB_CEF3_BROWSER_CONFIG_V
   if (!config) { Fail(LB_CEF3_ERROR_INVALID_ARGUMENT, L"浏览器配置版本无效"); return 0; }
   // 加宽会逐字段读取 V3 结构体，因此必须先在导出层守住调用方声明的长度，
   // 不能等到 CreateBrowserHandle 才拒绝（那时尾部字段已经被读过一次）。
+  // 生成器新工程直接传 V5 形状（abi_version=V5、长度覆盖认证字段），此处一并放行。
   if (config->struct_size < sizeof(LB_CEF3_BROWSER_CONFIG_V3)) {
     Fail(LB_CEF3_ERROR_INVALID_ARGUMENT, L"浏览器配置版本无效");
     return 0;
   }
-  const LB_CEF3_BROWSER_CONFIG_V4 widened = WidenBrowserConfigV3(config);
+  const LB_CEF3_BROWSER_CONFIG_V5 widened = WidenBrowserConfigV3(config);
   return CreateBrowserHandle(&widened, /*chrome_runtime=*/false);
 }
 
@@ -22023,7 +22892,7 @@ LB_CEF3_HANDLE LB_CEF3_CALL LB_CEF3_BrowserCreateChrome(const LB_CEF3_BROWSER_CO
     Fail(LB_CEF3_ERROR_INVALID_ARGUMENT, L"浏览器配置版本无效");
     return 0;
   }
-  const LB_CEF3_BROWSER_CONFIG_V4 widened = WidenBrowserConfigV3(config);
+  const LB_CEF3_BROWSER_CONFIG_V5 widened = WidenBrowserConfigV3(config);
   return CreateBrowserHandle(&widened, /*chrome_runtime=*/true);
 }
 
@@ -22036,7 +22905,9 @@ LB_CEF3_HANDLE LB_CEF3_CALL LB_CEF3_BrowserCreateWindowless(
   if (config->flags & LB_CEF3_BROWSER_CHROME_RUNTIME) {
     Fail(LB_CEF3_ERROR_NOT_SUPPORTED, L"Chrome Runtime 浏览器不支持无窗口/OSR 创建"); return 0;
   }
-  return CreateBrowserHandle(config, /*chrome_runtime=*/false);
+  // 形参保持 V4* 兼容旧调用方；V4/V5 形状都交给 CreateBrowserHandle 按 abi_version 分档校验。
+  return CreateBrowserHandle(reinterpret_cast<const LB_CEF3_BROWSER_CONFIG_V5*>(config),
+                             /*chrome_runtime=*/false);
 }
 
 int LB_CEF3_CALL LB_CEF3_BrowserClose(LB_CEF3_HANDLE browser, int force_close) {

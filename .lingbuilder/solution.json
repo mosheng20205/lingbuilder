@@ -1665,6 +1665,15 @@
       "designerPath": ".lingbuilder/projects/win32-fbro-multi-browser-manager/window-designer.json",
       "references": [],
       "configRoot": "config/win32-fbro-multi-browser-manager"
+    },
+    {
+      "type": "visual-cpp",
+      "id": "cef3-auth-relay-popup-smoke",
+      "name": "弹窗探针",
+      "sourceRoot": "src/cef3-auth-relay-popup-smoke",
+      "configRoot": "config/cef3-auth-relay-popup-smoke",
+      "designerPath": ".lingbuilder/projects/cef3-auth-relay-popup-smoke/window-designer.json",
+      "references": []
     }
   ]
 }

@@ -23,6 +23,7 @@ typedef uint64_t LB_CEF3_OPERATION_ID;
 
 #define LB_CEF3_ABI_VERSION_V3 0x00030000u
 #define LB_CEF3_ABI_VERSION_V4 0x00040000u
+#define LB_CEF3_ABI_VERSION_V5 0x00050000u
 
 enum LB_CEF3_RESULT_CODE {
   LB_CEF3_OK = 1,
@@ -318,6 +319,30 @@ typedef struct LB_CEF3_BROWSER_CONFIG_V4 {
   uint32_t osr_width;
   uint32_t osr_height;
 } LB_CEF3_BROWSER_CONFIG_V4;
+
+/* V5 = V4 全字段 + 代理认证尾部字段。proxy_mode 为 fixed_servers/custom 且
+   proxy_username 非空时，桥在本机回环自动拉起「认证中继代理」：CEF 实际连接
+   http://127.0.0.1:<随机口>（无认证），中继对上游代理完成 SOCKS5(RFC1929) 或
+   HTTP Basic 认证；凭据不得拼进 proxy_server（fixed_servers 拒绝 user:pass@）。
+   proxy_password 允许为空（仅用户名的代理）。声明 V5 但 struct_size 未覆盖
+   尾部字段时创建直接中文报错拒绝；V3/V4 调用方不受影响（认证视为未设置）。 */
+typedef struct LB_CEF3_BROWSER_CONFIG_V5 {
+  uint32_t struct_size;
+  uint32_t abi_version;
+  uint64_t parent_window;
+  uint64_t user_token;
+  uint32_t flags;
+  const wchar_t* initial_url;
+  const wchar_t* profile_key;
+  const wchar_t* proxy_mode;
+  const wchar_t* proxy_server;
+  LB_CEF3_EVENT_CALLBACK_V3 event_callback;
+  void* event_user_data;
+  uint32_t osr_width;
+  uint32_t osr_height;
+  const wchar_t* proxy_username;
+  const wchar_t* proxy_password;
+} LB_CEF3_BROWSER_CONFIG_V5;
 
 typedef struct LB_CEF3_BROWSER_VIEW_CONFIG_V3 {
   uint32_t struct_size;
@@ -680,8 +705,10 @@ LB_CEF3_API LB_CEF3_HANDLE LB_CEF3_CALL LB_CEF3_BrowserCreateChrome(const LB_CEF
 /* 创建真无头浏览器：必须带 LB_CEF3_BROWSER_WINDOWLESS，全进程不为其创建任何 HWND。
    parent_window 允许为 0；视口取 osr_width/osr_height，二者未同时为正数时视为未设置，
    由 GetViewRect 回落到宿主窗口客户区（parent 有效时）或 LB_CEF3_DEFAULT_OSR_*。
-   旧导出 LB_CEF3_BrowserCreate / LB_CEF3_BrowserCreateChrome 仍收 V3 配置，
-   无尾部视口字段，OSR 浏览器继续按宿主窗口客户区取尺寸（行为与加宽前一致）。 */
+   形参类型保持 V4* 以兼容既有调用方；实际接受 V4 或 V5 形状（V5 额外携带代理认证，
+   abi_version=V5 时必须覆盖尾部认证字段），桥内按 abi_version 分档校验。
+   旧导出 LB_CEF3_BrowserCreate / LB_CEF3_BrowserCreateChrome 仍收 V3 配置（生成器新工程
+   传 V5 形状时由生成器做 reinterpret_cast），无尾部视口字段时 OSR 继续按宿主客户区取尺寸。 */
 LB_CEF3_API LB_CEF3_HANDLE LB_CEF3_CALL LB_CEF3_BrowserCreateWindowless(
     const LB_CEF3_BROWSER_CONFIG_V4* config);
 LB_CEF3_API int LB_CEF3_CALL LB_CEF3_BrowserClose(LB_CEF3_HANDLE browser, int force_close);

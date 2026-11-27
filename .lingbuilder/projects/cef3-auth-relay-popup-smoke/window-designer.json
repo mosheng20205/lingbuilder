@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 2,
+  "id": "cef3-auth-relay-popup-smoke",
+  "name": "弹窗探针",
+  "resources": [],
+  "windows": [
+    {
+      "id": "main-window",
+      "fileName": "MainWindow.xml",
+      "className": "MainWindow",
+      "title": "弹窗探针主窗口",
+      "width": 900,
+      "height": 560,
+      "background": "#1f2937",
+      "description": "弹窗探针 默认主窗口",
+      "designerBackend": "win32",
+      "events": {
+        "Loaded": "_MainWindow_创建完毕"
+      },
+      "controls": []
+    }
+  ]
+}
