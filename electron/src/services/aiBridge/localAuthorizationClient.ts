@@ -35,7 +35,14 @@ export interface LocalAuthorizationDiscovery {
   startedAt: string;
 }
 
+/**
+ * 普通状态换取只读 IDE 的本机缓存，1.5 秒足够。按需换发要经 IDE 向云端换 Permit（网络往返，
+ * 之前可能还得先刷新登录令牌），必须放宽——超时短于云端换发耗时时，桥侧按失败处理、IDE 侧却已换到
+ * 并写进缓存，报错还被替换成「没有授权」的措辞（2026-11-25 真实回环实锤）。IDE 侧 modulePermit
+ * 自带 12 秒总上限，保证桥在 15 秒内一定等到确定答复。
+ */
 const REQUEST_TIMEOUT_MS = 1500;
+const AUTHORIZE_REQUEST_TIMEOUT_MS = 15_000;
 const AUTHORIZATION_PROXY_UNREACHABLE_MESSAGE =
   '未找到正在运行的 LingBuilder 本机授权代理（LingBuilder 未启动，或已在「AI Bridge 连接中心」关闭外部 AI 授权）。请保持 LingBuilder 运行并登录账号后重试。';
 
@@ -113,7 +120,7 @@ function postLocalAuthorityExchange(body: { kind: LocalAuthorizationKind; author
       port: discovery.port,
       path: '/local-authority/exchange',
       method: 'POST',
-      timeout: REQUEST_TIMEOUT_MS,
+      timeout: body.authorizeModuleIds?.length ? AUTHORIZE_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
       headers: {
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(serialized),

@@ -8,6 +8,14 @@ export interface CloudProStatus { tier: 'perpetual' | 'yearly'; source: string; 
 export interface CloudSessionSnapshot { authenticated: boolean; email?: string; balance?: { available: string; reserved: string }; pro?: CloudProStatus | null; error?: string }
 type StreamListener = (requestKey: string, event: unknown) => void;
 
+/** 单次云端 JSON 请求的上限：挂死的请求必须变成明确的中文失败，而不是让调用方无限等待。 */
+const REQUEST_TIMEOUT_MS = 10_000;
+/**
+ * 按需换发模块 Permit 的总上限（含可能先行的登录令牌刷新）。AI Bridge 侧等按需换发最多 15 秒，
+ * 这里必须更短，桥才能等到确定答复（成功或明确的中文原因），而不是自己先超时再把原因吞掉。
+ */
+const MODULE_PERMIT_DEADLINE_MS = 12_000;
+
 export class CloudAccountService {
   private accessToken = ''; private refreshToken = ''; private email = ''; private readonly requests = new Map<string, AbortController>();
   private refreshInFlight: Promise<void> | null = null;
@@ -17,7 +25,9 @@ export class CloudAccountService {
     private readonly origin: string,
     private readonly readRefresh: () => Promise<string>,
     private readonly writeRefresh: (value: string) => Promise<void>,
-    private readonly withCredentialLock: <T>(work: () => Promise<T>) => Promise<T> = work => work()
+    private readonly withCredentialLock: <T>(work: () => Promise<T>) => Promise<T> = work => work(),
+    /** 时限覆盖（仅测试需要缩短）；生产默认值见文件顶部常量。 */
+    private readonly timeouts: { requestMs?: number; modulePermitDeadlineMs?: number } = {}
   ) {}
   // 刷新失败绝不在 initialize 里清除凭据：网络抖动/云端 5xx 只保留令牌下次重试，
   // 只有 refresh 内部判定云端明确 401 才 clear。错误向 main.ts 传播并写「系统 AI 账号恢复失败：<原因>」。
@@ -101,14 +111,16 @@ export class CloudAccountService {
   }
   async moduleEntitlements() { return await this.request('/v1/modules/entitlements'); }
   async modulePermit(moduleId: string) {
-    if (!this.accessToken && this.refreshToken) await this.refresh();
-    if (!this.accessToken) throw new Error('请先注册并登录 LingBuilder 账号，再启用收费模块。');
-    const [permit, key, catalog] = await Promise.all([
-      this.request('/v1/modules/permit', { method: 'POST', body: JSON.stringify({ moduleId }) }),
-      this.request('/v1/modules/permit-key'),
-      this.request('/v1/modules/catalog')
-    ]);
-    return { permit: permit.permit, key: { keyId: key.keyId, algorithm: key.algorithm }, paidModuleIds: (catalog.products || []).map((product: any) => product.moduleId) };
+    return await this.withDeadline(this.timeouts.modulePermitDeadlineMs ?? MODULE_PERMIT_DEADLINE_MS, '模块授权换发超时：云端响应过慢，请检查网络后重试。', async () => {
+      if (!this.accessToken && this.refreshToken) await this.refresh();
+      if (!this.accessToken) throw new Error('请先注册并登录 LingBuilder 账号，再启用收费模块。');
+      const [permit, key, catalog] = await Promise.all([
+        this.request('/v1/modules/permit', { method: 'POST', body: JSON.stringify({ moduleId }) }),
+        this.request('/v1/modules/permit-key'),
+        this.request('/v1/modules/catalog')
+      ]);
+      return { permit: permit.permit, key: { keyId: key.keyId, algorithm: key.algorithm }, paidModuleIds: (catalog.products || []).map((product: any) => product.moduleId) };
+    });
   }
   async createModuleOrder(offerId: string, provider: 'wechat'|'alipay', idempotencyKey: string) { return await this.request('/v1/module-orders', { method: 'POST', headers: { 'idempotency-key': idempotencyKey }, body: JSON.stringify({ offerId, provider }) }); }
   /** 本人模块/会籍订单列表（升级 Pro 购买后的支付状态轮询用）。 */
@@ -216,13 +228,29 @@ export class CloudAccountService {
   }
   private async acceptTokens(value: any, email: string) { if (!value?.accessToken || !value?.refreshToken) throw new Error('云端未返回有效登录令牌。'); this.accessToken = value.accessToken; this.refreshToken = value.refreshToken; this.email = email; await this.writeRefresh(this.refreshToken); }
   private async clear() { this.accessToken = ''; this.refreshToken = ''; this.email = ''; await this.writeRefresh(''); }
-  private async request(path: string, init: RequestInit = {}): Promise<any> { const response = await this.fetchCloud(path, { ...init, headers: { authorization: `Bearer ${this.accessToken}`, 'content-type': 'application/json', ...init.headers } }); const value: any = await response.json().catch(() => ({})); if (!response.ok) throw cloudHttpError(response.status, value.message || cloudStatusMessage(response.status)); return value; }
-  private async publicRequest(path: string, body: unknown): Promise<any> { const response = await this.fetchCloud(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const value: any = await response.json().catch(() => ({})); if (!response.ok) throw cloudHttpError(response.status, value.message || cloudStatusMessage(response.status)); return value; }
+  private async request(path: string, init: RequestInit = {}): Promise<any> { const response = await this.fetchCloud(path, { ...init, signal: init.signal ?? AbortSignal.timeout(this.timeouts.requestMs ?? REQUEST_TIMEOUT_MS), headers: { authorization: `Bearer ${this.accessToken}`, 'content-type': 'application/json', ...init.headers } }); const value: any = await response.json().catch(() => ({})); if (!response.ok) throw cloudHttpError(response.status, value.message || cloudStatusMessage(response.status)); return value; }
+  private async publicRequest(path: string, body: unknown): Promise<any> { const response = await this.fetchCloud(path, { method: 'POST', signal: AbortSignal.timeout(this.timeouts.requestMs ?? REQUEST_TIMEOUT_MS), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const value: any = await response.json().catch(() => ({})); if (!response.ok) throw cloudHttpError(response.status, value.message || cloudStatusMessage(response.status)); return value; }
   private async fetchCloud(path: string, init: RequestInit = {}): Promise<Response> {
     try {
       return await fetch(`${this.origin}${path}`, init);
-    } catch {
+    } catch (error) {
+      // AbortSignal.timeout 触发时 undici 抛 TimeoutError，手工中止抛 AbortError：按超时报，不要说成「无法连接」。
+      const name = (error as { name?: unknown } | null)?.name;
+      if (name === 'TimeoutError' || name === 'AbortError') throw new Error(`连接 LingBuilder 云端服务超时（${this.origin}），请检查网络后重试。`);
       throw new Error(`无法连接 LingBuilder 云端服务（${this.origin}），请确认云端 API 已启动并检查网络设置。`);
+    }
+  }
+  /**
+   * 给一段云端调用加总时限：到点抛出 timeoutMessage，不再无限等待。超时后底层请求自行结束（各自带
+   * 请求级超时），迟到的结果只影响调用方已经放弃的那次返回，不会留下无人处理的拒绝。
+   */
+  private async withDeadline<T>(timeoutMs: number, timeoutMessage: string, work: () => Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs); });
+    try {
+      return await Promise.race([work(), deadline]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

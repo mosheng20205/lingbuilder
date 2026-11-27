@@ -54,6 +54,19 @@ export interface AiBridgeProjectHint {
   note: string;
 }
 
+/**
+ * 收费模块授权提示（2026-11-25）：只读/提案类工具（lingcpp.diagnostics、edit.propose、modules.list）
+ * 不再被收费模块门禁硬拦，授权缺失时随响应带回本提示；写盘与构建类工具（edit.apply、build.run 等）仍会被拒绝。
+ */
+export interface AiBridgeModuleAuthorizationNotice {
+  /** 恒为 true：出现本字段即表示项目启用的收费模块当前没有本机授权。 */
+  blocked: true;
+  /** 仍无授权的模块及各自的权威原因与处置。 */
+  modules: Array<{ moduleId: string; code: string; category: string; reason: string; remediation: string }>;
+  /** 给外部 AI 的整段说明（含处置与禁止绕过），应原样转告用户。 */
+  message: string;
+}
+
 export interface AiBridgeTreeEntry {
   path: string;
   name: string;

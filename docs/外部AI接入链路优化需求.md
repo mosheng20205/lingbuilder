@@ -86,6 +86,15 @@ if (!permit) return { moduleId, paid: true, allowed: false, code: 'MODULE_PAYMEN
 - 在授权开启后再启动的宿主，`project.create` 应直接成功；
 - 在授权开启**前**启动的宿主，报错文案必须明确指向「重启客户端/重连 MCP」，且不得出现「请先登录并购买」。
 
+**2026-11-25 追加（P1 同族问题二次收口，已落地）**：P1 修的只是「宿主启动早于开关」这一种时序，同类误报还有三个入口，这次一并收口。
+
+- **触发现场**：另一台电脑上外部 AI 经 MCP 修改一个启用 new_emoji 的项目，`edit.propose` 被收费门禁拒绝；AI 把它读成「LingBuilder 的编辑授权当前不可用」，随后绕过 Bridge 直接落盘，并把富列表换成原生控件。
+- **入口一：只读/提案工具也被硬拦**。`getModuleContext()` 对项目已启用模块过门禁，`lingcpp.diagnostics` / `edit.propose` / `modules.list` 在入口就被拒，报错讲的却是模块授权。→ 只读放行并带 `moduleAuthorization`，硬拦只留 `edit.apply` 与构建类工具。
+- **入口二：按需换发超时被吞因**。桥侧只等 1.5 秒，短于云端换发耗时；超时后 `reachable=false`，`bootstrap=env/exchanged` 时直接抛「本机还没有该模块的可用授权…购买」。→ 桥侧按需换发等待 15 秒、IDE 侧 `modulePermit` 总上限 12 秒，超时单列 `timeout` 分类并提示 3 秒后重试。
+- **入口三：冷却窗口内换措辞**。3 秒冷却里后续调用零网络请求，却套用通用文案（原用例「冷却窗口内不重复按需换发」的第二条断言钉的正是这个行为）。→ 冷却内逐字复用上一轮的权威原因。
+- **同时补齐**：拒绝文本统一前缀「收费模块授权未通过」并点名工具与模块；门禁拒绝入审计 `.lingbuilder/ai-bridge-log.jsonl`；`MCP_INSTRUCTIONS` 第 16 条重写、新增第 32 条「禁止绕过红线」、第 27 条收口；§3 第 5 条的边界同步改为「写盘与构建类工具 fail-closed，只读工具不拦截但必须带提示」。
+- **未动**：P7 提到的 CLI `lingbuilder project build` 不挂门禁的入口差异保持现状。
+
 ---
 
 ### P2 工作区没有自省入口，错了全盘皆错
@@ -298,7 +307,7 @@ for (const entry of entries) {
 3. `tests/aiBridge.test.ts:112-155` 是 instructions 的关键词锚点，新增条款必须同步补
    `assert.match` / `assert.doesNotMatch` 断言。
 4. **所有面向用户/外部 AI 的文案一律中文**，错误信息要说清「为什么 + 怎么修」，不许只说「失败」。
-5. **fail-closed 不得放宽**：P1 允许「细分报错 + 惰性重试」，但**不得**为了通过而静默放行收费模块。
+5. **fail-closed 不得放宽**：P1 允许「细分报错 + 惰性重试」，但**不得**为了通过而静默放行收费模块。边界（2026-11-25 起）：fail-closed 约束写盘与构建类工具（`edit.apply`、`build.run`、`native.*`、`installer.export`、`project.create`、`module.install`）——授权缺失必须拒绝；只读与提案类工具（`lingcpp.diagnostics`、`edit.propose`、`modules.list`）不拦截，但响应必须带 `moduleAuthorization` 提示，随后的 `edit.apply` 与构建照旧拒绝，收费能力本身没有被放行。
 6. **不要改动 `permission` 语义**：`preview` 模式下写入/构建仍需显式 `approved=true`。
 7. 改动若涉及 AI Bridge 行为/门禁，按仓库规则同步 `AGENTS.md`「AI Bridge 实现规则」节与当天
    `更新记录/YYYY-MM-DD.md`。

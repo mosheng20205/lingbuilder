@@ -258,3 +258,33 @@ test('锁内重读：另一实例已轮换共享凭据时采纳新令牌刷新�
   assert.deepEqual(refreshBodies, ['{"refreshToken":"rt-2"}'], '必须用锁内重读到的最新令牌刷新，绝不能把内存旧令牌发给云端');
   assert.equal(storedToken, 'rt-3', '轮换结果必须写回共享凭据');
 });
+
+test('云端请求超时与模块 Permit 换发总上限：挂死的请求变成明确的中文失败，不无限等待（2026-11-25）', async (t) => {
+  const { CloudAccountService } = await import('../electron/cloudAccountService.ts');
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  // 尊重 AbortSignal 的挂死请求：到点以 TimeoutError 拒绝（undici 的真实行为）。
+  const hang = (_input: unknown, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+  });
+  globalThis.fetch = (async (input: any, init: any) => {
+    const url = String(input);
+    if (url.endsWith('/v1/auth/login')) return jsonResponse({ accessToken: 'at-1', refreshToken: 'rt-1' });
+    if (url.endsWith('/v1/me')) return jsonResponse({ user: { email: 'user@lingbuilder.test' } });
+    if (url.endsWith('/v1/usage/balance')) return jsonResponse({ balance: { available: '0', reserved: '0' } });
+    return await hang(input, init);
+  }) as never;
+
+  // 场景一：请求级超时先到 → 报「连接云端超时」，不说成「无法连接」。
+  let storedToken = '';
+  const requestTimeout = new CloudAccountService('https://cloud.test', async () => storedToken, async (value) => { storedToken = value; }, undefined, { requestMs: 30, modulePermitDeadlineMs: 5_000 });
+  await requestTimeout.login('user@lingbuilder.test', 'password');
+  await assert.rejects(requestTimeout.modulePermit('lingbuilder.new_emoji.ui'), /连接 LingBuilder 云端服务超时/u);
+
+  // 场景二：单个请求还没超时，但换发总时限先到 → 报「模块授权换发超时」；迟到的结果不会变成未处理的拒绝。
+  storedToken = '';
+  const deadline = new CloudAccountService('https://cloud.test', async () => storedToken, async (value) => { storedToken = value; }, undefined, { requestMs: 400, modulePermitDeadlineMs: 60 });
+  await deadline.login('user@lingbuilder.test', 'password');
+  await assert.rejects(deadline.modulePermit('lingbuilder.new_emoji.ui'), /模块授权换发超时/u);
+});
