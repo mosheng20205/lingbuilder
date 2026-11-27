@@ -2,7 +2,7 @@
 
 更新时间：2026-11-27
 
-本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **108 个内置模块、4650 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
+本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **108 个内置模块、4654 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
 
 - `schemaVersion: 2`。
 - `contributes.commands` 与 `bindings.commands` 一一对应。
@@ -61,7 +61,7 @@ WebSocket 服务端模块 `2.0.0` 已从 6 条同步单连接原型升级为 50 
 |---|---|---|---:|
 | 已封装 | `lingbuilder.input.keyboard` | 键盘输入模块 | 34 |
 | 已封装 | `lingbuilder.input.mouse` | 鼠标输入模块 | 29 |
-| 已封装 | `lingbuilder.win32.window-utils` | Win32 窗口操作模块 | 12 |
+| 已封装 | `lingbuilder.win32.window-utils` | Win32 窗口操作模块 | 13 | 2026-11-27 新增 窗口_置顶（与 窗口_置前台 同族，HWND_TOPMOST / HWND_NOTOPMOST） |
 | 已封装 | `lingbuilder.win32.monitor` | 显示器与 DPI 模块 | 6 |
 | 已封装 | `lingbuilder.console` | 控制台模块 | 12 |
 | 已封装 | `lingbuilder.win32.menu` | Win32 菜单模块 | 8 |
@@ -72,7 +72,7 @@ WebSocket 服务端模块 `2.0.0` 已从 6 条同步单连接原型升级为 50 
 
 | 状态 | 模块 ID | 名称 | 命令数 |
 |---|---|---|---:|
-| 已完整封装 | `lingbuilder.net.http-client` | HTTP 客户端模块 2.1（受管 WinHTTP、异步回调与双 UI 后端，含断点续传响应落盘） | 79 |
+| 已完整封装 | `lingbuilder.net.http-client` | HTTP 客户端模块 2.4（受管 WinHTTP、异步回调与双 UI 后端，含断点续传响应落盘；2.4 起未设 TLS 指纹的纯 WinHTTP 路径经内置本地中继支持 SOCKS5） | 84 |
 | 已完成 | `lingbuilder.cdp.client` | CDP 客户端模块 3.2（多连接、Target/Session、binding、Debugger、Storage、严格证书裁决、性能长任务、画面串流、录制自动采集与确定性回放、等待类命令、导航前注入、Cookie 完整属性） | 169 |
 | 已封装 | `lingbuilder.net.tcp` | TCP 通信模块 | 6 |
 | 已封装 | `lingbuilder.net.udp` | UDP 通信模块（含广播/端口复用开关，支撑局域网自动发现；IPv4/IPv6 双栈收发） | 9 |
@@ -127,7 +127,7 @@ MySQL 数据库模块 1.1 通过原生客户端/服务器协议直连 MySQL/Mari
 | 已封装（2026-10-24，随包内置上游 WallBreaker2/op 0.4.8.3 MIT 运行库） | `lingbuilder.op` | OP 后台图色模块（后台绑定 GDI/DXGI/WGC/D3D9-12/OpenGL + 后台键鼠 + 找图找色 + OpenCV + 大漠兼容点阵字库识字 + 内存读写 + YOLO/A星，详见 `electron/docs/modules/op/README.md`） | 214 |
 | 已封装 | `lingbuilder.media.audio` | 基础音频模块 | 7 |
 | 已封装（1.0.1 编译修复） | `lingbuilder.net.pop3` | 邮件接收模块 | 18 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664），命令面不变 |
-| 已封装（1.0.1 编译修复） | `lingbuilder.net.imap` | IMAP邮件接收模块 | 15 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664），命令面不变 |
+| 已封装（1.1.0） | `lingbuilder.net.imap` | IMAP邮件接收模块 | 16 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664）；同日新增 IMAP_搜索（SEARCH 条件 → 序号 JSON 数组，非 ASCII 条件走 CHARSET UTF-8 同步字面量） |
 
 基础识图使用确定性像素遍历，适合找色和小模板。它不是 OCR 或机器学习识别模块。
 
@@ -152,8 +152,8 @@ OpenCV 模块保留基础 GDI+ 图像模块并作为新增高级能力。公开�
 
 | 状态 | 模块 ID | 名称 | 命令数 |
 |---|---|---|---:|
-| 已有（1.1.0） | `lingbuilder.win32.basic` | Win32 窗口基础模块 | 245 |
-| 已有 | `lingbuilder.win32.common-controls` | Win32 高级控件模块 | 564 |
+| 已有（1.1.0） | `lingbuilder.win32.basic` | Win32 窗口基础模块 | 293 |
+| 已有 | `lingbuilder.win32.common-controls` | Win32 高级控件模块 | 637 |
 | 已有 | `lingbuilder.edgeview` | EdgeView 浏览器模块 | 321 |
 | 3.0预览 | `lingbuilder.cef3.browser` | CEF3核心浏览器模块（CEF 150 x64） | 105 |
 | 3.0预览 | `lingbuilder.cef3.events` | CEF3事件绑定模块 | 6 |
@@ -175,7 +175,7 @@ OpenCV 模块保留基础 GDI+ 图像模块并作为新增高级能力。公开�
 | 已封装（2.2.0 纯协议响应读取） | `lingbuilder.fbro.network` | FBro高级网络模块（代理/认证 + Chromium 网络栈纯协议请求响应读取） | 23 |
 | 已封装（2.3.0 实例级指纹应用） | `lingbuilder.fbro.vip` | FBro VIP 指纹模块（188 项官方能力逐项公开，另保留 10 个批量入口 + LingBuilder 扩展命令） | 200 |
 | 已封装 | `lingbuilder.new_emoji.fbro-shell` | new_emoji FBro x64 多标签浏览器外壳模块 | 50 |
- 已有 | `lingbuilder.threading` | 多线程模块 | 66 |
+| 已有 | `lingbuilder.threading` | 多线程模块 | 67 | 2026-11-27 2.2.0 新增 界面_执行并等待（工作线程同步投递到界面线程执行并等待） |
  已有 | `lingbuilder.cron` | 定时任务模块 | 29 |
 | 已完整封装 | `lingbuilder.websocket.client` | WebSocket 客户端模块 2.0（WinHTTP 受管多连接、wss/TLS 与自动重连） | 51 |
 | 已完整封装 | `lingbuilder.http.server` | HTTP 服务端模块 2.3（受管多连接 HTTP/1.1、动态/静态路由、SSE 单向推送、离线接口文档 OpenAPI 3.0.3 + Swagger UI、连接轮转与完整请求/响应） | 63 |

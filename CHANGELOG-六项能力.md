@@ -265,7 +265,95 @@
 - 提示词 README 第 7~12 项（P2 备选）没有做：工作线程→界面线程同步投递、`IMAP_搜索`、`窗口_置顶`、纯 WinHTTP 路径的 SOCKS5、`列表视图_清空`/`列表视图_删除列`、CLI `project diagnose` 的 `WorkspacePathPolicyError`。
 - 全量 demo 对拍的两处既有漂移已按用户要求修掉（见文末「交付后追加」）。
 - IMAP/POP3 运行期问候读取偶发失败、`IMAP_选择文件夹` 的 `wchar_t→char` 截断、邮件运行时不校验服务器证书，都是既有问题。
-- 内置文档门禁有一个既有的换行缺陷（本次提交前验证时发现，没有修）：`scripts/generate-builtin-module-docs.ts` 的 `auditBuiltinModuleDocs` 用 `actual !== expected` 逐字节比对，不归一行尾；`core.autocrlf=true` 下任何干净检出（或拉取后改写过这些文档）都会让 `内置模块文档门禁` 转红，重跑 `npm run module:builtin-docs` 即恢复。修法是比对前把 `actual` 的 `\r\n` 归一成 `\n`，与 demo 校验器本次的修法相同。
+- 内置文档门禁有一个既有的换行缺陷（提交前验证时发现，提交后已按用户要求修掉，见文末「交付后追加」第 4 条）：`scripts/generate-builtin-module-docs.ts` 的 `auditBuiltinModuleDocs` 用 `actual !== expected` 逐字节比对，不归一行尾；`core.autocrlf=true` 下任何干净检出（或拉取后改写过这些文档）都会让 `内置模块文档门禁` 转红，重跑 `npm run module:builtin-docs` 即恢复。修法是比对前把 `actual` 的 `\r\n` 归一成 `\n`，与 demo 校验器本次的修法相同。
+
+**4. 修掉内置文档门禁的换行缺陷**（提交 `cd8d31c` 之后，按用户要求）
+
+- `electron/scripts/generate-builtin-module-docs.ts`：新增 `isBuiltinModuleDocInSync(actualText, expectedText)`，两边行尾归一到 LF 再比较；`auditBuiltinModuleDocs` 的 `--check` 比对与生成模式里「内容是否需要重写」的判断都改用它（CRLF 检出的文档内容同步时不再被重写）。
+- `electron/tests/modules.test.ts`：新增用例「内置模块文档门禁对 CRLF 检出不误报：比对前归一行尾，真实内容漂移仍然报错」——把 64 篇生成文档全部写成 CRLF 放进临时目录，审计应当通过；再给第一篇追加一行真实内容，审计应当恰好只报那一篇。临时目录在 `finally` 里删除。
+- 验证：修复后两条门禁用例都通过（`tests 2 | pass 2 | fail 0`）；主工作区 `npx tsx scripts/generate-builtin-module-docs.ts --check` → `--check 通过：64 篇生成文档与清单同步，全部登记文件存在。`。负向对照：把 `isBuiltinModuleDocInSync` 临时改回逐字节比对，新用例失败、原门禁用例通过（`tests 2 | pass 1 | fail 1`），随后逐字节恢复源文件。
+
+## P2 备选六项（2026-11-27 同日晚追加，未提交）
+
+施工提示词第 4 章的「P2 备选」六项，按与 P0/P1 相同的「契约 + 测试 + demo + 文档」标准收口。主控定契约并划分文件域，五个执行子 agent 并行落地（A 线程同步投递、B IMAP 搜索、C Win32 两条、D HTTP 代理、E CLI 诊断），主控逐个复核 diff、补跨文件缺口，并亲自重跑它们的测试与冒烟。逐项的用户视角说明见 `docs/受限能力补全交付文档.md` 第四节。
+
+| # | 能力 | 模块与版本 | 结果 |
+| --- | --- | --- | --- |
+| 7 | 工作线程 → 界面线程同步投递 | `lingbuilder.threading` 2.1.0 → 2.2.0 | 新增 `界面_执行并等待` |
+| 8 | IMAP SEARCH | `lingbuilder.net.imap` 1.0.1 → 1.1.0 | 新增 `IMAP_搜索` |
+| 9 | 窗口置顶 | `lingbuilder.win32.window-utils` | 新增 `窗口_置顶` |
+| 10 | 纯 WinHTTP 路径 SOCKS5 | `lingbuilder.net.http-client` 2.3.0 → 2.4.0 | 内置本地中继 |
+| 11 | 列表视图清空 / 删列 | `lingbuilder.win32.common-controls` | 新增 `列表视图_清空`（用户定案）；`列表视图_删除列` 早已存在 |
+| 12 | CLI `project diagnose` 只传 projectId | `AiBridgeService` | 改做项目级诊断 |
+
+### 7. `界面_执行并等待`
+
+- **改了什么**：`electron/src/services/modules/threadingModule.ts` 追加一条命令（`synchronized` 调用形态，处理器展开为捕获窗口 `this` 的 lambda）；`electron/src/services/windowDesigner/threadingRuntime.ts` 新增同步投递请求的状态机（`LingThreadUiSyncRequest`），请求进入 owner 的界面回调队列、仍由 `WM_LINGBUILDER_THREAD_UI_UPDATE` 排空执行，没有新增消息号；`RegisterOwner` 记录界面线程 id 用来判断「调用方是不是界面线程」，`ExecuteTask` 维护 `currentOwner_`，`ShutdownOwner` 把未执行的请求置假并唤醒。
+- **跨文件缺口**：`electron/src/services/modules/manifest.ts` 的清单校验原本要求 `variadicParameterIndex` 指向真实变参，这条命令没有变参尾会被判非法；放行「synchronized + 索引等于参数个数 + 无变参」这一种形态，既有负向用例仍按预期报错。
+- **验收**：`tests/threadingUiSyncDispatch.test.ts` 4/4；`smoke-threading-ui-sync-native` Win32 + x64——界面线程直调与嵌套直调、工作线程调用且界面副作用可见、超时返回假（约 312 毫秒）、未开始即超时的处理器没有补执行、8 线程并发 8/8、关窗时 3 个等待线程全部返回假且进程退出码 0。
+- **已知限制**：见交付文档第 7 条（只在受管工作处理器或界面线程里可用；界面事件里阻塞等待会调用本命令的任务会互相卡死到超时；处理器的返回值被丢弃）。
+
+### 8. `IMAP_搜索`
+
+- **改了什么**：`networkLibraryModules.ts` 的 IMAP 模块升 1.1.0 并追加命令；`mailClientRuntime.ts` 给 `LB_ImapCommand` 加可选的字面量片段（同步字面量 + 续行处理），新增条件切分、序号收集与 JSON 输出三个函数。`IMAP_搜索(条件)` 同步返回序号数组的 JSON 文本；含非 ASCII 的条件自动 `CHARSET UTF-8` 并按同步字面量发送；空条件、含回车换行、自带 `{N}` 标记在本地拒绝。
+- **验收**：`tests/imapSearch.test.ts` 6/6、`tests/mailClientRuntime.test.ts` 3/3；`smoke-imap-search-native` 用 Node 起的假 IMAP 明文服务器，Win32 + x64 各 35 条断言。
+- **顺带发现、没改**：`IMAP_连接` 不清读缓冲与 TLS 缓冲，可能是「连接后未收到服务端问候」偶发失败的来源之一。
+
+### 9. `窗口_置顶`
+
+- **改了什么**：`systemLibraryModules.ts` 与 `systemLibraryRuntime.ts` 各加一行，与 `窗口_置前台(窗口句柄)` 同族；不做免句柄形态（「当前窗口自身命令」族在 new_emoji 后端另有契约白名单）。
+- **验收**：`tests/win32Topmost.test.ts` 7/7；冒烟 Win32 + x64 各 33 条断言里的 11 条置顶断言。
+
+### 10. 纯 WinHTTP 路径的 SOCKS5
+
+- **改了什么**：`httpClientRuntime.ts` 的运行时片段开头新增 `LingHttpClientSocks5Relay`（本地 SOCKS5→HTTP 中继）与三处接入（`EnsureSession` 的客户端级 socks 分支、`Execute` 的请求级 socks 分支、`ReportSocksFailureIfMatched` 失败回填）；`httpClientModule.ts` 升 2.4.0 并改四条代理命令的说明。命令面不变。
+- **实测前提（探针验证）**：WinHTTP 对回环目标无条件直连；明文请求经代理是绝对 URI 请求行，同一会话会复用代理连接（3 请求 1 连接）；`socks5://` 原样传入报 12029 且代理零连接；CONNECT 被回 502 时 WinHTTP 当成请求响应。中继对明文请求与响应两侧都加 `Connection: close` 后实测 3 请求 3 连接。
+- **主控复核时加固**：套接字「先摘出在途表再关闭、全程只关闭一次」；正常 EOF 只向对端传播半关闭；泵的 `send` 按已发送字节数循环发完。
+- **验收**：`tests/httpClientSocks5.test.ts` 3/3、`tests/httpClientRuntime.test.ts` 5/5；`smoke-http-socks5-native` Win32 + x64 各 15 条断言（含经 CONNECT 隧道访问公网 HTTPS 与入站连接数等于明文请求数）；既有 `smoke-http-client-native` 在改动后通过——它的标记检查原本在 `main.cpp` 里找运行时类，运行时片段早已落到 `lingbuilder_runtime.h`，一跑就报「缺少 class LingHttpClientRuntime」，已改为两处合起来找。
+- **取舍**：中继不做代理鉴权——2026-11-27 用户定案以体验为先，不加令牌握手；回环目标在该路径下直连；绕过列表对 SOCKS5 不生效；`socks5://` 与 `socks5h://` 都交给代理解析；代理主机名只支持 ASCII。
+
+### 11. 列表视图清空 / 删列
+
+- **实情**：`列表视图_删除列(控件名, 列索引)` 一直在 `win32.common-controls`（`listViewApiCatalog.ts`），默认的「内容」列可以删；清空有通用的 `控件_清空项目(控件名)`（win32.basic，五种集合控件通吃）。主控最初按硬红线「不许编造已在别处存在的同义命令」没有新增 `列表视图_清空`；用户定案要加，遂补上专用命令。
+- **改了什么**：`electron/src/services/modules/builtinModules.ts` 的 common-controls 命令表与 binding 各加一条 `列表视图_清空(控件名)`（controlRef / ListView，与 `列表视图_删除行` 的控件声明逐字段一致）；`electron/src/services/windowDesigner/lingCppWin32Project.ts` 新增运行时（非 ListView 返回假；普通模式 `ListView_DeleteAllItems`，虚拟模式清行仓并把行数置 0，与 `控件_清空项目` 的 ListView 分支同语义）；`builtinModules.ts` 里 `控件_清空项目` 与 `listViewApiCatalog.ts` 里 `列表视图_删除列` 的说明写清用途；`electron/docs/modules/win32-common-controls/README.md` 加一节说明两条清空命令并存、按需选用。
+- **验收**：`tests/win32ListViewClearDeleteColumn.test.ts` 新增「列表视图_清空」用例（5 条测试），钉住命令表、binding、controlRef 声明、两种模式的运行时与裸名 DSL 翻译；冒烟 `smoke-win32-topmost-listview-native` 新增 5 条断言（普通模式加 2 行清空归 0、空表清空返回真、虚拟模式行仓清空），Win32 + x64 全过。
+- **顺带发现、没改**：删到 0 列后 `列表视图_取列数` 仍返回 1。
+
+### 12. CLI `project diagnose`
+
+- **根因**：不是校验没对齐——diagnose 对应的服务是单文件接口，无条件读请求体里的 `filePath`，只传 projectId 时 `readFile(undefined)` 落到路径策略的「路径不能为空」。
+- **改了什么**：`electron/src/services/aiBridge/aiBridgeService.ts` 的 `getLingCppDiagnostics` 入口分派——请求体没给 `filePath` 时走新增的 `getProjectLingCppDiagnostics`（源码集合与构建同源，逐文件跑语义诊断并带 `filePath`），同时接受 `project build` 的同名字段；`cli.ts` 不需要改。
+- **验收**：`tests/cliProjectDiagnose.test.ts` 11/11（含与 `project build` 的报错对拍）；主控用当前源码重建 `cli.cjs` 后在临时工作区亲跑：只传 projectId 退出码 0、`ok=true`，同一工程 `project build` `ok=true`，空请求体与越界 `filePath` 仍被拒。修复前同一命令退出码 1、`WorkspacePathPolicyError: 路径不能为空或包含非法字符。`
+- **连带变化与限制**：`POST /api/ai-bridge/diagnostics/lingcpp` 只传 `projectId` 时从 400 变成返回项目级诊断；MCP 工具 `lingbuilder.lingcpp.diagnostics` 的 schema 仍要求 `filePath`；这处改动和另一个会话未提交的 AI Bridge 改动在同一文件里互相依赖，不能单独提交。
+
+### 公共同步
+
+- 测试与冒烟登记：`electron/package.json` 的 `test:lingcpp` 追加 6 个测试文件，新增 4 个 `smoke:*` 入口。
+- 审计基线：`tests/modules.test.ts` 两组基线按工作区实算写回（内置 4654/8678/1503，摘要 `d1f4e48f`/`0e807bf5`；全量 8792/21050/5285，摘要 `6c966da4`/`37287016`；全量比「HEAD + 仅本批」多出的 10 个参数是其它会话在途的 CEF3 改动）；线程模块版本断言改 2.2.0；封装清单的 win32.basic / common-controls 两行正则按实算改为 293 / 637。
+- 清单与文档：`docs/MODULE_ENCAPSULATION_CHECKLIST.md`（总数 4654，模块行按实算校准：window-utils 13、imap 16、threading 67、http-client 84、win32.basic 293、common-controls 637）；`electron/docs/modules/{threading,win32-window-utils,http-client,win32-common-controls,imap}/README.md`；`docs/AI_BRIDGE_CLI_USAGE.md` 新增 diagnose 条目；`electron/README.md`；`docs/FUTURE_OPTIMIZATIONS.md`。
+- 规则手册：`LingBuilder AI 规则手册.md` 新增 11.13 节，「当前窗口自身句柄与标题」一节补 `窗口_置顶`。
+- MCP：`MCP_INSTRUCTIONS` 第 20 条新增 ㉖，第 17 条补 `窗口_置顶`，第 21 条「未设指纹的 WinHTTP 路径不支持 SOCKS」改为已支持；`tests/aiBridge.test.ts` 追加 13 条关键词断言；重建 `dist/cli.cjs` 后 stdio 握手 `SMOKE_OK`（21 项 PASS）。
+- demo：`lingbuilder.{threading,net.imap,net.http-client,win32.window-utils,win32.basic,win32.common-controls}` 按模块重生成；全量 `--verify-only` → `模块演示验证通过：112 个项目，8679 条命令。`
+
+### 验证矩阵（最终状态，主控亲跑）
+
+| 验证项 | 结果 |
+| --- | --- |
+| `npm run lint -w lingbuilder-electron` | 通过，0 个错误 |
+| `npm run test:lingcpp -w lingbuilder-electron` | pretest 257/257，主套件 1676/1676（比上一批多 37 条） |
+| 内置文档 `--check` | `--check 通过：64 篇生成文档与清单同步，全部登记文件存在。` |
+| 用户工程 `lingma` 构建（原目录） | `ok=true`、`stage=build`、`compilerDiagnostics=[]`；31 个源码配置文件里 30 个 SHA-256 不变，只有审计日志被追加了 1 条 `build.run` 记录，已截回原长度并核对 |
+| IMAP 验证副本 `T:\tmp\lm-imap-verify` 构建 | `ok=true`，只剩 1 条既有 `C4244` 警告 |
+| 生成物抽查 | 用户工程 `lingbuilder_runtime.h`：`HMAC` 13 行、`Base32` 14 行、`addScriptToEvaluateOnNewDocument` 5 行、`LingHttpClientSocks5Relay` 26 行、`界面_执行并等待` 15 行；IMAP 副本另有 `const_cast<LPWSTR>(UNISP_NAME_W)` 1 行、`IMAP_搜索` 1 行 |
+| 新增原生冒烟 | `smoke:threading-ui-sync-native`、`smoke:imap-search-native`（35×2）、`smoke:win32-topmost-listview-native`（38×2，含 `列表视图_清空` 的普通与虚拟场景）、`smoke:http-socks5-native`（15×2）全过 |
+| 既有与上一批原生冒烟 | `smoke-http-client-native`、`smoke:crypto-hmac-native`、`smoke:base32-native`、`smoke:totp-native`、`smoke:cdp-wait-inject-cookie-native`、`smoke:cdp-native`、`smoke:crypto-native` 全过 |
+| stdio MCP 握手 | `SMOKE_OK`，21 项 PASS |
+
+### 子 agent 与模型
+
+- 五个执行子 agent 是在 `flash-executor` 被环境认出来之前派出的，实际都跑在主模型 GLM-5.4 上（单个任务 1100 万到 2400 万 token）。发现后主控给还在跑的四个发了立即收尾的指令，不再开新改动。
+- 之后新建的子 agent 定义 `C:\Users\Administrator\.zcode\agents\flash-executor.md`（`model: account:bigmodel-individual-coding-plan/GLM-5.3-Flash`，`thoughtLevel: high`）生效；文档同步与 SOCKS5 实现两个任务用它完成（实测模型名 GLM-5.3-Flash）。
+- D（SOCKS5）在主模型上只做了勘察与探针实测、没有落代码；实现由 flash 子 agent 按它的交接完成，主控复核后加固三处。
 - 本次改动已提交到本地 `main`，未推送（见文末「交付后追加」第 3 条）；没有打包，没有替换安装目录的 `app.asar`。安装版 IDE 要等下一次打包才会带上这些能力；在那之前，已安装 IDE 的 F5 构建仍是旧行为。
 - 临时产物已按用户要求清理（见文末「交付后追加」）。
 
