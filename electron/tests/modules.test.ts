@@ -626,12 +626,17 @@ test('全部内置方法的控件参数统一使用 controlRef、裸补全和明
       // 基线 2026-11-05 复核（UDP IPv6 双栈批次）：lingbuilder.net.udp 仅改写
       // UDP_绑定/UDP_发送文本 描述与返回说明补 IPv6 双栈口径，命令/参数/控件
       // 计数与摘要均不变（审计摘要不含描述文本，实算 227b2394/ee770cab 确认）。
+      // 基线 2026-11-27 写回（受限能力补全六项批次）：内置 crypto.hash 1.2.0 +6 命令 +11 参数
+      //（HMAC 六命令）、std.encoding 1.1.0 +4 命令 +3 参数（Base32 四命令）、
+      // cdp.client 3.2.0 +8 命令 +23 参数（等待三条/注入三条/Cookie 两条），
+      // 共 +18 命令 +37 参数；pop3/imap 1.0.1 只修运行时编译、命令面不变；控件参数不变
+      //（实算摘要 3ea3d7f7/41758a49）。
       modules: 108,
-      commands: 4632,
-      parameters: 8625,
+      commands: 4650,
+      parameters: 8662,
       controlReferences: 1502,
-      commandDigest: '227b2394',
-      parameterDigest: 'ee770cab'
+      commandDigest: '3ea3d7f7',
+      parameterDigest: '41758a49'
     },
     '内置模块的每个方法和每个参数必须进入稳定 controlRef 审计目录'
   );
@@ -1221,12 +1226,15 @@ test('工作区已安装模块全部通过 controlRef 清单和示例门禁', as
       // 基线 2026-11-01 写回（MySQL TLS 证书校验批次）：内置 database.mysql 1.1.0
       // MySQL_连接扩展 +1 可选参数 SSL证书校验，磁盘侧无独立变化
       //（实算摘要 e6492c3d/88e6f9bc）。
+      // 基线 2026-11-27 写回（受限能力补全六项批次）：内置 +18 命令 +37 参数
+      //（crypto.hash HMAC 六命令 / std.encoding Base32 四命令 / cdp.client 等待·注入·Cookie 八命令），
+      // 磁盘侧无独立变化（实算摘要 4a479f7e/ac8c418a）。
       modules: 122,
-      commands: 8770,
-      parameters: 20997,
-      commandDigest: 'e6492c3d',
+      commands: 8788,
+      parameters: 21034,
+      commandDigest: '4a479f7e',
       controlReferences: 5284,
-      parameterDigest: '88e6f9bc'
+      parameterDigest: 'ac8c418a'
   }, '内置、官方和当前工作区第三方模块的每个方法与参数都必须进入全量审计');
   // OpenCV 以内置清单为准：本机未装 SDK 时磁盘上的同名清单是只有骨架的占位包（0 命令、无 targets）。
   const manifest = BUILTIN_MODULES.find(module => module.id === OPENCV_MODULE_ID) || auditedManifests.get('lingbuilder.opencv.sdk');
@@ -2812,7 +2820,8 @@ test('模块封装清单覆盖实际内置模块注册表', async () => {
   const commandCount = BUILTIN_MODULES.reduce((total, manifest) => total + (manifest.contributes?.commands?.length ?? 0), 0);
   assert.ok(checklist.includes(`${BUILTIN_MODULES.length} 个内置模块、${commandCount} 条中文命令`));
   assert.match(checklist, /51 个模块、336 条命令/u);
-  assert.match(checklist, /`lingbuilder\.std\.encoding` \| 编码转换模块 \| 32/u);
+  // 2026-11-27：std.encoding 1.1.0 新增 Base32 四命令（编码/解码/是否Base32/取错误），32→36。
+  assert.match(checklist, /`lingbuilder\.std\.encoding` \| 编码转换模块 \| 36/u);
   assert.match(checklist, /`lingbuilder\.win32\.basic` \| Win32 窗口基础模块 \| 245/u);
   assert.match(checklist, /`lingbuilder\.win32\.common-controls` \| Win32 高级控件模块 \| 564/u);
   for (const manifest of BUILTIN_MODULES) {

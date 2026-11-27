@@ -997,6 +997,84 @@ const wchar_t* 编码_Base64解码(const wchar_t* text) {
     return LB_ReturnText(LB_Utf8ToWide(output));
 }
 
+static std::wstring g_lbEncodingError;
+const wchar_t* 编码_取错误() { return LB_ReturnText(g_lbEncodingError); }
+
+static int LB_Base32Digit(wchar_t ch) {
+    if (ch >= L'A' && ch <= L'Z') return ch - L'A';
+    if (ch >= L'a' && ch <= L'z') return ch - L'a';
+    if (ch >= L'2' && ch <= L'7') return ch - L'2' + 26;
+    return -1;
+}
+
+// 校验并归一化 Base32 文本：去掉空白与连字符，字符转 0~31 数值；失败返回假并写 reason。
+static bool LB_Base32Normalize(const wchar_t* text, std::wstring& digits, std::wstring& reason) {
+    digits.clear(); reason.clear();
+    bool padding = false;
+    size_t position = 0;
+    for (wchar_t ch : LB_Wide(text)) {
+        ++position;
+        if (iswspace(ch) || ch == L'-') continue;
+        if (ch == L'=') { padding = true; continue; }
+        if (padding) { reason = L"Base32 文本的等号只能出现在末尾。"; return false; }
+        const int digit = LB_Base32Digit(ch);
+        if (digit < 0) {
+            reason = L"Base32 文本含非法字符“" + std::wstring(1, ch) + L"”（第 " + std::to_wstring(position) + L" 个字符）；只允许 A-Z、a-z、2-7，以及空白、连字符和末尾等号。";
+            return false;
+        }
+        digits.push_back(static_cast<wchar_t>(digit));
+    }
+    const size_t remainder = digits.size() % 8;
+    if (remainder == 1 || remainder == 3 || remainder == 6) {
+        reason = L"Base32 文本长度无效：去掉空白、连字符和等号后为 " + std::to_wstring(digits.size()) + L" 个字符，除以 8 的余数不能是 1、3 或 6。";
+        return false;
+    }
+    return true;
+}
+
+static std::vector<unsigned char> LB_Base32DecodeDigits(const std::wstring& digits) {
+    std::vector<unsigned char> output;
+    uint32_t buffer = 0; int bits = 0;
+    for (wchar_t digit : digits) {
+        buffer = ((buffer << 5) | static_cast<uint32_t>(digit)) & 0x1fffu; bits += 5;
+        if (bits >= 8) { bits -= 8; output.push_back(static_cast<unsigned char>((buffer >> bits) & 0xffu)); }
+    }
+    return output;
+}
+
+std::vector<unsigned char> 编码_Base32解码(const wchar_t* text) {
+    g_lbEncodingError.clear();
+    std::wstring digits, reason;
+    if (!LB_Base32Normalize(text, digits, reason)) { g_lbEncodingError = reason; return {}; }
+    return LB_Base32DecodeDigits(digits);
+}
+
+const wchar_t* 编码_Base32编码(const std::vector<unsigned char>& bytes) {
+    static constexpr wchar_t alphabet[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    std::wstring output; output.reserve(((bytes.size() + 4) / 5) * 8);
+    const auto pushBlock = [&](uint64_t block, int count) { for (int index = 0; index < count; ++index) output.push_back(alphabet[(block >> (35 - index * 5)) & 31]); };
+    size_t offset = 0;
+    for (; offset + 5 <= bytes.size(); offset += 5) {
+        uint64_t block = 0;
+        for (int index = 0; index < 5; ++index) block = (block << 8) | bytes[offset + index];
+        pushBlock(block, 8);
+    }
+    const size_t remain = bytes.size() - offset;
+    if (remain) {
+        uint64_t block = 0;
+        for (size_t index = 0; index < remain; ++index) block = (block << 8) | bytes[offset + index];
+        const int digits = remain == 1 ? 2 : remain == 2 ? 4 : remain == 3 ? 5 : 7;
+        pushBlock(block << (8 * (5 - remain)), digits);
+        output.append(8 - digits, L'=');
+    }
+    return LB_ReturnText(output);
+}
+
+bool 编码_是否Base32(const wchar_t* text) {
+    std::wstring digits, reason;
+    return LB_Base32Normalize(text, digits, reason) && !digits.empty();
+}
+
 const wchar_t* 编码_URL编码(const wchar_t* text) {
     static constexpr char digits[] = "0123456789ABCDEF";
     const std::string input = LB_WideToUtf8(text);

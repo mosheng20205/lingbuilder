@@ -385,6 +385,7 @@ public:
         ReleaseConnectionPages(connectionId, false);
         ReleaseConnectionStage3State(connectionId);
         TerminateLaunch(connectionId);
+        ReleaseCookieBatches(connectionId);
         { std::lock_guard<std::mutex> lock(connectionsMutex_); connections_.erase(connectionId); }
         return true;
     }
@@ -730,6 +731,8 @@ public:
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
         if (address.empty()) return Fail(L"CDP 打开网址不能为空。");
         { std::lock_guard<std::mutex> lock(page->mutex); page->url = address; }
+        // 模块发起的导航会重载文档：发出导航命令前先打断该页面全部未决等待，避免完成处理器悬挂。
+        FailPollWaitsForPage(page->id, L"页面已导航，等待已中断：");
         const std::wstring params = L"{\"url\":" + LingCdpJson::Escape(address) + L"}";
         return SendCommand(connection, L"Page.navigate", params, PendingKind::NavigateWait, handler, std::to_wstring(page->id), page->sessionId, 0, replayId);
     }
@@ -989,11 +992,69 @@ public:
         if (!connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
         const std::wstring cookieName = name ? name : L"";
         if (cookieName.empty()) return Fail(L"CDP Cookie 名称不能为空。");
-        const std::wstring sessionId = RecentPageSessionForConnection(connectionId);
-        if (sessionId.empty()) return Fail(L"CDP 连接上没有活动页面会话，请先新建或附加页面。");
+        // 旧版三参形态只做内部转发：legacyEvent=真时完成事件与旧行为逐字一致
+        // （成功“命令完成”空文本；失败“命令失败”并带原始失败原因）。
         const std::wstring params = L"{\"name\":" + LingCdpJson::Escape(cookieName) + L",\"value\":" +
             LingCdpJson::Escape(value ? value : L"") + L",\"url\":" + LingCdpJson::Escape(url ? url : L"") + L"}";
-        return SendCommand(connection, L"Network.setCookie", params, PendingKind::SuccessOnly, handler ? handler : L"", L"", sessionId);
+        return SetCookiesFromJson(connectionId, params.c_str(), handler, true);
+    }
+
+    // ===== 阶段 4：Cookie 完整属性写入 =====
+    // CookieJSON 为单个 Cookie 对象或对象数组；逐条归一化后串行发送 Network.setCookie，全部结束发一次完成事件。
+    // legacyEvent=真是旧 CDP_置Cookie 的内部转发形态（事件文案保持旧样），否则发 {"成功":n,"失败":m,"错误":[…]} 摘要。
+    bool SetCookiesFromJson(long long connectionId, const wchar_t* cookiesJson, const wchar_t* handler, bool legacyEvent) {
+        const std::shared_ptr<Connection> connection = FindConnection(connectionId);
+        if (!connection) return Fail(L"CDP 连接 ID 无效。");
+        if (!connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        const std::wstring sessionId = RecentPageSessionForConnection(connectionId);
+        if (sessionId.empty()) return Fail(L"CDP 连接上没有活动页面会话，请先新建或附加页面。");
+        const std::wstring json = TrimWhitespace(cookiesJson ? cookiesJson : L"");
+        if (json.empty()) return Fail(L"CDP CookieJSON 不能为空。");
+        std::string utf8;
+        if (!LingCdpJson::WideToUtf8(json, utf8))
+            return Fail(legacyEvent ? L"CDP 命令包含无效字符，无法转换为 UTF-8。" : L"CDP CookieJSON 包含无效字符，无法转换为 UTF-8。");
+        std::wstring parseError;
+        const LingCdpJson::ValuePtr root = LingCdpJson::Parser::Parse(utf8.data(), utf8.size(), parseError);
+        if (!root) return Fail(L"CDP CookieJSON 不是合法 JSON：" + parseError);
+        if (root->kind != LingCdpJson::Value::Kind::Object && root->kind != LingCdpJson::Value::Kind::Array)
+            return Fail(L"CDP CookieJSON 必须是单个 Cookie 对象或对象数组。");
+        const bool single = root->kind == LingCdpJson::Value::Kind::Object;
+        if (!single && root->array.empty()) return Fail(L"CDP CookieJSON 数组不能为空。");
+        auto batch = std::make_shared<CookieBatch>();
+        batch->id = nextCookieBatchId_.fetch_add(1);
+        batch->connectionId = connectionId;
+        batch->sessionId = sessionId;
+        batch->handler = handler ? handler : L"";
+        batch->legacyEvent = legacyEvent;
+        batch->total = single ? 1 : root->array.size();
+        // 单条归一化错误不算入口失败：计入完成摘要，由完成事件报告。
+        for (size_t index = 0; index < batch->total; ++index) {
+            const LingCdpJson::ValuePtr& item = single ? root : root->array[index];
+            std::wstring params;
+            std::wstring failure;
+            if (!NormalizeCookieItem(item, params, failure)) {
+                batch->errors.push_back(CookieItemPrefix(index + 1) + failure);
+                continue;
+            }
+            batch->items.push_back(params);
+            batch->ordinals.push_back(index + 1);
+        }
+        if (batch->items.empty()) {
+            FinishCookieBatch(connection, batch);
+            return true;
+        }
+        {
+            std::lock_guard<std::mutex> lock(cookieMutex_);
+            cookieBatches_[batch->id] = batch;
+        }
+        // 先占位再发送：响应线程按 index-1 定位在途条目。首条都发不出去时与其它命令一致同步返回假（原因已写入 lastError）。
+        ++batch->index;
+        if (!SendCookieBatchItem(connection, batch, 0)) {
+            std::lock_guard<std::mutex> lock(cookieMutex_);
+            cookieBatches_.erase(batch->id);
+            return false;
+        }
+        return true;
     }
 
     bool DeleteCookies(long long connectionId, const wchar_t* name, const wchar_t* url, const wchar_t* handler) {
@@ -1296,6 +1357,97 @@ public:
         page->pendingLifecycleName = names[kind];
         page->lifecyclePending = true;
         page->lifecycleDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeoutSeconds);
+        return true;
+    }
+
+    // ===== 阶段 4：选择器/脚本/元素可用轮询等待 =====
+    // 非阻塞：发起后立即返回真，结果经完成处理器回投 UI 线程（命中=“命令完成”，超时/被打断=“命令失败”）。
+    bool WaitForSelector(long long pageId, const wchar_t* selector, int timeoutSeconds, const wchar_t* handler) {
+        return StartPollWait(0, pageId, selector ? selector : L"", timeoutSeconds, handler);
+    }
+
+    bool WaitForScriptTrue(long long pageId, const wchar_t* script, int timeoutSeconds, const wchar_t* handler) {
+        return StartPollWait(1, pageId, script ? script : L"", timeoutSeconds, handler);
+    }
+
+    bool WaitForElementEnabled(long long elementId, int timeoutSeconds, const wchar_t* handler) {
+        std::pair<long long, std::wstring> element;
+        if (!FindElement(elementId, element)) return Fail(L"CDP 元素 ID 无效。");
+        return StartPollWait(2, element.first, element.second, timeoutSeconds, handler);
+    }
+
+    // ===== 阶段 4：导航前脚本注入（Page.addScriptToEvaluateOnNewDocument） =====
+    // 同步形态：阻塞等待浏览器确认（上限 min(命令超时, 5000) 毫秒）后返回脚本标识，失败返回空串并写 lastError。
+    std::wstring AddNewDocumentScriptSync(long long pageId, const wchar_t* script) {
+        std::shared_ptr<PageSession> page;
+        std::shared_ptr<Connection> connection;
+        std::wstring source;
+        if (!ResolveScriptInjectTarget(pageId, script, page, connection, source)) return L"";
+        auto install = std::make_shared<NewDocumentScriptInstall>();
+        const long long installId = nextScriptInstallId_.fetch_add(1);
+        {
+            std::lock_guard<std::mutex> lock(scriptMutex_);
+            scriptInstalls_[installId] = install;
+        }
+        const std::wstring aux = std::to_wstring(page->id) + L"\t" + std::to_wstring(installId);
+        int waitMs = 0;
+        if (SendCommand(connection, L"Page.addScriptToEvaluateOnNewDocument", L"{\"source\":" + LingCdpJson::Escape(source) + L"}",
+                        PendingKind::NewDocumentScript, L"", aux, page->sessionId)) {
+            int timeoutMs = 30000;
+            { std::lock_guard<std::mutex> lock(connection->mutex); timeoutMs = connection->commandTimeoutMs; }
+            waitMs = std::min(timeoutMs, 5000);
+        }
+        std::wstring identifier;
+        std::wstring error;
+        if (waitMs > 0) {
+            std::unique_lock<std::mutex> lock(install->mutex);
+            const bool done = install->changed.wait_for(lock, std::chrono::milliseconds(waitMs), [&]() { return install->done; });
+            if (done) {
+                identifier = install->identifier;
+                error = install->error;
+            } else {
+                // 等待块就此释放；浏览器确认若稍后到达，标识仍会登记进页面，供 CDP_清除新文档脚本 使用。
+                error = L"CDP 注入新文档脚本未在 " + std::to_wstring(waitMs) + L" 毫秒内得到浏览器确认。";
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lock(scriptMutex_);
+            scriptInstalls_.erase(installId);
+        }
+        // 发送失败：原因已由 SendCommand 写入 lastError，直接返回空串。
+        if (waitMs <= 0) return L"";
+        if (!error.empty()) {
+            Fail(error);
+            return L"";
+        }
+        return identifier;
+    }
+
+    // 完成处理器形态：立即返回真，浏览器确认后触发处理器（事件文本=脚本标识）。
+    bool AddNewDocumentScriptAsync(long long pageId, const wchar_t* script, const wchar_t* handler) {
+        std::shared_ptr<PageSession> page;
+        std::shared_ptr<Connection> connection;
+        std::wstring source;
+        if (!ResolveScriptInjectTarget(pageId, script, page, connection, source)) return false;
+        return SendCommand(connection, L"Page.addScriptToEvaluateOnNewDocument", L"{\"source\":" + LingCdpJson::Escape(source) + L"}",
+                           PendingKind::NewDocumentScript, handler ? handler : L"", std::to_wstring(page->id) + L"\t0", page->sessionId);
+    }
+
+    // 清除该页面登记的全部导航前注入（Page.removeScriptToEvaluateOnNewDocument）；没有已登记注入也返回真。
+    bool RemoveNewDocumentScripts(long long pageId) {
+        const std::shared_ptr<PageSession> page = FindPage(pageId);
+        if (!page) return Fail(L"CDP 页面 ID 无效。");
+        const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
+        if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        std::vector<std::wstring> identifiers;
+        {
+            std::lock_guard<std::mutex> lock(page->mutex);
+            identifiers = page->newDocumentScripts;
+            page->newDocumentScripts.clear();
+        }
+        for (const auto& identifier : identifiers)
+            SendCommand(connection, L"Page.removeScriptToEvaluateOnNewDocument", L"{\"identifier\":" + LingCdpJson::Escape(identifier) + L"}",
+                        PendingKind::Internal, L"", L"", page->sessionId);
         return true;
     }
 
@@ -2038,6 +2190,10 @@ public:
         { std::lock_guard<std::mutex> lock(elementsMutex_); elements_.clear(); }
         { std::lock_guard<std::mutex> lock(interceptsMutex_); intercepts_.clear(); }
         ReleaseAllStage3State();
+        // 阶段 4 状态随运行时一并回收：清空等待与 Cookie 批次，唤醒仍可能阻塞的同步注入等待。
+        { std::lock_guard<std::mutex> lock(waitsMutex_); pollWaits_.clear(); activePollWaits_.store(0); }
+        { std::lock_guard<std::mutex> lock(cookieMutex_); cookieBatches_.clear(); }
+        ReleaseAllScriptInstalls(L"CDP 运行时已关闭。");
         { std::lock_guard<std::mutex> lock(eventsMutex_); events_.clear(); currentEventStack_.clear(); }
         std::vector<LaunchSession> pendingLaunches;
         {
@@ -2085,7 +2241,11 @@ private:
         TaskResponse = 28,       // 任务完成型命令响应（堆快照）：提交输出文件并通知任务完成
         TaskStopProfile = 29,    // Profiler.stop 响应：写入 CPU Profile JSON 并提交任务
         TaskStopCoverage = 30,   // takePreciseCoverage 响应：写入覆盖率 JSON 并提交任务
-        SecurityEnableThenOverride = 31 // Security.enable 成功后继续 setOverrideCertificateErrors（证书接管前置）
+        SecurityEnableThenOverride = 31, // Security.enable 成功后继续 setOverrideCertificateErrors（证书接管前置）
+        WaitPoll = 32,                   // 等待类命令的轮询 Runtime.evaluate 响应（aux=等待ID）
+        CookieBatchItem = 33,            // Cookie 批量写入的逐条 Network.setCookie 响应（aux=批次ID）
+        NewDocumentScript = 34,          // Page.addScriptToEvaluateOnNewDocument 响应（aux=页面ID\t安装序号）
+        MainFrameLoader = 35             // Page.getFrameTree 响应：播种主帧当前 loaderId（aux=页面ID；仅当尚未观察到 frameNavigated）
     };
 
     struct Event {
@@ -2143,6 +2303,46 @@ private:
         std::wstring postData;
 
         bool needsAuth = false;
+    };
+
+    // 阶段 4：轮询等待（CDP_等待选择器/等待脚本为真/等待元素可用）。inFlight/nextPoll/lastFailure 只在 waitsMutex_ 下读写。
+    struct PollWait {
+        long long id = 0;
+        long long pageId = 0;
+        long long connectionId = 0;
+        std::wstring handler;
+        int kind = 0;            // 0=选择器数量 1=脚本为真 2=元素可用
+        std::wstring payload;    // 选择器或脚本
+        std::chrono::steady_clock::time_point deadline{};
+        std::chrono::steady_clock::time_point nextPoll{};
+        bool inFlight = false;
+        std::wstring lastFailure; // 脚本类最近一次异常文本（超时时附带）
+    };
+
+    // 阶段 4：同步注入形态的安装等待块（响应线程经 ResolveScriptInstall 唤醒调用线程）。
+    struct NewDocumentScriptInstall {
+        std::mutex mutex;
+        std::condition_variable changed;
+        bool done = false;
+        std::wstring identifier;
+        std::wstring error;
+    };
+
+    // 阶段 4：Cookie 批次。条目严格串行，字段由“持有当前在途条目”的线程逐步推进（经 pendingMutex 交接）。
+    struct CookieBatch {
+        long long id = 0;
+        long long connectionId = 0;
+        std::wstring sessionId;
+        std::wstring handler;
+        bool legacyEvent = false;
+        std::vector<std::wstring> items;   // 每条 Network.setCookie 的 params JSON
+        std::vector<size_t> ordinals;      // 与 items 对齐：该条在 CookieJSON 中的序号（从 1 计）
+        size_t total = 0;                  // CookieJSON 中的条目总数（含归一化失败的条目）
+        size_t index = 0;                  // 已发出的条数；在途条目 = index - 1
+        int succeeded = 0;
+        std::vector<std::wstring> errors;
+        std::wstring legacyFailure;        // 旧 CDP_置Cookie 形态的失败原因（成功为空）
+        long long legacyCode = 0;
     };
 
     struct TargetState {
@@ -2509,6 +2709,9 @@ private:
         std::wstring pendingLifecycleName;
         bool lifecyclePending = false;
         std::chrono::steady_clock::time_point lifecycleDeadline{};
+        std::wstring mainLoaderId;          // 主帧最近一次 frameNavigated 的 loaderId（loader 变化=跨文档导航）
+        bool mainLoaderKnown = false;
+        std::vector<std::wstring> newDocumentScripts; // 已安装的导航前注入标识（按页面保存，供 CDP_清除新文档脚本 使用）
     };
 
     struct Connection {
@@ -3022,7 +3225,8 @@ private:
     void WatchdogLoop() {
         while (!watchdogStop_.load()) {
             std::unique_lock<std::mutex> lock(watchdogMutex_);
-            watchdogChanged_.wait_for(lock, std::chrono::milliseconds(500), [this]() { return watchdogStop_.load(); });
+            // 有等待在轮询时按 100 毫秒节拍推进；没有等待时保持原 500 毫秒节拍。
+            watchdogChanged_.wait_for(lock, std::chrono::milliseconds(activePollWaits_.load() > 0 ? 100 : 500), [this]() { return watchdogStop_.load(); });
             if (watchdogStop_.load()) break;
             CheckTimeouts();
         }
@@ -3030,6 +3234,8 @@ private:
 
     void CheckTimeouts() {
         const auto now = std::chrono::steady_clock::now();
+        // 阶段 4：先推进轮询等待（到期收尾、到点探测）。
+        CheckPollWaits(now);
         std::vector<std::shared_ptr<Connection>> connections;
         {
             std::lock_guard<std::mutex> lock(connectionsMutex_);
@@ -3051,9 +3257,11 @@ private:
                 }
             }
             for (const Pending& pending : expired) {
+                const std::wstring timeoutText = L"CDP 命令超时（" + std::to_wstring(timeoutMs) + L" 毫秒）：" + pending.method;
+                // 阶段 4：轮询探测/Cookie 批次条目/同步注入没有用户处理器，超时只收口各自的内部状态。
+                if (DropDependentPending(connection, pending, timeoutText)) continue;
                 if (pending.kind != PendingKind::Internal || !pending.handler.empty()) {
-                    EmitCommand(connection, pending, false,
-                        L"CDP 命令超时（" + std::to_wstring(timeoutMs) + L" 毫秒）：" + pending.method, 0);
+                    EmitCommand(connection, pending, false, timeoutText, 0);
                 } else {
                     std::lock_guard<std::mutex> lock(connection->mutex);
                     connection->lastError = L"CDP 内部命令超时（" + std::to_wstring(timeoutMs) + L" 毫秒）：" + pending.method;
@@ -3145,6 +3353,8 @@ private:
             page = found->second;
             pages_.erase(found);
         }
+        // 阶段 4：页面已关闭，该页面全部未决等待立即以“命令失败”收尾，避免完成处理器悬挂。
+        FailPollWaitsForPageObject(page, L"页面已关闭，等待已中断：");
         {
             std::lock_guard<std::mutex> lock(elementsMutex_);
             for (auto it = elements_.begin(); it != elements_.end();) {
@@ -3197,6 +3407,8 @@ private:
             { std::lock_guard<std::mutex> lock(page->mutex); handler = page->eventHandler; }
             EmitEvent(connection, page, handler, L"页面销毁", page->url, L"");
         }
+        // 阶段 4：页面对象即将销毁，浏览器侧的导航前注入随会话一并失效，清掉本地登记。
+        { std::lock_guard<std::mutex> lock(page->mutex); page->newDocumentScripts.clear(); }
     }
 
     void ReleaseConnectionPages(long long connectionId, bool emitDestroyed) {
@@ -3431,6 +3643,10 @@ private:
     }
 
     void HandleResponse(const std::shared_ptr<Connection>& connection, const Pending& pending, const LingCdpJson::ValuePtr& root) {
+        // 阶段 4：轮询探测、Cookie 批次条目与新文档脚本响应各自分流（协议错误按“本次未命中/单条失败”处理，不走通用失败事件）。
+        if (pending.kind == PendingKind::WaitPoll) { HandlePollResponse(connection, pending, root); return; }
+        if (pending.kind == PendingKind::CookieBatchItem) { HandleCookieBatchResponse(connection, pending, root); return; }
+        if (pending.kind == PendingKind::NewDocumentScript) { HandleNewDocumentScriptResponse(connection, pending, root); return; }
         const auto errorField = root->Find(L"error");
         if (errorField && errorField->kind == LingCdpJson::Value::Kind::Object) {
             std::wstring message = L"CDP 协议错误";
@@ -3812,6 +4028,22 @@ private:
                 EmitCommand(connection, pending, true, L"", 0);
                 return;
             }
+            case PendingKind::MainFrameLoader: {
+                // 播种主帧当前 loaderId：附加已有页面后尚无 frameNavigated 可依据时先记下当前文档的 loader。
+                // 期间若已收到 frameNavigated（mainLoaderKnown 为真）则以导航事件为准，不用这份可能过期的快照覆盖。
+                const std::shared_ptr<PageSession> page = FindPage(_wtoi64(pending.aux.c_str()));
+                const auto frameTree = result->Find(L"frameTree");
+                const auto frame = frameTree && frameTree->kind == LingCdpJson::Value::Kind::Object ? frameTree->Find(L"frame") : nullptr;
+                const auto loaderField = frame && frame->kind == LingCdpJson::Value::Kind::Object ? frame->Find(L"loaderId") : nullptr;
+                if (page && loaderField && loaderField->kind == LingCdpJson::Value::Kind::String && !loaderField->text.empty()) {
+                    std::lock_guard<std::mutex> lock(page->mutex);
+                    if (!page->mainLoaderKnown) {
+                        page->mainLoaderId = loaderField->text;
+                        page->mainLoaderKnown = true;
+                    }
+                }
+                return;
+            }
             default:
                 return;
         }
@@ -4112,11 +4344,22 @@ private:
             if (!frame) return;
             const std::shared_ptr<PageSession> page = FindPageBySession(connection->id, sessionId);
             if (!page) return;
-            const auto urlField = frame->Find(L"url");
-            if (urlField && urlField->kind == LingCdpJson::Value::Kind::String && !urlField->text.empty()) {
+            // 阶段 4：主帧 loader 变化=跨文档导航，打断该页面全部未决等待；同文档导航（pushState/改 hash）loader 不变，不打断。
+            bool crossDocument = false;
+            {
                 std::lock_guard<std::mutex> lock(page->mutex);
-                page->url = urlField->text;
+                const auto parentIdField = frame->Find(L"parentId");
+                const bool mainFrame = !parentIdField || parentIdField->kind == LingCdpJson::Value::Kind::Null;
+                const auto loaderField = frame->Find(L"loaderId");
+                if (mainFrame && loaderField && loaderField->kind == LingCdpJson::Value::Kind::String && !loaderField->text.empty()) {
+                    if (page->mainLoaderKnown && loaderField->text != page->mainLoaderId) crossDocument = true;
+                    page->mainLoaderId = loaderField->text;
+                    page->mainLoaderKnown = true;
+                }
+                const auto urlField = frame->Find(L"url");
+                if (urlField && urlField->kind == LingCdpJson::Value::Kind::String && !urlField->text.empty()) page->url = urlField->text;
             }
+            if (crossDocument) FailPollWaitsForPage(page->id, L"页面已导航，等待已中断：");
             return;
         }
         if (method == L"Runtime.consoleAPICalled") {
@@ -4306,6 +4549,9 @@ private:
         if (!page) return Fail(L"CDP 页面 ID 无效。");
         const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        // 阶段 4：Page.reload（CDP_刷新页面）会重载文档，发命令前打断该页面全部未决等待；
+        // Page.stopLoading（CDP_停止加载）不是导航，不打断。
+        if (method != L"Page.stopLoading") FailPollWaitsForPage(page->id, L"页面已导航，等待已中断：");
         return SendCommand(connection, method, L"{}", PendingKind::NavigateWait, handler ? handler : L"", std::to_wstring(page->id), page->sessionId);
     }
 
@@ -4314,6 +4560,8 @@ private:
         if (!page) return Fail(L"CDP 页面 ID 无效。");
         const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        // 阶段 4：历史导航会重载文档，发命令前打断该页面全部未决等待。
+        FailPollWaitsForPage(page->id, L"页面已导航，等待已中断：");
         return SendCommand(connection, L"Page.navigateToHistoryEntry", L"{\"entryId\":" + std::to_wstring(delta) + L"}",
                            PendingKind::Internal, L"", L"", page->sessionId) &&
                SendCommand(connection, L"Page.reload", L"{}", PendingKind::NavigateWait, handler ? handler : L"", std::to_wstring(page->id), page->sessionId);
@@ -4336,7 +4584,17 @@ private:
     // Storage.getUsageAndQuota 是会话域方法，只在 flatten 模式的 page session 上存在，
     // 发到 browser-level 会被 Edge 以 wasn't found / Internal error 拒绝（真机实锤）。
     // 这里取该连接最新登记且仍附加的 page session；没有则返回空串，由调用方 fail-closed。
+    // 2026-11-27：只在该连接仍登记在册的页面上选。CDP_关闭页面 释放页面后，其会话要等浏览器的
+    // Target.detachedFromTarget 到达才标记分离，期间仍显示 attached；不排除的话「关闭最新页面后立即
+    // CDP_置Cookie完整 / CDP_取Cookie」会把命令发到已关闭的页面（真机实锤：整批「CDP 目标会话已分离」）。
+    // 先在 pagesMutex_ 下拷出在册页面再进 stage3Mutex_，两把锁不嵌套。
     std::wstring RecentPageSessionForConnection(long long connectionId) const {
+        std::vector<long long> livePageIds;
+        {
+            std::lock_guard<std::mutex> pageLock(pagesMutex_);
+            livePageIds.reserve(pages_.size());
+            for (const auto& pair : pages_) livePageIds.push_back(pair.first);
+        }
         std::lock_guard<std::mutex> lock(stage3Mutex_);
         long long newestHandle = 0;
         std::wstring newestSession;
@@ -4344,6 +4602,9 @@ private:
             const std::shared_ptr<SessionState>& session = pair.second;
             if (!session || !session->attached || session->connectionId != connectionId) continue;
             if (session->targetType != L"page" || session->sessionId.empty()) continue;
+            // 受管页面的会话（ownerPageId 非 0）必须仍对应一个在册页面；自动附加的非受管 page 会话不在此限。
+            if (session->ownerPageId != 0
+                && std::find(livePageIds.begin(), livePageIds.end(), session->ownerPageId) == livePageIds.end()) continue;
             if (newestSession.empty() || session->id > newestHandle) {
                 newestHandle = session->id;
                 newestSession = session->sessionId;
@@ -4431,7 +4692,7 @@ private:
 
     std::shared_ptr<SessionState> FindSessionByProtocol(const std::wstring& sid) const { std::lock_guard<std::mutex> lock(stage3Mutex_);auto found=sessionByProtocolId_.find(sid);return found==sessionByProtocolId_.end()?nullptr:sessions_.at(found->second); }
     std::shared_ptr<TaskState> FindTask(long long id) const { std::lock_guard<std::mutex> lock(tasksMutex_);auto found=tasks_.find(id);return found==tasks_.end()?nullptr:found->second; }
-    void FailPendingForSession(const std::shared_ptr<Connection>& connection,const std::wstring& sid,const std::wstring& reason){std::vector<Pending> values;{std::lock_guard<std::mutex> lock(connection->pendingMutex);for(auto it=connection->pending.begin();it!=connection->pending.end();)if(it->second.expectedSessionId==sid){values.push_back(it->second);it=connection->pending.erase(it);}else++it;}for(auto&p:values)EmitCommand(connection,p,false,reason,0);}
+    void FailPendingForSession(const std::shared_ptr<Connection>& connection,const std::wstring& sid,const std::wstring& reason){std::vector<Pending> values;{std::lock_guard<std::mutex> lock(connection->pendingMutex);for(auto it=connection->pending.begin();it!=connection->pending.end();)if(it->second.expectedSessionId==sid){values.push_back(it->second);it=connection->pending.erase(it);}else++it;}for(auto&p:values){if(DropDependentPending(connection,p,reason))continue;EmitCommand(connection,p,false,reason,0);}}
     void WriteTaskChunk(const std::shared_ptr<TaskState>& task,const std::wstring& text){if(!task||task->file==INVALID_HANDLE_VALUE)return;std::string utf8;if(!LingCdpJson::WideToUtf8(text,utf8))return;if(task->maximumBytes>0&&task->writtenBytes+static_cast<long long>(utf8.size())>task->maximumBytes){task->state=L"失败";task->error=L"输出超过文件上限";CloseTaskFile(task,false);task->terminal=true;EmitTaskEvent(task,L"任务失败",L"",task->error);return;}DWORD written=0;if(WriteFile(task->file,utf8.data(),static_cast<DWORD>(utf8.size()),&written,nullptr)&&written==utf8.size())task->writtenBytes+=written;}
     void ReadIoStream(const std::shared_ptr<Connection>& connection,const std::shared_ptr<TaskState>& task){if(!task||task->ioHandle.empty()||task->terminal)return;SendCommand(connection,L"IO.read",L"{\"handle\":"+LingCdpJson::Escape(task->ioHandle)+L",\"size\":262144}",PendingKind::IoRead,L"",L"",L"",task->id);}
     bool WriteTaskOutput(const std::shared_ptr<TaskState>& task){if(!task)return false;std::vector<unsigned char> bytes;return WriteFileBytes(task->finalPath,bytes);}
@@ -4542,6 +4803,8 @@ private:
             connection->pending.clear();
         }
         for (const Pending& pending : values) {
+            // 阶段 4：轮询探测复位、Cookie 批次条目记失败后继续、同步注入等待块以断线原因唤醒。
+            if (DropDependentPending(connection, pending, message)) continue;
             if (pending.kind == PendingKind::Internal && pending.handler.empty()) continue;
             EmitCommand(connection, pending, false, message, 0);
         }
@@ -4560,6 +4823,7 @@ private:
         }
         if (manual) EmitConnection(connection, L"已断开", L"", L"客户端主动断开", false);
         FailPendingAll(connection, L"CDP 连接已断开。");
+        ReleaseCookieBatches(connection->id);
     }
 
     bool ConnectionFail(const std::shared_ptr<Connection>& connection, const std::wstring& message, bool emitEvent) {
@@ -4814,6 +5078,677 @@ private:
         return key;
     }
 
+    // ===== 阶段 4：等待轮询（CDP_等待选择器/等待脚本为真/等待元素可用） =====
+    // 登记一个等待并立即发出首轮探测；之后的探测由看门狗按 150 毫秒节奏驱动。waitsMutex_ 是最内层锁：
+    // 持有它时不查页/查连接、不发送、不发事件，需要的东西先在锁内拷贝出来。
+    bool StartPollWait(int kind, long long pageId, const std::wstring& payload, int timeoutSeconds, const wchar_t* handler) {
+        const std::shared_ptr<PageSession> page = FindPage(pageId);
+        if (!page) return Fail(L"CDP 页面 ID 无效。");
+        const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
+        if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        if (payload.empty()) return Fail(kind == 1 ? L"CDP 等待脚本不能为空。" : L"CDP 等待选择器不能为空。");
+        if (timeoutSeconds < 1 || timeoutSeconds > 600) return Fail(L"CDP 等待超时必须在 1 到 600 秒之间。");
+        const std::wstring callback = handler ? handler : L"";
+        if (callback.empty()) return Fail(L"CDP 等待完成处理器不能为空。");
+        auto wait = std::make_shared<PollWait>();
+        wait->id = nextPollWaitId_.fetch_add(1);
+        wait->pageId = pageId;
+        wait->connectionId = page->connectionId;
+        wait->handler = callback;
+        wait->kind = kind;
+        wait->payload = payload;
+        const auto now = std::chrono::steady_clock::now();
+        wait->deadline = now + std::chrono::seconds(timeoutSeconds);
+        wait->nextPoll = now;
+        {
+            // 登记即占用首轮探测（inFlight 置真），看门狗不会与首轮重复发送。
+            std::lock_guard<std::mutex> lock(waitsMutex_);
+            wait->inFlight = true;
+            pollWaits_[wait->id] = wait;
+            activePollWaits_.store(static_cast<int>(pollWaits_.size()));
+        }
+        // 主帧 loader 未知时（典型：CDP_附加页面 附加的已加载页面，之后还没收到过 frameNavigated）
+        // 先取一次当前文档的 loaderId 播种，保证之后第一次跨文档导航也能判别并打断等待。
+        bool loaderKnown = true;
+        { std::lock_guard<std::mutex> lock(page->mutex); loaderKnown = page->mainLoaderKnown; }
+        if (!loaderKnown && !page->sessionId.empty())
+            SendCommand(connection, L"Page.getFrameTree", L"{}", PendingKind::MainFrameLoader, L"", std::to_wstring(pageId), page->sessionId);
+        SendPollWaitProbe(wait, connection, page);
+        return true;
+    }
+
+    static std::wstring PollWaitLabel(const std::shared_ptr<PollWait>& wait) {
+        if (wait->kind == 1) return L"脚本";
+        return wait->payload;
+    }
+
+    static std::wstring PollWaitTimeoutReason(const std::shared_ptr<PollWait>& wait) {
+        if (wait->kind == 0) return L"等待选择器超时：" + wait->payload;
+        if (wait->kind == 1) {
+            std::wstring reason = L"等待脚本为真超时：脚本在规定时间内没有返回真值";
+            if (!wait->lastFailure.empty()) reason += L"（最后一次执行异常：" + wait->lastFailure + L"）";
+            return reason;
+        }
+        return L"等待元素可用超时：" + wait->payload;
+    }
+
+    // 探测表达式（Runtime.evaluate，只带 expression 与 returnByValue，不带 awaitPromise）。
+    static std::wstring PollWaitExpression(const std::shared_ptr<PollWait>& wait) {
+        if (wait->kind == 0) return L"document.querySelectorAll(" + LingCdpJson::Escape(wait->payload) + L").length";
+        if (wait->kind == 1) return wait->payload;
+        return L"(function(){var e=document.querySelector(" + LingCdpJson::Escape(wait->payload) +
+            L");if(!e)return JSON.stringify({found:false});var s=getComputedStyle(e);var visible=e.getClientRects().length>0&&s.visibility!=='hidden'&&s.display!=='none';var enabled=!e.disabled&&e.getAttribute('aria-disabled')!=='true';return JSON.stringify({found:true,visible:visible,enabled:enabled});})()";
+    }
+
+    void ResetPollWaitInFlight(long long waitId) {
+        std::lock_guard<std::mutex> lock(waitsMutex_);
+        const auto found = pollWaits_.find(waitId);
+        if (found != pollWaits_.end()) found->second->inFlight = false;
+    }
+
+    // 发出一次等待探测（调用方已在 waitsMutex_ 下把 inFlight 置真）；会话尚未附加、连接已断或发送失败时
+    // 复位 inFlight，留给下个看门狗周期重试（这些情况不写 lastError，轮询失败由超时事件统一报告）。
+    void SendPollWaitProbe(const std::shared_ptr<PollWait>& wait, const std::shared_ptr<Connection>& connection,
+                           const std::shared_ptr<PageSession>& page) {
+        if (!connection->connected.load() || page->sessionId.empty()) {
+            ResetPollWaitInFlight(wait->id);
+            return;
+        }
+        const std::wstring params = L"{\"expression\":" + LingCdpJson::Escape(PollWaitExpression(wait)) + L",\"returnByValue\":true}";
+        if (!SendCommand(connection, L"Runtime.evaluate", params, PendingKind::WaitPoll, L"", std::to_wstring(wait->id), page->sessionId))
+            ResetPollWaitInFlight(wait->id);
+    }
+
+    void FailPollWait(long long waitId, const std::wstring& reason) {
+        std::shared_ptr<PollWait> wait;
+        {
+            std::lock_guard<std::mutex> lock(waitsMutex_);
+            const auto found = pollWaits_.find(waitId);
+            if (found == pollWaits_.end()) return;
+            wait = found->second;
+            pollWaits_.erase(found);
+            activePollWaits_.store(static_cast<int>(pollWaits_.size()));
+        }
+        const std::shared_ptr<PageSession> page = FindPage(wait->pageId);
+        const std::shared_ptr<Connection> connection = FindConnection(wait->connectionId);
+        EmitEvent(connection, page, wait->handler, L"命令失败", reason, reason, reason);
+    }
+
+    void FailPollWaitsForPage(long long pageId, const std::wstring& prefix) {
+        FailPollWaitsForPageObject(FindPage(pageId), prefix);
+    }
+
+    // 把 page 上全部未决等待移出并以“命令失败”收尾（page 可以是已从 pages_ 移除、即将销毁的页面对象）。
+    void FailPollWaitsForPageObject(const std::shared_ptr<PageSession>& page, const std::wstring& prefix) {
+        std::vector<std::shared_ptr<PollWait>> waits;
+        {
+            std::lock_guard<std::mutex> lock(waitsMutex_);
+            for (auto it = pollWaits_.begin(); it != pollWaits_.end();) {
+                if (page && it->second->pageId == page->id) {
+                    waits.push_back(it->second);
+                    it = pollWaits_.erase(it);
+                } else ++it;
+            }
+            activePollWaits_.store(static_cast<int>(pollWaits_.size()));
+        }
+        if (waits.empty()) return;
+        const std::shared_ptr<Connection> connection = FindConnection(waits.front()->connectionId);
+        for (const auto& wait : waits) {
+            const std::wstring reason = prefix + PollWaitLabel(wait);
+            EmitEvent(connection, page, wait->handler, L"命令失败", reason, reason, reason);
+        }
+    }
+
+    // 看门狗周期推进：到期 → “命令失败”收尾；到点且无在途探测 → 发出下一次探测。
+    void CheckPollWaits(const std::chrono::steady_clock::time_point& now) {
+        struct PollTick {
+            std::shared_ptr<PollWait> wait;
+            bool expired = false;
+            std::wstring reason;
+        };
+        std::vector<PollTick> ticks;
+        {
+            std::lock_guard<std::mutex> lock(waitsMutex_);
+            for (auto it = pollWaits_.begin(); it != pollWaits_.end();) {
+                const std::shared_ptr<PollWait>& wait = it->second;
+                if (now >= wait->deadline) {
+                    PollTick tick;
+                    tick.wait = wait;
+                    tick.expired = true;
+                    tick.reason = PollWaitTimeoutReason(wait);
+                    ticks.push_back(tick);
+                    it = pollWaits_.erase(it);
+                    continue;
+                }
+                if (!wait->inFlight && now >= wait->nextPoll) {
+                    wait->inFlight = true;
+                    PollTick tick;
+                    tick.wait = wait;
+                    ticks.push_back(tick);
+                }
+                ++it;
+            }
+            activePollWaits_.store(static_cast<int>(pollWaits_.size()));
+        }
+        for (const PollTick& tick : ticks) {
+            if (tick.expired) {
+                const std::shared_ptr<PageSession> page = FindPage(tick.wait->pageId);
+                const std::shared_ptr<Connection> connection = FindConnection(tick.wait->connectionId);
+                EmitEvent(connection, page, tick.wait->handler, L"命令失败", tick.reason, tick.reason, tick.reason);
+                continue;
+            }
+            const std::shared_ptr<PageSession> page = FindPage(tick.wait->pageId);
+            const std::shared_ptr<Connection> connection = FindConnection(tick.wait->connectionId);
+            if (!page) {
+                FailPollWait(tick.wait->id, L"页面已关闭，等待已中断：" + PollWaitLabel(tick.wait));
+                continue;
+            }
+            if (!connection || !connection->connected.load()) {
+                FailPollWait(tick.wait->id, L"CDP 连接已断开，等待已中断：" + PollWaitLabel(tick.wait));
+                continue;
+            }
+            SendPollWaitProbe(tick.wait, connection, page);
+        }
+    }
+
+    // 轮询探测的 Runtime.evaluate 响应。协议错误与脚本异常（典型：导航期间执行上下文已销毁）不算失败，
+    // 记下后继续轮询；命中则把等待移出并发一次“命令完成”，未命中安排 150 毫秒后的下一次探测。
+    void HandlePollResponse(const std::shared_ptr<Connection>& connection, const Pending& pending, const LingCdpJson::ValuePtr& root) {
+        const long long waitId = _wtoi64(pending.aux.c_str());
+        std::shared_ptr<PollWait> wait;
+        {
+            std::lock_guard<std::mutex> lock(waitsMutex_);
+            const auto found = pollWaits_.find(waitId);
+            if (found == pollWaits_.end()) return; // 等待已结束（超时/被打断），迟到的探测结果直接丢弃
+            wait = found->second;
+        }
+        bool hit = false;
+        std::wstring text;
+        // 非空=本次探测没有得到可判定结果（协议错误/脚本异常/缺字段），继续轮询。
+        std::wstring transient;
+        const auto errorField = root->Find(L"error");
+        const auto result = root->Find(L"result");
+        const auto exception = result ? result->Find(L"exceptionDetails") : nullptr;
+        if (errorField && errorField->kind == LingCdpJson::Value::Kind::Object) {
+            transient = L"CDP 协议错误";
+            const auto messageField = errorField->Find(L"message");
+            if (messageField && messageField->kind == LingCdpJson::Value::Kind::String) transient = messageField->text;
+            const auto codeField = errorField->Find(L"code");
+            if (codeField && codeField->kind == LingCdpJson::Value::Kind::Number)
+                transient += L"（错误码 " + LingCdpJson::NumberText(codeField->number) + L"）";
+        } else if (exception && exception->kind == LingCdpJson::Value::Kind::Object) {
+            transient = L"页面脚本执行异常";
+            const auto textField = exception->Find(L"text");
+            if (textField && textField->kind == LingCdpJson::Value::Kind::String) transient = textField->text;
+            const auto detail = exception->Find(L"exception");
+            if (detail && detail->kind == LingCdpJson::Value::Kind::Object) {
+                const auto description = detail->Find(L"description");
+                if (description && description->kind == LingCdpJson::Value::Kind::String) {
+                    // 描述自带多行调用栈：超时文案要保持单行，只保留错误消息首行。
+                    transient += L"：" + description->text.substr(0, description->text.find(L'\n'));
+                }
+            }
+        } else if (result) {
+            const auto inner = result->Find(L"result");
+            const auto value = inner && inner->kind == LingCdpJson::Value::Kind::Object ? inner->Find(L"value") : nullptr;
+            if (wait->kind == 0) {
+                // 匹配到的元素数量 > 0 即命中，事件文本=数量文本。
+                if (value && value->kind == LingCdpJson::Value::Kind::Number && value->number > 0) {
+                    hit = true;
+                    text = LingCdpJson::NumberText(value->number);
+                }
+            } else if (wait->kind == 1) {
+                // 脚本返回值的真值：Bool 看 boolean，Number 看 !=0，String 看非空，数组/对象为真，缺失/null/undefined 为假。
+                if (value) {
+                    switch (value->kind) {
+                        case LingCdpJson::Value::Kind::Bool: hit = value->boolean; break;
+                        case LingCdpJson::Value::Kind::Number: hit = value->number != 0; break;
+                        case LingCdpJson::Value::Kind::String: hit = !value->text.empty(); break;
+                        case LingCdpJson::Value::Kind::Array:
+                        case LingCdpJson::Value::Kind::Object: hit = true; break;
+                        default: break;
+                    }
+                }
+                if (hit) {
+                    std::wstring failure;
+                    if (!ExtractResultText(result, text, failure)) {
+                        hit = false;
+                        transient = failure;
+                    }
+                }
+            } else if (value && value->kind == LingCdpJson::Value::Kind::String) {
+                // 元素探测返回 JSON 字符串 {found,visible,enabled}：存在、可见且未 disabled 才算可用。
+                const auto probed = ParseWideJson(value->text);
+                const auto foundField = probed ? probed->Find(L"found") : nullptr;
+                const auto visibleField = probed ? probed->Find(L"visible") : nullptr;
+                const auto enabledField = probed ? probed->Find(L"enabled") : nullptr;
+                if (foundField && foundField->kind == LingCdpJson::Value::Kind::Bool && foundField->boolean
+                    && visibleField && visibleField->kind == LingCdpJson::Value::Kind::Bool && visibleField->boolean
+                    && enabledField && enabledField->kind == LingCdpJson::Value::Kind::Bool && enabledField->boolean) {
+                    hit = true;
+                    text = wait->payload;
+                }
+            }
+        } else {
+            transient = L"浏览器未返回探测结果";
+        }
+        const auto now = std::chrono::steady_clock::now();
+        {
+            std::lock_guard<std::mutex> lock(waitsMutex_);
+            const auto found = pollWaits_.find(waitId);
+            if (found == pollWaits_.end()) return; // 评估期间已被超时/导航收尾，不再重复发事件
+            found->second->inFlight = false;
+            if (hit) {
+                pollWaits_.erase(found);
+                activePollWaits_.store(static_cast<int>(pollWaits_.size()));
+            } else {
+                found->second->nextPoll = now + std::chrono::milliseconds(150);
+                if (!transient.empty() && found->second->kind == 1) found->second->lastFailure = transient;
+            }
+        }
+        if (!hit) return;
+        const std::shared_ptr<PageSession> page = FindPage(wait->pageId);
+        EmitEvent(connection, page, wait->handler, L"命令完成", text, L"");
+    }
+
+    // ===== 阶段 4：导航前脚本注入 =====
+    // 注入命令的公共校验：页面、连接就绪且脚本非空；失败时已写中文原因并返回假。
+    bool ResolveScriptInjectTarget(long long pageId, const wchar_t* script, std::shared_ptr<PageSession>& page,
+                                   std::shared_ptr<Connection>& connection, std::wstring& source) {
+        page = FindPage(pageId);
+        if (!page) return Fail(L"CDP 页面 ID 无效。");
+        connection = FindConnection(page->connectionId);
+        if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        source = script ? script : L"";
+        if (source.empty()) return Fail(L"CDP 注入脚本不能为空。");
+        return true;
+    }
+
+    // addScript 响应的 aux=「页面ID\t安装序号」（异步形态序号为 0）。
+    static long long ScriptAuxPageId(const Pending& pending) {
+        const size_t separator = pending.aux.find(L'\t');
+        return _wtoi64(pending.aux.substr(0, separator).c_str());
+    }
+    static long long ScriptAuxInstallId(const Pending& pending) {
+        const size_t separator = pending.aux.find(L'\t');
+        return separator == std::wstring::npos ? 0 : _wtoi64(pending.aux.substr(separator + 1).c_str());
+    }
+
+    static void WakeScriptInstall(const std::shared_ptr<NewDocumentScriptInstall>& install, const std::wstring& identifier,
+                                  const std::wstring& error) {
+        {
+            std::lock_guard<std::mutex> lock(install->mutex);
+            install->identifier = identifier;
+            install->error = error;
+            install->done = true;
+        }
+        install->changed.notify_all();
+    }
+
+    // 唤醒同步注入等待者；安装块不存在说明等待者已超时离开，直接忽略。
+    void ResolveScriptInstall(long long installId, const std::wstring& identifier, const std::wstring& error) {
+        std::shared_ptr<NewDocumentScriptInstall> install;
+        {
+            std::lock_guard<std::mutex> lock(scriptMutex_);
+            const auto found = scriptInstalls_.find(installId);
+            if (found == scriptInstalls_.end()) return;
+            install = found->second;
+        }
+        WakeScriptInstall(install, identifier, error);
+    }
+
+    void ReleaseAllScriptInstalls(const std::wstring& error) {
+        std::vector<std::shared_ptr<NewDocumentScriptInstall>> installs;
+        {
+            std::lock_guard<std::mutex> lock(scriptMutex_);
+            for (const auto& pair : scriptInstalls_) installs.push_back(pair.second);
+            scriptInstalls_.clear();
+        }
+        for (const auto& install : installs) WakeScriptInstall(install, L"", error);
+    }
+
+    // Page.addScriptToEvaluateOnNewDocument 响应：成功的标识登记进页面（同步与异步形态都登记，供清除使用）。
+    void HandleNewDocumentScriptResponse(const std::shared_ptr<Connection>& connection, const Pending& pending,
+                                         const LingCdpJson::ValuePtr& root) {
+        const bool synchronous = pending.handler.empty();
+        const long long installId = ScriptAuxInstallId(pending);
+        const auto errorField = root->Find(L"error");
+        if (errorField && errorField->kind == LingCdpJson::Value::Kind::Object) {
+            std::wstring message = L"CDP 协议错误";
+            long long code = 0;
+            const auto codeField = errorField->Find(L"code");
+            const auto messageField = errorField->Find(L"message");
+            if (codeField && codeField->kind == LingCdpJson::Value::Kind::Number) code = static_cast<long long>(codeField->number);
+            if (messageField && messageField->kind == LingCdpJson::Value::Kind::String) message = messageField->text;
+            if (synchronous) ResolveScriptInstall(installId, L"", message);
+            else EmitCommand(connection, pending, false, message, code);
+            return;
+        }
+        const auto result = root->Find(L"result");
+        const auto identifierField = result ? result->Find(L"identifier") : nullptr;
+        if (!identifierField || identifierField->kind != LingCdpJson::Value::Kind::String || identifierField->text.empty()) {
+            const std::wstring message = L"CDP 浏览器未返回新文档脚本标识。";
+            if (synchronous) ResolveScriptInstall(installId, L"", message);
+            else EmitCommand(connection, pending, false, message, 0);
+            return;
+        }
+        const std::shared_ptr<PageSession> page = FindPage(ScriptAuxPageId(pending));
+        if (page) {
+            std::lock_guard<std::mutex> lock(page->mutex);
+            page->newDocumentScripts.push_back(identifierField->text);
+        }
+        if (synchronous) ResolveScriptInstall(installId, identifierField->text, L"");
+        else EmitCommand(connection, pending, true, identifierField->text, 0);
+    }
+
+    // ===== 阶段 4：Cookie 批量写入 =====
+    // 「第 N 条…」消息的序号前缀（「第 N 」）；各条原因的字面量都以「条」开头，拼接后即完整文案。
+    static std::wstring CookieItemPrefix(size_t ordinal) {
+        return L"第 " + std::to_wstring(ordinal) + L" ";
+    }
+
+    static std::wstring TrimWhitespace(const std::wstring& value) {
+        size_t start = 0;
+        while (start < value.size() && iswspace(value[start])) ++start;
+        size_t end = value.size();
+        while (end > start && iswspace(value[end - 1])) --end;
+        return value.substr(start, end - start);
+    }
+
+    static LingCdpJson::ValuePtr ParseWideJson(const std::wstring& json) {
+        std::string utf8;
+        std::wstring error;
+        if (!LingCdpJson::WideToUtf8(json, utf8)) return nullptr;
+        return LingCdpJson::Parser::Parse(utf8.data(), utf8.size(), error);
+    }
+
+    static bool ParseDigitRun(const std::wstring& text, size_t& position, size_t count, long long& value) {
+        if (position + count > text.size()) return false;
+        long long parsed = 0;
+        for (size_t index = 0; index < count; ++index) {
+            const wchar_t ch = text[position + index];
+            if (ch < L'0' || ch > L'9') return false;
+            parsed = parsed * 10 + (ch - L'0');
+        }
+        position += count;
+        value = parsed;
+        return true;
+    }
+
+    static bool IsLeapYear(long long year) {
+        return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    }
+
+    static long long DaysInMonth(long long year, unsigned month) {
+        static const long long lengths[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+        if (month == 2 && IsLeapYear(year)) return 29;
+        return lengths[month - 1];
+    }
+
+    // 自历日期算天数（proleptic Gregorian，1970-01-01 记为第 0 天）：纯算术实现，不依赖时区库。
+    static long long DaysFromCivil(long long year, unsigned month, unsigned day) {
+        year -= month <= 2 ? 1 : 0;
+        const long long era = (year >= 0 ? year : year - 399) / 400;
+        const unsigned yearOfEra = static_cast<unsigned>(year - era * 400);
+        const unsigned dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+        const unsigned dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+        return era * 146097 + static_cast<long long>(dayOfEra) - 719468;
+    }
+
+    // ISO8601 → Unix 秒：YYYY-MM-DD[T ]HH:MM[:SS]，可带小数秒与 Z / ±HH[:MM] 时区；只给日期或不带时区按 UTC 计。
+    static bool ParseIso8601ToUnixSeconds(const std::wstring& text, long long& seconds) {
+        size_t position = 0;
+        long long year = 0;
+        long long month = 0;
+        long long day = 0;
+        long long hour = 0;
+        long long minute = 0;
+        long long second = 0;
+        if (!ParseDigitRun(text, position, 4, year) || position >= text.size() || text[position] != L'-') return false;
+        ++position;
+        if (!ParseDigitRun(text, position, 2, month) || position >= text.size() || text[position] != L'-') return false;
+        ++position;
+        if (!ParseDigitRun(text, position, 2, day)) return false;
+        long long offset = 0;
+        if (position < text.size()) {
+            const wchar_t separator = text[position];
+            if (separator != L'T' && separator != L't' && separator != L' ') return false;
+            ++position;
+            if (!ParseDigitRun(text, position, 2, hour) || position >= text.size() || text[position] != L':') return false;
+            ++position;
+            if (!ParseDigitRun(text, position, 2, minute)) return false;
+            if (position < text.size() && text[position] == L':') {
+                ++position;
+                if (!ParseDigitRun(text, position, 2, second)) return false;
+            }
+            if (position < text.size() && text[position] == L'.') {
+                const size_t start = ++position;
+                while (position < text.size() && text[position] >= L'0' && text[position] <= L'9') ++position;
+                if (position == start) return false;
+            }
+            if (position < text.size()) {
+                const wchar_t zone = text[position];
+                if (zone == L'Z' || zone == L'z') {
+                    ++position;
+                } else if (zone == L'+' || zone == L'-') {
+                    ++position;
+                    long long zoneHour = 0;
+                    long long zoneMinute = 0;
+                    if (!ParseDigitRun(text, position, 2, zoneHour)) return false;
+                    if (position < text.size() && text[position] == L':') {
+                        ++position;
+                        if (!ParseDigitRun(text, position, 2, zoneMinute)) return false;
+                    }
+                    if (zoneHour > 23 || zoneMinute > 59) return false;
+                    offset = zoneHour * 3600 + zoneMinute * 60;
+                    if (zone == L'-') offset = -offset;
+                } else {
+                    return false;
+                }
+            }
+        }
+        if (position != text.size()) return false;
+        if (month < 1 || month > 12 || day < 1 || day > DaysInMonth(year, static_cast<unsigned>(month))) return false;
+        if (hour > 23 || minute > 59 || second > 60) return false;
+        const long long days = DaysFromCivil(year, static_cast<unsigned>(month), static_cast<unsigned>(day));
+        seconds = days * 86400 + hour * 3600 + minute * 60 + second - offset;
+        return true;
+    }
+
+    // 归一化单条 Cookie → Network.setCookie 的 params JSON。失败时 failure 带中文原因（序号由调用方加）。
+    static bool NormalizeCookieItem(const LingCdpJson::ValuePtr& item, std::wstring& params, std::wstring& failure) {
+        if (!item || item->kind != LingCdpJson::Value::Kind::Object) {
+            failure = L"条不是 JSON 对象。";
+            return false;
+        }
+        const auto nameField = item->Find(L"name");
+        const auto valueField = item->Find(L"value");
+        if (!nameField || nameField->kind != LingCdpJson::Value::Kind::String
+            || !valueField || valueField->kind != LingCdpJson::Value::Kind::String) {
+            failure = L"条缺少 name 或 value 字段（都必须是文本）。";
+            return false;
+        }
+        const auto urlField = item->Find(L"url");
+        const auto domainField = item->Find(L"domain");
+        const bool hasUrl = urlField && urlField->kind == LingCdpJson::Value::Kind::String;
+        const bool hasDomain = domainField && domainField->kind == LingCdpJson::Value::Kind::String;
+        if (!hasUrl && !hasDomain) {
+            failure = L"条必须提供 url 或 domain。";
+            return false;
+        }
+        auto normalized = std::make_shared<LingCdpJson::Value>();
+        normalized->kind = LingCdpJson::Value::Kind::Object;
+        // 已知字段按固定顺序输出；其余未知字段原样透传，由浏览器负责校验。
+        static const wchar_t* const knownFields[] = {
+            L"name", L"value", L"domain", L"path", L"url", L"expires", L"secure", L"httpOnly", L"sameSite",
+            L"priority", L"sameParty", L"sourceScheme", L"sourcePort", L"partitionKey"
+        };
+        std::set<std::wstring> emitted;
+        for (const wchar_t* key : knownFields) {
+            const auto field = item->Find(key);
+            if (!field) continue;
+            emitted.insert(key);
+            // domain+path 优先：同时给出 domain 与 url 时去掉 url。
+            if (hasDomain && std::wcscmp(key, L"url") == 0) continue;
+            if (std::wcscmp(key, L"expires") == 0) {
+                if (field->kind == LingCdpJson::Value::Kind::Number) {
+                    // 数字按 Unix 秒原样透传。
+                } else if (field->kind == LingCdpJson::Value::Kind::String) {
+                    long long seconds = 0;
+                    if (!ParseIso8601ToUnixSeconds(field->text, seconds)) {
+                        failure = L"条 expires 不是合法的 ISO8601 时间：" + field->text + L"。";
+                        return false;
+                    }
+                    normalized->object.emplace_back(std::wstring(key), JsonNumber(static_cast<double>(seconds)));
+                    continue;
+                } else {
+                    failure = L"条 expires 不是合法的 ISO8601 时间：" + LingCdpJson::Serialize(field) + L"。";
+                    return false;
+                }
+            }
+            normalized->object.emplace_back(std::wstring(key), field);
+        }
+        for (const auto& entry : item->object)
+            if (!emitted.count(entry.first)) normalized->object.emplace_back(entry.first, entry.second);
+        params = LingCdpJson::Serialize(normalized);
+        return true;
+    }
+
+    bool SendCookieBatchItem(const std::shared_ptr<Connection>& connection, const std::shared_ptr<CookieBatch>& batch, size_t itemIndex) {
+        return SendCommand(connection, L"Network.setCookie", batch->items[itemIndex], PendingKind::CookieBatchItem, L"",
+                           std::to_wstring(batch->id), batch->sessionId);
+    }
+
+    std::shared_ptr<CookieBatch> FindCookieBatch(const Pending& pending) {
+        std::lock_guard<std::mutex> lock(cookieMutex_);
+        const auto found = cookieBatches_.find(_wtoi64(pending.aux.c_str()));
+        return found == cookieBatches_.end() ? nullptr : found->second;
+    }
+
+    void FinishCookieBatch(const std::shared_ptr<Connection>& connection, const std::shared_ptr<CookieBatch>& batch) {
+        {
+            std::lock_guard<std::mutex> lock(cookieMutex_);
+            cookieBatches_.erase(batch->id);
+        }
+        if (batch->handler.empty()) return;
+        const std::shared_ptr<PageSession> page = FindPageBySession(connection->id, batch->sessionId);
+        if (batch->legacyEvent) {
+            // 旧 CDP_置Cookie：成功“命令完成”空文本；失败“命令失败”并带原始失败原因（错误码进详情）。
+            if (batch->succeeded > 0 && batch->errors.empty()) {
+                EmitEvent(connection, page, batch->handler, L"命令完成", L"", L"");
+            } else {
+                const std::wstring detail = batch->legacyCode ? L"错误码 " + std::to_wstring(batch->legacyCode) : L"";
+                EmitEvent(connection, page, batch->handler, L"命令失败", batch->legacyFailure, detail, batch->legacyFailure);
+            }
+            return;
+        }
+        auto summary = std::make_shared<LingCdpJson::Value>();
+        summary->kind = LingCdpJson::Value::Kind::Object;
+        summary->object.push_back({ L"成功", JsonNumber(batch->succeeded) });
+        summary->object.push_back({ L"失败", JsonNumber(static_cast<double>(batch->total - batch->succeeded)) });
+        auto errors = std::make_shared<LingCdpJson::Value>();
+        errors->kind = LingCdpJson::Value::Kind::Array;
+        for (const auto& error : batch->errors) errors->array.push_back(JsonString(error));
+        summary->object.push_back({ L"错误", errors });
+        const std::wstring text = LingCdpJson::Serialize(summary);
+        // 至少一条成功 → “命令完成”（error 为空）；全部失败 → “命令失败”，text/detail/error 都是摘要。
+        if (batch->succeeded > 0) EmitEvent(connection, page, batch->handler, L"命令完成", text, L"");
+        else EmitEvent(connection, page, batch->handler, L"命令失败", text, text, text);
+    }
+
+    // 发送下一条；发送失败按“第 N 条写入失败”记入错误并继续，全部结束后收尾发一次完成事件。
+    void ContinueCookieBatch(const std::shared_ptr<Connection>& connection, const std::shared_ptr<CookieBatch>& batch) {
+        while (batch->index < batch->items.size()) {
+            // 先占位再发送：响应线程按 index-1 定位在途条目，不会与发送方并发读到旧值。
+            const size_t itemIndex = batch->index;
+            ++batch->index;
+            if (SendCookieBatchItem(connection, batch, itemIndex)) return;
+            const std::wstring reason = LastError();
+            batch->errors.push_back(CookieItemPrefix(batch->ordinals[itemIndex]) + L"条写入失败：" + reason);
+            batch->legacyFailure = reason;
+            batch->legacyCode = 0;
+        }
+        FinishCookieBatch(connection, batch);
+    }
+
+    // 在途条目以 reason 失败后推进批次。connectionUsable 为假（连接已断）时不再尝试发送：
+    // 剩余未发送条目一并按同一原因记失败并直接收尾，完成处理器立即得到结果。
+    void FailCookieBatchItem(const std::shared_ptr<Connection>& connection, const std::shared_ptr<CookieBatch>& batch,
+                             size_t itemIndex, const std::wstring& reason, long long code, bool connectionUsable = true) {
+        batch->errors.push_back(CookieItemPrefix(batch->ordinals[itemIndex]) + L"条写入失败：" + reason);
+        batch->legacyFailure = reason;
+        batch->legacyCode = code;
+        if (connectionUsable) {
+            ContinueCookieBatch(connection, batch);
+            return;
+        }
+        while (batch->index < batch->items.size()) {
+            batch->errors.push_back(CookieItemPrefix(batch->ordinals[batch->index]) + L"条写入失败：" + reason);
+            ++batch->index;
+        }
+        FinishCookieBatch(connection, batch);
+    }
+
+    void HandleCookieBatchResponse(const std::shared_ptr<Connection>& connection, const Pending& pending, const LingCdpJson::ValuePtr& root) {
+        const std::shared_ptr<CookieBatch> batch = FindCookieBatch(pending);
+        if (!batch || batch->index == 0 || batch->index > batch->items.size()) return;
+        const size_t itemIndex = batch->index - 1;
+        const auto errorField = root->Find(L"error");
+        if (errorField && errorField->kind == LingCdpJson::Value::Kind::Object) {
+            std::wstring message = L"CDP 协议错误";
+            long long code = 0;
+            const auto codeField = errorField->Find(L"code");
+            const auto messageField = errorField->Find(L"message");
+            if (codeField && codeField->kind == LingCdpJson::Value::Kind::Number) code = static_cast<long long>(codeField->number);
+            if (messageField && messageField->kind == LingCdpJson::Value::Kind::String) message = messageField->text;
+            FailCookieBatchItem(connection, batch, itemIndex, message, code);
+            return;
+        }
+        const auto result = root->Find(L"result");
+        const auto successField = result ? result->Find(L"success") : nullptr;
+        if (successField && successField->kind == LingCdpJson::Value::Kind::Bool && !successField->boolean) {
+            batch->errors.push_back(CookieItemPrefix(batch->ordinals[itemIndex]) + L"条写入被浏览器拒绝（success=false）。");
+            batch->legacyFailure = L"浏览器拒绝了该操作（success=false）。";
+            batch->legacyCode = 0;
+            ContinueCookieBatch(connection, batch);
+            return;
+        }
+        ++batch->succeeded;
+        batch->legacyFailure.clear();
+        batch->legacyCode = 0;
+        ContinueCookieBatch(connection, batch);
+    }
+
+    void ReleaseCookieBatches(long long connectionId) {
+        std::lock_guard<std::mutex> lock(cookieMutex_);
+        for (auto it = cookieBatches_.begin(); it != cookieBatches_.end();) {
+            if (it->second->connectionId == connectionId) it = cookieBatches_.erase(it);
+            else ++it;
+        }
+    }
+
+    // ===== 阶段 4：待处理项被丢弃时的收口 =====
+    // 命令超时/会话分离/断线都会丢弃待处理项：轮询探测复位 inFlight、Cookie 批次把在途条目记为失败后继续、
+    // 同步注入等待块以 reason 唤醒。返回真=已处理，调用方不再发通用失败事件。
+    bool DropDependentPending(const std::shared_ptr<Connection>& connection, const Pending& pending, const std::wstring& reason) {
+        if (pending.kind == PendingKind::WaitPoll) {
+            ResetPollWaitInFlight(_wtoi64(pending.aux.c_str()));
+            return true;
+        }
+        if (pending.kind == PendingKind::CookieBatchItem) {
+            const std::shared_ptr<CookieBatch> batch = FindCookieBatch(pending);
+            // 连接仍在（命令超时/会话分离）就继续发下一条；连接已断则剩余条目直接记失败收尾。
+            if (batch && batch->index > 0 && batch->index <= batch->items.size())
+                FailCookieBatchItem(connection, batch, batch->index - 1, reason, 0, connection->connected.load());
+            return true;
+        }
+        if (pending.kind == PendingKind::NewDocumentScript && pending.handler.empty()) {
+            ResolveScriptInstall(ScriptAuxInstallId(pending), L"", reason);
+            return true;
+        }
+        return false;
+    }
+
     NotifyEvent notify_;
     mutable std::mutex connectionsMutex_;
     mutable std::mutex pagesMutex_;
@@ -4870,6 +5805,17 @@ private:
     std::mutex watchdogMutex_;
     std::condition_variable watchdogChanged_;
     std::atomic<bool> watchdogStop_{false};
+    // ===== 阶段 4：等待轮询 / 导航前注入 / Cookie 批量写入的状态 =====
+    mutable std::mutex waitsMutex_;
+    std::unordered_map<long long, std::shared_ptr<PollWait>> pollWaits_;
+    std::atomic<long long> nextPollWaitId_{1};
+    std::atomic<int> activePollWaits_{0};
+    std::mutex scriptMutex_;
+    std::unordered_map<long long, std::shared_ptr<NewDocumentScriptInstall>> scriptInstalls_;
+    std::atomic<long long> nextScriptInstallId_{1};
+    std::mutex cookieMutex_;
+    std::unordered_map<long long, std::shared_ptr<CookieBatch>> cookieBatches_;
+    std::atomic<long long> nextCookieBatchId_{1};
 };
 `;
 
@@ -5035,4 +5981,12 @@ const CDP_CLIENT_WINDOW_METHODS = String.raw`
     long long CDP_取当前任务() { return cdpClientRuntime_.CurrentTask(); }
     long long CDP_取当前断点() { return cdpClientRuntime_.CurrentBreakpoint(); }
     long long CDP_取当前证书错误() { return cdpClientRuntime_.CurrentCertificateError(); }
+    bool CDP_等待选择器(long long page, const wchar_t* selector, int timeoutSeconds, const wchar_t* handler) { return cdpClientRuntime_.WaitForSelector(page, selector, timeoutSeconds, handler); }
+    bool CDP_等待脚本为真(long long page, const wchar_t* script, int timeoutSeconds, const wchar_t* handler) { return cdpClientRuntime_.WaitForScriptTrue(page, script, timeoutSeconds, handler); }
+    bool CDP_等待元素可用(long long element, int timeoutSeconds, const wchar_t* handler) { return cdpClientRuntime_.WaitForElementEnabled(element, timeoutSeconds, handler); }
+    const wchar_t* CDP_注入新文档脚本(long long page, const wchar_t* script) { return cdpClientRuntime_.ReturnText(cdpClientRuntime_.AddNewDocumentScriptSync(page, script)); }
+    bool CDP_清除新文档脚本(long long page) { return cdpClientRuntime_.RemoveNewDocumentScripts(page); }
+    bool CDP_注入新文档脚本完成(long long page, const wchar_t* script, const wchar_t* handler) { return cdpClientRuntime_.AddNewDocumentScriptAsync(page, script, handler); }
+    bool CDP_置Cookie完整(long long connection, const wchar_t* cookiesJson, const wchar_t* handler) { return cdpClientRuntime_.SetCookiesFromJson(connection, cookiesJson, handler, false); }
+    bool CDP_批量置Cookie(long long connection, const wchar_t* cookiesJson, const wchar_t* handler) { return cdpClientRuntime_.SetCookiesFromJson(connection, cookiesJson, handler, false); }
 `;

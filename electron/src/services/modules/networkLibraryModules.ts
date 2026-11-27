@@ -121,8 +121,10 @@ const ftp = createStandardModule({
 });
 
 
+// POP3 / IMAP 共用 mailClientRuntime.ts 的邮件运行时；1.0.1 修复该运行时启用即编译失败
+//（Schannel AcquireCredentialsHandleW 第 2 参需要 LPWSTR，UNISP_NAME_W 是 const 字面量，MSVC 报 C2664），命令面不变。
 const pop3 = createStandardModule({
-  id: 'lingbuilder.net.pop3', name: '邮件接收模块', category: '网络',
+  id: 'lingbuilder.net.pop3', name: '邮件接收模块', version: '1.0.1', category: '网络',
   description: '通过 POP3 协议接收邮件：连接后取回邮件并解析主题、发件人、日期、正文与附件，支持 SSL(TLS) 加密连接（不校验服务器证书）。',
   tags: ['邮件', 'POP3', '接收'],
   commands: [
@@ -148,7 +150,7 @@ const pop3 = createStandardModule({
 });
 
 const imap = createStandardModule({
-  id: 'lingbuilder.net.imap', name: 'IMAP邮件接收模块', category: '网络',
+  id: 'lingbuilder.net.imap', name: 'IMAP邮件接收模块', version: '1.0.1', category: '网络',
   description: '通过 IMAP 协议接收邮件：连接后选择文件夹、取回邮件并解析主题、发件人、日期、正文与附件，支持 SSL(TLS) 加密连接（不校验服务器证书）。',
   tags: ['邮件', 'IMAP', '接收'],
   commands: [

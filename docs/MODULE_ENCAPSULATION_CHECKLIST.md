@@ -1,8 +1,8 @@
 # LingBuilder 模块封装清单
 
-更新时间：2026-10-31
+更新时间：2026-11-27
 
-本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **108 个内置模块、4632 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
+本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **108 个内置模块、4650 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
 
 - `schemaVersion: 2`。
 - `contributes.commands` 与 `bindings.commands` 一一对应。
@@ -17,7 +17,7 @@
  已封装 | `lingbuilder.std.text` | 文本处理模块 | 30 |
 | 已封装 | `lingbuilder.std.array` | 数组操作模块 | 13 |
  已封装 | `lingbuilder.std.bytes` | 字节与十六进制模块 | 27 |
-已封装 | `lingbuilder.std.encoding` | 编码转换模块 | 32 |
+| 已封装（1.1.0 Base32） | `lingbuilder.std.encoding` | 编码转换模块 | 36 | Base32 编码/解码/校验 + 取错误 4 条（RFC 4648；解码容忍空白、连字符、大小写与省略补齐，非法返回空并用 编码_取错误 读中文原因） |
 | 已封装（1.2.0 位运算族） | `lingbuilder.std.math` | 数学与随机模块 | 28 | 64 位补码位模式位运算 10 条（与/或/异或/取反/左右移/算术右移/循环左移32/取字节/位测试），移位位数对 64 取模 |
 | 已封装 | `lingbuilder.std.datetime` | 日期时间模块 | 22 |
 | 已封装 | `lingbuilder.std.regex` | 正则表达式模块 | 10 |
@@ -73,7 +73,7 @@ WebSocket 服务端模块 `2.0.0` 已从 6 条同步单连接原型升级为 50 
 | 状态 | 模块 ID | 名称 | 命令数 |
 |---|---|---|---:|
 | 已完整封装 | `lingbuilder.net.http-client` | HTTP 客户端模块 2.1（受管 WinHTTP、异步回调与双 UI 后端，含断点续传响应落盘） | 79 |
-| 已完成 | `lingbuilder.cdp.client` | CDP 客户端模块 3.1（多连接、Target/Session、binding、Debugger、Storage、严格证书裁决、性能长任务、画面串流、录制自动采集与确定性回放） | 161 |
+| 已完成 | `lingbuilder.cdp.client` | CDP 客户端模块 3.2（多连接、Target/Session、binding、Debugger、Storage、严格证书裁决、性能长任务、画面串流、录制自动采集与确定性回放、等待类命令、导航前注入、Cookie 完整属性） | 169 |
 | 已封装 | `lingbuilder.net.tcp` | TCP 通信模块 | 6 |
 | 已封装 | `lingbuilder.net.udp` | UDP 通信模块（含广播/端口复用开关，支撑局域网自动发现；IPv4/IPv6 双栈收发） | 9 |
 | 已封装 | `lingbuilder.net.dns` | DNS 与 IP 模块 | 5 |
@@ -93,7 +93,7 @@ SMTP 模块当前只支持普通 SMTP/局域网调试服务，不支持 STARTTLS
 |---|---|---|---:|
 | 已封装 | `lingbuilder.data.csv` | CSV数据模块 | 18 |
 | 已封装（1.1.0 无 schema wire） | `lingbuilder.data.protobuf` | Protocol Buffers 模块 | 20 | 反射命令 9 条 + 无 schema wire 编解码 11 条（写字段族/取字段族/字段信息JSON/文本树/导出Proto草稿，不依赖 SDK） |
-| 已封装（1.1.0 字节集族） | `lingbuilder.crypto.hash` | 哈希摘要模块 | 22 | 七算法各 文本/字节集/文件 三形态 + 安全随机十六进制 |
+| 已封装（1.1.0 字节集族，1.2.0 HMAC） | `lingbuilder.crypto.hash` | 哈希摘要模块 | 28 | 七算法各 文本/字节集/文件 三形态 + 安全随机十六进制 + HMAC 六命令（SHA1/SHA256 字节集版、SHA1/SHA256 文本版、多算法 哈希_HMAC、哈希_取错误；Windows CNG，RFC 2104 长密钥预处理） |
 | 已封装 | `lingbuilder.crypto.password` | 密码哈希与派生模块 | 9 |
 | 已封装 | `lingbuilder.crypto.symmetric` | 对称加密模块 | 30 |
 | 已封装 | `lingbuilder.crypto.asymmetric` | 非对称加密模块 | 27 |
@@ -126,8 +126,8 @@ MySQL 数据库模块 1.1 通过原生客户端/服务器协议直连 MySQL/Mari
 | 已封装（2026-10-20，借用本机微信 4.x OCR 组件，仅 x64） | `lingbuilder.ocr` | 微信OCR识别模块（路径+字节集双入口，行级文本/坐标/置信度，JSON 含字符级坐标） | 19 |
 | 已封装（2026-10-24，随包内置上游 WallBreaker2/op 0.4.8.3 MIT 运行库） | `lingbuilder.op` | OP 后台图色模块（后台绑定 GDI/DXGI/WGC/D3D9-12/OpenGL + 后台键鼠 + 找图找色 + OpenCV + 大漠兼容点阵字库识字 + 内存读写 + YOLO/A星，详见 `electron/docs/modules/op/README.md`） | 214 |
 | 已封装 | `lingbuilder.media.audio` | 基础音频模块 | 7 |
-| 已封装 | `lingbuilder.net.pop3` | 邮件接收模块 | 18 |
-| 已封装 | `lingbuilder.net.imap` | IMAP邮件接收模块 | 15 |
+| 已封装（1.0.1 编译修复） | `lingbuilder.net.pop3` | 邮件接收模块 | 18 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664），命令面不变 |
+| 已封装（1.0.1 编译修复） | `lingbuilder.net.imap` | IMAP邮件接收模块 | 15 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664），命令面不变 |
 
 基础识图使用确定性像素遍历，适合找色和小模板。它不是 OCR 或机器学习识别模块。
 

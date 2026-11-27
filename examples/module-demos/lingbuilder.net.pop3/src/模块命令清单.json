@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-29T04:37:06.702Z",
+  "generatedAt": "2026-11-27T11:24:25.641Z",
   "module": {
     "id": "lingbuilder.net.pop3",
     "name": "邮件接收模块",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "通过 POP3 协议接收邮件：连接后取回邮件并解析主题、发件人、日期、正文与附件，支持 SSL(TLS) 加密连接（不校验服务器证书）。"
   },
   "commandCount": 18,

@@ -80,6 +80,13 @@ const renamePackagesOnly = process.argv.includes('--rename-packages');
 const moduleArgumentIndex = process.argv.indexOf('--module');
 const selectedModuleId = moduleArgumentIndex >= 0 ? process.argv[moduleArgumentIndex + 1]?.trim() : undefined;
 
+// 模块专属一键演示按钮（放在最后一组页签内；对应事件块在 createSource 里按模块追加）。
+const STANDALONE_DEMOS: Record<string, { id: string; name: string; content: string; event: string }> = {
+  'lingbuilder.archive': { id: 'archive-roundtrip', name: '字节集往返演示', content: '字节集往返演示（GZIP 压缩→解压→字节数比对）', event: '_字节集往返演示_被单击' },
+  'lingbuilder.crypto.hash': { id: 'hash-hmac-demo', name: 'HMAC 演示', content: 'HMAC 演示（RFC 4231 测试向量）', event: '_HMAC演示_被单击' },
+  'lingbuilder.std.encoding': { id: 'encoding-base32-roundtrip', name: 'Base32 往返演示', content: 'Base32 往返演示（编码→小写无补齐解码）', event: '_Base32往返演示_被单击' }
+};
+
 async function main(): Promise<void> {
   const allModules = await loadAllModules();
   const modules = selectedModuleId ? allModules.filter(module => module.manifest.id === selectedModuleId) : allModules;
@@ -316,6 +323,35 @@ function createSource(manifest: LingBuilderModuleManifest, groups: DemoGroup[]):
       '        如果结束',
       '        控件_设置文本(演示状态, "字节集往返演示：原始 " + 到文本(原始长度) + " 字节 → GZIP " + 到文本(压缩长度) + " 字节 → 解压 " + 到文本(往返长度) + " 字节，往返" + 一致文本)',
       '        调试输出("字节集往返演示完成：压缩包 " + 到文本(压缩长度) + " 字节")',
+      '    结束',
+      ''
+    );
+  }
+
+  if (manifest.id === 'lingbuilder.crypto.hash') {
+    // crypto.hash 1.2.0 专属：HMAC 文本便捷版一键演示（RFC 4231 测试向量，纯内存、无副作用，不要求勾选“允许实际执行”）。
+    lines.push(
+      '    事件 _HMAC演示_被单击()',
+      '        局部 文本型 摘要256',
+      '        摘要256 = 哈希_HMAC_SHA256文本("Jefe", "what do ya want for nothing?")',
+      '        调试输出("HMAC-SHA256 = " + 摘要256)',
+      '        调试输出("HMAC-SHA1 = " + 哈希_HMAC_SHA1文本("Jefe", "what do ya want for nothing?"))',
+      '        控件_设置文本(演示状态, "HMAC-SHA256(Jefe) = " + 摘要256)',
+      '    结束',
+      ''
+    );
+  }
+
+  if (manifest.id === 'lingbuilder.std.encoding') {
+    // std.encoding 1.1.0 专属：Base32 编解码往返一键演示（RFC 4648 向量；小写、无补齐写法也能解码，纯内存、无副作用）。
+    lines.push(
+      '    事件 _Base32往返演示_被单击()',
+      '        局部 文本型 编码文本',
+      '        编码文本 = 编码_Base32编码(编码_文本转字节集("Hello World", "UTF-8"))',
+      '        局部 文本型 解码文本',
+      '        解码文本 = 编码_字节集转文本(编码_Base32解码("jbswy3dpeblw64tmmq"), "UTF-8")',
+      '        控件_设置文本(演示状态, "Base32 编码 = " + 编码文本 + "；小写无补齐解码 = " + 解码文本)',
+      '        调试输出("Base32 往返演示完成：" + 编码文本)',
       '    结束',
       ''
     );
@@ -693,13 +729,15 @@ function createDesigner(manifest: LingBuilderModuleManifest, groups: DemoGroup[]
       x: 58, y: 420, width: 300, height: 44, background: '#0369A1', foreground: '#FFFFFF', parentId: 'tabs', containerSlot: slot,
       events: { Click: `_运行第${pad(group.index)}组_被单击` }
     }));
-    if (manifest.id === 'lingbuilder.archive' && group.index === groups[groups.length - 1].index) {
-      // archive 1.1.0：最后一组页签内放「字节集往返演示」按钮（纯内存安全，不要求勾选允许实际执行）。
+    const standalone = STANDALONE_DEMOS[manifest.id];
+    if (standalone && group.index === groups[groups.length - 1].index) {
+      // 最后一组页签内放模块专属的一键演示按钮（纯内存安全，不要求勾选允许实际执行）：archive 字节集往返、
+      // crypto.hash HMAC 向量、std.encoding Base32 往返。
       controls.push(controlBase({
-        id: 'archive-roundtrip', type: 'Button',
-        name: '字节集往返演示', content: '字节集往返演示（GZIP 压缩→解压→字节数比对）',
+        id: standalone.id, type: 'Button',
+        name: standalone.name, content: standalone.content,
         x: 400, y: 420, width: 460, height: 44, background: '#065F46', foreground: '#FFFFFF', parentId: 'tabs', containerSlot: slot,
-        events: { Click: '_字节集往返演示_被单击' }
+        events: { Click: standalone.event }
       }));
     }
   }
@@ -974,7 +1012,9 @@ async function verifyGeneratedDemos(modules: DemoModule[], requirePackages: bool
     const manifest = module.manifest;
     const projectId = projectIdFor(manifest.id);
     const sourcePath = path.join(demosRoot, manifest.id, 'src', 'MainWindow.lcpp');
-    const source = await fs.readFile(sourcePath, 'utf8');
+    // 工作区行尾随 core.autocrlf 走：生成器写出 LF，从 git 检出会变 CRLF。下面的「命令ID + 换行」匹配先把行尾归一，
+    // 否则一份被检出成 CRLF 的 demo 会被整模块误判成「演示缺少命令」（2026-11-27 实踩）。
+    const source = (await fs.readFile(sourcePath, 'utf8')).replace(/\r\n/gu, '\n');
     const commands = pairCommands(manifest);
     const missing = commands.filter(item => !source.includes(`// 命令ID：${item.contribution.name}\n`) || !source.includes(`${item.binding.command}(`));
     if (missing.length) throw new Error(`${manifest.id} 演示缺少命令：${missing.map(item => item.binding.command).join('、')}`);

@@ -156,6 +156,76 @@ const wchar_t* 哈希_BLAKE3文本(const wchar_t* text) { return LB_CryptoHashTe
 const wchar_t* 哈希_BLAKE3文件(const wchar_t* path) { return LB_CryptoHashFile(nullptr, path, true); }
 const wchar_t* 哈希_BLAKE3字节集(const std::vector<unsigned char>& bytes) { return LB_CryptoHashBytes(nullptr, bytes, true); }
 const wchar_t* 哈希_安全随机十六进制(int byteCount) { std::vector<uint8_t> bytes; const size_t size = static_cast<size_t>((std::max)(0, (std::min)(byteCount, 1024 * 1024))); return LB_ReturnText(LB_CryptoRandom(bytes, size) ? LB_CryptoHexEncode(bytes.data(), bytes.size()) : L""); }
+
+static std::wstring g_lbHashError;
+const wchar_t* 哈希_取错误() { return LB_ReturnText(g_lbHashError); }
+
+// HMAC 块长度：SHA-384/SHA-512 为 128 字节，其余为 64 字节。算法名忽略大小写、连字符、下划线与空白。
+static bool LB_CryptoHmacAlgorithm(const wchar_t* algorithm, std::wstring& providerName, size_t& blockSize) {
+    std::wstring name;
+    for (wchar_t ch : LB_Wide(algorithm)) { if (ch == L'-' || ch == L'_' || iswspace(ch)) continue; name.push_back(static_cast<wchar_t>(towupper(ch))); }
+    if (name == L"SHA1") { providerName = BCRYPT_SHA1_ALGORITHM; blockSize = 64; return true; }
+    if (name == L"SHA256") { providerName = BCRYPT_SHA256_ALGORITHM; blockSize = 64; return true; }
+    if (name == L"SHA384") { providerName = BCRYPT_SHA384_ALGORITHM; blockSize = 128; return true; }
+    if (name == L"SHA512") { providerName = BCRYPT_SHA512_ALGORITHM; blockSize = 128; return true; }
+    if (name == L"MD5") { providerName = BCRYPT_MD5_ALGORITHM; blockSize = 64; return true; }
+    return false;
+}
+
+// 普通摘要：只用于 HMAC 长密钥预处理（RFC 2104：密钥长于块长先做一次摘要）。入参非空。
+// CNG 的 HMAC 句柄自身也会对超长密钥做摘要，这里显式预处理是为了不依赖该实现细节、与标准向量逐字节一致。
+static bool LB_CryptoDigest(const std::wstring& providerName, const uint8_t* data, size_t size, std::vector<uint8_t>& output) {
+    BCRYPT_ALG_HANDLE provider = nullptr; BCRYPT_HASH_HANDLE hash = nullptr; DWORD length = 0; DWORD returned = 0;
+    if (BCryptOpenAlgorithmProvider(&provider, providerName.c_str(), nullptr, 0) < 0) return false;
+    bool ok = BCryptCreateHash(provider, &hash, nullptr, 0, nullptr, 0, 0) >= 0
+        && BCryptHashData(hash, const_cast<PUCHAR>(data), static_cast<ULONG>(size), 0) >= 0
+        && BCryptGetProperty(hash, BCRYPT_HASH_LENGTH, reinterpret_cast<PUCHAR>(&length), sizeof(length), &returned, 0) >= 0;
+    if (ok) { output.resize(length); ok = BCryptFinishHash(hash, output.data(), length, 0) >= 0; }
+    if (hash) BCryptDestroyHash(hash);
+    if (provider) BCryptCloseAlgorithmProvider(provider, 0);
+    return ok;
+}
+
+static bool LB_CryptoHmac(const wchar_t* algorithm, const std::vector<uint8_t>& key, const std::vector<uint8_t>& data, std::vector<uint8_t>& output) {
+    g_lbHashError.clear(); output.clear();
+    if (key.empty()) { g_lbHashError = L"HMAC 密钥不能为空字节集。"; return false; }
+    std::wstring providerName; size_t blockSize = 0;
+    if (!LB_CryptoHmacAlgorithm(algorithm, providerName, blockSize)) { g_lbHashError = L"不支持的 HMAC 算法：“" + LB_Wide(algorithm) + L"”；可用 SHA1、SHA256、SHA384、SHA512、MD5。"; return false; }
+    std::vector<uint8_t> effectiveKey = key;
+    if (effectiveKey.size() > blockSize && !LB_CryptoDigest(providerName, effectiveKey.data(), effectiveKey.size(), effectiveKey)) { g_lbHashError = L"HMAC 长密钥预处理失败。"; return false; }
+    BCRYPT_ALG_HANDLE provider = nullptr; BCRYPT_HASH_HANDLE hash = nullptr; DWORD length = 0; DWORD returned = 0;
+    NTSTATUS status = BCryptOpenAlgorithmProvider(&provider, providerName.c_str(), nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG);
+    if (status >= 0) status = BCryptCreateHash(provider, &hash, nullptr, 0, const_cast<PUCHAR>(effectiveKey.data()), static_cast<ULONG>(effectiveKey.size()), 0);
+    if (status >= 0 && !data.empty()) status = BCryptHashData(hash, const_cast<PUCHAR>(data.data()), static_cast<ULONG>(data.size()), 0);
+    if (status >= 0) status = BCryptGetProperty(hash, BCRYPT_HASH_LENGTH, reinterpret_cast<PUCHAR>(&length), sizeof(length), &returned, 0);
+    if (status >= 0) { output.resize(length); status = BCryptFinishHash(hash, output.data(), length, 0); }
+    if (hash) BCryptDestroyHash(hash);
+    if (provider) BCryptCloseAlgorithmProvider(provider, 0);
+    if (status < 0) { output.clear(); g_lbHashError = L"HMAC 计算失败（系统错误码 " + std::to_wstring(static_cast<unsigned long>(status)) + L"）。"; return false; }
+    return true;
+}
+
+static std::vector<uint8_t> LB_CryptoUtf8Bytes(const wchar_t* text) {
+    const std::string bytes = LB_WideToUtf8(text);
+    return std::vector<uint8_t>(bytes.begin(), bytes.end());
+}
+
+std::vector<uint8_t> 哈希_HMAC(const wchar_t* algorithm, const std::vector<uint8_t>& key, const std::vector<uint8_t>& data) {
+    std::vector<uint8_t> output;
+    return LB_CryptoHmac(algorithm, key, data, output) ? output : std::vector<uint8_t>();
+}
+std::vector<uint8_t> 哈希_HMAC_SHA1(const std::vector<uint8_t>& key, const std::vector<uint8_t>& data) { return 哈希_HMAC(L"SHA1", key, data); }
+std::vector<uint8_t> 哈希_HMAC_SHA256(const std::vector<uint8_t>& key, const std::vector<uint8_t>& data) { return 哈希_HMAC(L"SHA256", key, data); }
+const wchar_t* 哈希_HMAC_SHA1文本(const wchar_t* key, const wchar_t* data) {
+    std::vector<uint8_t> output;
+    if (!LB_CryptoHmac(L"SHA1", LB_CryptoUtf8Bytes(key), LB_CryptoUtf8Bytes(data), output)) return LB_ReturnText(L"");
+    return LB_ReturnText(LB_CryptoHexEncode(output.data(), output.size()));
+}
+const wchar_t* 哈希_HMAC_SHA256文本(const wchar_t* key, const wchar_t* data) {
+    std::vector<uint8_t> output;
+    if (!LB_CryptoHmac(L"SHA256", LB_CryptoUtf8Bytes(key), LB_CryptoUtf8Bytes(data), output)) return LB_ReturnText(L"");
+    return LB_ReturnText(LB_CryptoHexEncode(output.data(), output.size()));
+}
 `;
 
 const PASSWORD_RUNTIME = String.raw`

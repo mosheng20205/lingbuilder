@@ -136,7 +136,8 @@ static bool LB_MailTlsHandshake(LbMailSession& s, const wchar_t* host) {
     credentialData.dwFlags = SCH_CRED_MANUAL_CRED_VALIDATION | SCH_CRED_NO_DEFAULT_CREDS;
     CredHandle credential = {};
     TimeStamp expiry = {};
-    if (AcquireCredentialsHandleW(nullptr, UNISP_NAME_W, SECPKG_CRED_OUTBOUND, nullptr, &credentialData, nullptr, nullptr, &credential, &expiry) != SEC_E_OK) return false;
+    // UNISP_NAME_W 是 const 字面量，而 SDK 把 AcquireCredentialsHandleW 的包名形参声明为 LPWSTR（非 const），直接传入会报 C2664；系统不会改写包名，这里用 const_cast 消除该 const 不匹配。
+    if (AcquireCredentialsHandleW(nullptr, const_cast<LPWSTR>(UNISP_NAME_W), SECPKG_CRED_OUTBOUND, nullptr, &credentialData, nullptr, nullptr, &credential, &expiry) != SEC_E_OK) return false;
     bool hasPartialContext = false, handshakeDone = false, ok = false;
     std::string pending;
     for (int iteration = 0; iteration < 24 && !handshakeDone; ++iteration) {

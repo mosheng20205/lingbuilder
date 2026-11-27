@@ -114,8 +114,10 @@ function generate(enabledModules: InstalledModule[], designerBackend?: 'new-emoj
 
 test('CDP 客户端模块清单、文档与命令完整性', async () => {
   assert.equal(validateModuleManifest(CDP_CLIENT_MODULE).diagnostics.length, 0);
-  assert.equal(CDP_CLIENT_COMMAND_SPECS.length, 161);
-  assert.equal(CDP_CLIENT_MODULE.version, '3.1.0');
+  // 基线 2026-11-27 写回（CDP 等待/注入/Cookie 批次）：lingbuilder.cdp.client 3.1.0→3.2.0，
+  // 新增 等待选择器/等待脚本为真/等待元素可用/注入新文档脚本/清除新文档脚本/注入新文档脚本完成/置Cookie完整/批量置Cookie 共 8 条（161→169）。
+  assert.equal(CDP_CLIENT_COMMAND_SPECS.length, 169);
+  assert.equal(CDP_CLIENT_MODULE.version, '3.2.0');
   assert.deepEqual(
     CDP_CLIENT_MODULE.bindings?.commands?.map(item => item.command),
     CDP_CLIENT_MODULE.contributes?.commands?.map(item => item.name)

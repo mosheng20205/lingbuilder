@@ -195,9 +195,10 @@ const arrayModule = createStandardModule({
 const encodingModule = createStandardModule({
   id: 'lingbuilder.std.encoding',
   name: '编码转换模块',
+  version: '1.1.0',
   category: '其他',
-  description: '通过十六进制字节文本安全提供 UTF-8、UTF-16、UTF-32、ANSI、GBK、GB2312、GB18030、RAW（按码点低 8 位截断）、BOM、Base64、URL 与 HTML 编解码。',
-  tags: ['编码', 'Unicode', 'UTF-8', 'GBK', 'Base64', 'URL'],
+  description: '通过十六进制字节文本安全提供 UTF-8、UTF-16、UTF-32、ANSI、GBK、GB2312、GB18030、RAW（按码点低 8 位截断）、BOM、Base64、Base32（RFC 4648，字节集与文本互转）、URL 与 HTML 编解码。',
+  tags: ['编码', 'Unicode', 'UTF-8', 'GBK', 'Base64', 'Base32', 'URL'],
   commands: [
     { name: '编码_文本转UTF8', signature: '编码_文本转UTF8(文本)', description: '把 Unicode 文本编码为 UTF-8 字节，返回大写十六进制文本。', insertText: '编码_文本转UTF8("$1")', parameters: [{ name: '文本', type: 'wideString', description: hexEncodeTextArg}], returnType: 'wideString', example: '编码_文本转UTF8("你好")' },
     { name: '编码_UTF8转文本', signature: '编码_UTF8转文本(UTF8十六进制)', description: '把十六进制表示的 UTF-8 字节解码为 Unicode 文本；无效输入返回空文本。', insertText: '编码_UTF8转文本("$1")', parameters: [{ name: 'UTF8十六进制', type: 'wideString', description: hexDecodeArg}], returnType: 'wideString', example: '编码_UTF8转文本("E4BDA0E5A5BD")' },
@@ -230,7 +231,11 @@ const encodingModule = createStandardModule({
     { name: '编码_URL编码', signature: '编码_URL编码(文本)', description: '按 UTF-8 对 URL 参数内容进行百分号编码。', insertText: '编码_URL编码("$1")', parameters: [{ name: '文本', type: 'wideString', description: '要编码的源文本；字母、数字和 - _ . ~ 保持不变，其余字节按 UTF-8 做百分号编码。'}], returnType: 'wideString' },
     { name: '编码_URL解码', signature: '编码_URL解码(文本)', description: '解码 URL 百分号编码和加号空格。', insertText: '编码_URL解码("$1")', parameters: [{ name: '文本', type: 'wideString', description: '已百分号编码的文本；加号会还原为空格，百分号之后不是两位合法十六进制时返回空文本。'}], returnType: 'wideString' },
     { name: '编码_HTML转义', signature: '编码_HTML转义(文本)', description: '转义 HTML 中的与号、尖括号、引号和单引号。', insertText: '编码_HTML转义("$1")', parameters: [{ name: '文本', type: 'wideString', description: '要转义的源文本；与号、尖括号、双引号和单引号替换为对应实体。'}], returnType: 'wideString' },
-    { name: '编码_HTML反转义', signature: '编码_HTML反转义(文本)', description: '还原本模块支持的常用 HTML 实体。', insertText: '编码_HTML反转义("$1")', parameters: [{ name: '文本', type: 'wideString', description: '要还原的文本，仅处理与号、lt、gt、quot、#39 五种实体。'}], returnType: 'wideString' }
+    { name: '编码_HTML反转义', signature: '编码_HTML反转义(文本)', description: '还原本模块支持的常用 HTML 实体。', insertText: '编码_HTML反转义("$1")', parameters: [{ name: '文本', type: 'wideString', description: '要还原的文本，仅处理与号、lt、gt、quot、#39 五种实体。'}], returnType: 'wideString' },
+    { name: '编码_Base32编码', signature: '编码_Base32编码(数据)', description: '把字节集按 RFC 4648 标准字母表编码为 Base32 文本：输出为大写 A-Z 与 2-7，不足 5 字节的尾组按 1/2/3/4 字节分别补 6/4/3/1 个等号；空字节集返回空文本。与 编码_Base32解码 互为逆运算。', insertText: '编码_Base32编码($1)', parameters: [{ name: '数据', type: 'bytes', description: '要编码的原始字节集，例如 编码_文本转字节集 的结果；空字节集返回空文本。'}], returnType: 'wideString', example: '编码_Base32编码(编码_文本转字节集("Hello World", "UTF-8"))' },
+    { name: '编码_Base32解码', signature: '编码_Base32解码(Base32文本)', description: '把 Base32 文本解码为字节集。容忍大小写、空格/制表/换行等空白与连字符 -，末尾补齐等号可以省略；格式非法时返回空字节集，中文原因用 编码_取错误 查看（每次调用都先清空旧错误，成功时保持为空）。', insertText: '编码_Base32解码("$1")', parameters: [{ name: 'Base32文本', type: 'wideString', description: '待解码的 Base32 文本，字母表为 A-Z、a-z、2-7；允许夹带空白与连字符，等号只能出现在末尾补齐位置。含非法字符、等号出现在中间，或去掉空白、连字符和等号后的字符数除以 8 余 1、3、6 时返回空字节集并经 编码_取错误 说明原因；空文本返回空字节集且不报错，末尾不足 8 比特的残余位直接忽略。'}], returnType: 'bytes', example: '调试输出(编码_字节集转文本(编码_Base32解码("JBSWY3DPEBLW64TMMQ======"), "UTF-8"))' },
+    { name: '编码_是否Base32', signature: '编码_是否Base32(文本)', description: '按 编码_Base32解码 的同一套规则校验文本是否为合法的 Base32 形态（常用于校验密钥文本）：容忍大小写、空白、连字符与末尾等号可省，合法返回真，否则返回假。只做校验，不产生字节集，也不写入 编码_取错误。', insertText: '编码_是否Base32("$1")', parameters: [{ name: '文本', type: 'wideString', description: '要校验的文本；只允许 A-Z、a-z、2-7、空白、连字符和末尾等号，去掉空白、连字符和等号后为空或字符数除以 8 的余数为 1、3、6 时返回假。'}], returnType: 'bool', example: '调试输出(编码_是否Base32("JBSWY3DPEBLW64TMMQ======"))' },
+    { name: '编码_取错误', signature: '编码_取错误()', description: '返回最近一次 编码_Base32解码 失败的中文原因；每次调用 编码_Base32解码 都会先清空旧错误，解码成功时本命令返回空文本。', insertText: '编码_取错误()', returnType: 'wideString' }
   ]
 });
 

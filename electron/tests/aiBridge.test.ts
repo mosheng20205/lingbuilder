@@ -456,6 +456,18 @@ test('AI Bridge shared MCP HTTP authenticates clients, exposes tools, and report
     assert.match(String(client.getInstructions() || ''), /ideVersion 字段即当前 LingBuilder IDE 版本/u, 'instructions 必须说明首项 ideVersion 的语义');
     assert.match(String(client.getInstructions() || ''), /宿主在授权失败时会自动向 IDE 按需换发 Permit/u, 'instructions 必须说明收费门禁登录后按需换发语义');
     assert.match(String(client.getInstructions() || ''), /本机授权代理不可达/u, 'instructions 必须保留收费门禁「代理不可达」的环境指引（原时序语义）');
+    assert.match(String(client.getInstructions() || ''), /哈希_HMAC_SHA1文本\(密钥, 数据\)/u, 'instructions 必须给出 HMAC 文本便捷版调用形态（2026-11-27 ㉕）');
+    assert.match(String(client.getInstructions() || ''), /哈希_取错误\(\)/u, 'instructions 必须说明 HMAC 失败用 哈希_取错误 读中文原因');
+    assert.match(String(client.getInstructions() || ''), /编码_Base32解码\(Base32文本\)/u, 'instructions 必须给出 Base32 解码命令形态与容错口径');
+    assert.match(String(client.getInstructions() || ''), /编码_是否Base32\(文本\)/u, 'instructions 必须给出 Base32 校验命令');
+    assert.match(String(client.getInstructions() || ''), /等待选择器超时：<选择器>/u, 'instructions 必须写明 CDP_等待选择器 超时事件文案');
+    assert.match(String(client.getInstructions() || ''), /页面已导航，等待已中断：…/u, 'instructions 必须写明跨文档导航会打断 CDP 等待');
+    assert.match(String(client.getInstructions() || ''), /等待要放在 CDP_打开网址 的完成处理器里发起/u, 'instructions 必须写明等待的发起时机红线');
+    assert.match(String(client.getInstructions() || ''), /CDP_注入新文档脚本\(页面, 脚本\)/u, 'instructions 必须给出导航前注入的同步命令形态');
+    assert.match(String(client.getInstructions() || ''), /CDP_清除新文档脚本\(页面\)/u, 'instructions 必须给出清除注入命令');
+    assert.match(String(client.getInstructions() || ''), /CDP_置Cookie完整\(连接, CookieJSON, &完成\)/u, 'instructions 必须给出 Cookie 完整属性命令形态');
+    assert.match(String(client.getInstructions() || ''), /\{"成功":n,"失败":m,"错误":\[…\]\}/u, 'instructions 必须写明 Cookie 批量写入的完成事件摘要形态');
+    assert.match(String(client.getInstructions() || ''), /UNISP_NAME_W 触发 C2664/u, 'instructions 必须说明 IMAP/POP3 编译失败已修复');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.workspace.list')?.description || ''), /workspaceRoot/u, 'workspace.list 工具描述必须声明首项含工作区根绝对路径');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.workspace.list')?.description || ''), /projects\[\]/u, 'workspace.list 工具描述必须声明首项 projects[] 项目注册表视图（外部 AI 项目消歧）');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.edit.propose')?.description || ''), /必须显式传 projectId/u, 'edit.propose 工具描述必须要求多项目工作区显式传 projectId');

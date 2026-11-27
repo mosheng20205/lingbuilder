@@ -135,14 +135,37 @@ const hashAlgorithms = [
 ] as const;
 
 const hash = createStandardModule({
-  id: 'lingbuilder.crypto.hash', name: '哈希摘要模块', version: '1.1.0', category: '系统', description: '计算文本、字节集和文件的 MD5、SHA-1、SHA-256、SHA-3、SM3、BLAKE2 与 BLAKE3 摘要。', tags: ['安全', '哈希', 'SHA3', 'SM3', 'BLAKE3'],
+  id: 'lingbuilder.crypto.hash', name: '哈希摘要模块', version: '1.2.0', category: '系统', description: '计算文本、字节集和文件的 MD5、SHA-1、SHA-256、SHA-3、SM3、BLAKE2 与 BLAKE3 摘要，并提供 HMAC（SHA1/SHA256/SHA384/SHA512/MD5，Windows CNG）。', tags: ['安全', '哈希', 'SHA3', 'SM3', 'BLAKE3', 'HMAC'],
   commands: [
     ...hashAlgorithms.flatMap(([commandSuffix, displayName, warning]) => [
       command(`哈希_${commandSuffix}文本`, [{ name: '文本', type: 'wideString', description: '按 UTF-8 编码参与摘要计算的文本。' }], 'wideString', `计算 UTF-8 文本的 ${displayName} 大写十六进制摘要。${warning}`, commandSuffix === 'SHA256' ? '哈希_SHA256文本("LingBuilder")' : {}),
       command(`哈希_${commandSuffix}字节集`, [{ name: '数据', type: 'bytes', description: '要参与摘要计算的原始字节集，不做任何编码转换；任意二进制（含非 UTF-8）都用它。' }], 'wideString', `计算字节集的 ${displayName} 大写十六进制摘要。${warning}`),
       command(`哈希_${commandSuffix}文件`, [{ name: '路径', type: 'wideString', description: '要流式读取的文件路径。' }], 'wideString', `流式计算文件的 ${displayName} 大写十六进制摘要。${warning}`)
     ]),
-    command('哈希_安全随机十六进制', [{ name: '字节数', type: 'int', description: '要生成的随机字节数；小于 0 按 0、大于 1048576 按 1048576 处理，输出大写十六进制文本。'}], 'wideString', '使用系统加密随机源生成十六进制文本。')
+    command('哈希_安全随机十六进制', [{ name: '字节数', type: 'int', description: '要生成的随机字节数；小于 0 按 0、大于 1048576 按 1048576 处理，输出大写十六进制文本。'}], 'wideString', '使用系统加密随机源生成十六进制文本。'),
+    // ---------- HMAC 消息认证码（RFC 2104，Windows CNG） ----------
+    command('哈希_HMAC_SHA1', [
+      { name: '密钥', type: 'bytes', description: 'HMAC 密钥的原始字节集，原样参与运算，不做任何编码转换；不能为空字节集，否则返回空字节集并记录中文错误。' },
+      { name: '数据', type: 'bytes', description: '要计算消息认证码的原始字节集，原样参与运算；允许为空字节集（空数据的 HMAC 是合法值）。' }
+    ], 'bytes', '使用 HMAC-SHA1 计算消息认证码，返回原始 MAC 字节集（20 字节），不是十六进制文本；需要显示或拼接时用 字节集_到十六进制文本 转换。密钥为空或计算失败时返回空字节集，原因用 哈希_取错误 读取；密钥长于分组长度（64 字节）时先做一次摘要再参与运算（RFC 2104）。SHA-1 仅用于兼容，不得用于新的安全协议或数字签名。', { example: '调试输出(字节集_到十六进制文本(哈希_HMAC_SHA1(字节集_从文本("Jefe"), 字节集_从文本("what do ya want for nothing?"))))' }),
+    command('哈希_HMAC_SHA256', [
+      { name: '密钥', type: 'bytes', description: 'HMAC 密钥的原始字节集，原样参与运算，不做任何编码转换；不能为空字节集，否则返回空字节集并记录中文错误。' },
+      { name: '数据', type: 'bytes', description: '要计算消息认证码的原始字节集，原样参与运算；允许为空字节集（空数据的 HMAC 是合法值）。' }
+    ], 'bytes', '使用 HMAC-SHA256 计算消息认证码，返回原始 MAC 字节集（32 字节），不是十六进制文本；需要显示或拼接时用 字节集_到十六进制文本 转换。密钥为空或计算失败时返回空字节集，原因用 哈希_取错误 读取；密钥长于分组长度（64 字节）时先做一次摘要再参与运算（RFC 2104）。', { example: '调试输出(字节集_到十六进制文本(哈希_HMAC_SHA256(字节集_从文本("Jefe"), 字节集_从文本("what do ya want for nothing?"))))' }),
+    command('哈希_HMAC_SHA1文本', [
+      { name: '密钥', type: 'wideString', description: 'HMAC 密钥文本，按 UTF-8 编码后参与运算；空文本视为空密钥，返回空文本并记录中文错误。' },
+      { name: '数据', type: 'wideString', description: '要计算消息认证码的文本，按 UTF-8 编码后参与运算；允许为空文本。' }
+    ], 'wideString', '使用 HMAC-SHA1 计算文本的消息认证码：密钥与数据都按 UTF-8 编码参与运算，返回大写十六进制文本（40 个字符）。密钥为空或计算失败时返回空文本，原因用 哈希_取错误 读取；密钥 UTF-8 编码长于 64 字节时先做一次摘要再参与运算（RFC 2104）。SHA-1 仅用于兼容，不得用于新的安全协议或数字签名。', { example: '哈希_HMAC_SHA1文本("Jefe", "what do ya want for nothing?")' }),
+    command('哈希_HMAC_SHA256文本', [
+      { name: '密钥', type: 'wideString', description: 'HMAC 密钥文本，按 UTF-8 编码后参与运算；空文本视为空密钥，返回空文本并记录中文错误。' },
+      { name: '数据', type: 'wideString', description: '要计算消息认证码的文本，按 UTF-8 编码后参与运算；允许为空文本。' }
+    ], 'wideString', '使用 HMAC-SHA256 计算文本的消息认证码：密钥与数据都按 UTF-8 编码参与运算，返回大写十六进制文本（64 个字符）。密钥为空或计算失败时返回空文本，原因用 哈希_取错误 读取；密钥 UTF-8 编码长于 64 字节时先做一次摘要再参与运算（RFC 2104）。', { example: '哈希_HMAC_SHA256文本("Jefe", "what do ya want for nothing?")' }),
+    command('哈希_HMAC', [
+      { name: '算法', type: 'wideString', description: 'HMAC 摘要算法名称，可取 SHA1、SHA256、SHA384、SHA512、MD5；忽略大小写、连字符、下划线与空白（如 sha-256 等价于 SHA256）。其它名称返回空字节集并记录中文错误。' },
+      { name: '密钥', type: 'bytes', description: 'HMAC 密钥的原始字节集，原样参与运算，不做任何编码转换；不能为空字节集，否则返回空字节集并记录中文错误。' },
+      { name: '数据', type: 'bytes', description: '要计算消息认证码的原始字节集，原样参与运算；允许为空字节集（空数据的 HMAC 是合法值）。' }
+    ], 'bytes', '按指定的摘要算法计算消息认证码（RFC 2104），返回原始 MAC 字节集（SHA1 为 20 字节、SHA256 为 32 字节、SHA384 为 48 字节、SHA512 为 64 字节、MD5 为 16 字节），不是十六进制文本。密钥为空、算法不支持或计算失败时返回空字节集，原因用 哈希_取错误 读取；密钥长于分组长度（SHA384/SHA512 为 128 字节，其余为 64 字节）时先做一次摘要再参与运算。固定算法请优先用 哈希_HMAC_SHA1 或 哈希_HMAC_SHA256；MD5 与 SHA-1 仅用于兼容，不得用于新的安全协议或数字签名。', { example: '调试输出(字节集_到十六进制文本(哈希_HMAC("SHA512", 字节集_从文本("Jefe"), 字节集_从文本("what do ya want for nothing?"))))' }),
+    command('哈希_取错误', [], 'wideString', '读取最近一次 HMAC 命令失败的中文错误；成功或尚未调用时为空文本。')
   ]
 });
 

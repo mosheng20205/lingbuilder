@@ -14,7 +14,7 @@
       "background": "#0F172A",
       "titleBarBackground": "#111827",
       "titleBarForeground": "#F8FAFC",
-      "description": "逐条覆盖 22 条模块命令。",
+      "description": "逐条覆盖 28 条模块命令。",
       "designerBackend": "win32",
       "openPlacement": "center",
       "resizable": true,
@@ -121,7 +121,7 @@
           "name": "命令分组选项卡"
         },
         {
-          "content": "命令 1–11：哈希_MD5文本 至 哈希_SHA3_256字节集",
+          "content": "命令 1–14：哈希_MD5文本 至 哈希_SM3字节集",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -143,7 +143,7 @@
           "containerSlot": "group-01"
         },
         {
-          "content": "本页覆盖 11 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 14 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -190,7 +190,7 @@
           }
         },
         {
-          "content": "命令 12–22：哈希_SHA3_256文件 至 哈希_安全随机十六进制",
+          "content": "命令 15–28：哈希_SM3文件 至 哈希_取错误",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -212,7 +212,7 @@
           "containerSlot": "group-02"
         },
         {
-          "content": "本页覆盖 11 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 14 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -256,6 +256,31 @@
           "containerSlot": "group-02",
           "events": {
             "Click": "_运行第02组_被单击"
+          }
+        },
+        {
+          "content": "HMAC 演示（RFC 4231 测试向量）",
+          "x": 400,
+          "y": 420,
+          "width": 460,
+          "height": 44,
+          "fontSize": 12,
+          "fontFamily": "Microsoft YaHei UI",
+          "fontBold": false,
+          "fontItalic": false,
+          "fontUnderline": false,
+          "background": "#065F46",
+          "foreground": "#FFFFFF",
+          "isEnabled": true,
+          "visibility": "Visible",
+          "properties": {},
+          "id": "hash-hmac-demo",
+          "type": "Button",
+          "name": "HMAC 演示",
+          "parentId": "tabs",
+          "containerSlot": "group-02",
+          "events": {
+            "Click": "_HMAC演示_被单击"
           }
         }
       ]

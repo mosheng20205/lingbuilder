@@ -14,7 +14,7 @@
       "background": "#0F172A",
       "titleBarBackground": "#111827",
       "titleBarForeground": "#F8FAFC",
-      "description": "逐条覆盖 161 条模块命令。",
+      "description": "逐条覆盖 169 条模块命令。",
       "designerBackend": "win32",
       "openPlacement": "center",
       "resizable": true,
@@ -156,7 +156,7 @@
           "name": "命令分组选项卡"
         },
         {
-          "content": "命令 1–18：CDP_连接 至 CDP_取页面HTML",
+          "content": "命令 1–19：CDP_连接 至 CDP_打开网址",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -178,7 +178,7 @@
           "containerSlot": "group-01"
         },
         {
-          "content": "本页覆盖 18 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 19 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -225,7 +225,7 @@
           }
         },
         {
-          "content": "命令 19–36：CDP_打开网址 至 CDP_按键",
+          "content": "命令 20–38：CDP_刷新页面 至 CDP_鼠标滚轮",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -247,7 +247,7 @@
           "containerSlot": "group-02"
         },
         {
-          "content": "本页覆盖 18 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 19 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -294,7 +294,7 @@
           }
         },
         {
-          "content": "命令 37–54：CDP_组合键 至 CDP_拦截继续",
+          "content": "命令 39–57：CDP_按键 至 CDP_设置命令超时",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -316,7 +316,7 @@
           "containerSlot": "group-03"
         },
         {
-          "content": "本页覆盖 18 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 19 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -363,7 +363,7 @@
           }
         },
         {
-          "content": "命令 55–72：CDP_拦截改写 至 CDP_设置语言",
+          "content": "命令 58–76：CDP_拦截开始 至 CDP_设置UserAgent",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -385,7 +385,7 @@
           "containerSlot": "group-04"
         },
         {
-          "content": "本页覆盖 18 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 19 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -432,7 +432,7 @@
           }
         },
         {
-          "content": "命令 73–90：CDP_设置暗色模式 至 CDP_会话执行脚本",
+          "content": "命令 77–95：CDP_设置触摸 至 CDP_枚举目标JSON",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -454,7 +454,7 @@
           "containerSlot": "group-05"
         },
         {
-          "content": "本页覆盖 18 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 19 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -501,7 +501,7 @@
           }
         },
         {
-          "content": "命令 91–108：CDP_取目标JSON 至 CDP_取当前调用帧",
+          "content": "命令 96–114：CDP_附加目标 至 CDP_调试单步",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -523,7 +523,7 @@
           "containerSlot": "group-06"
         },
         {
-          "content": "本页覆盖 18 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 19 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -570,7 +570,7 @@
           }
         },
         {
-          "content": "命令 109–126：CDP_取调用帧JSON 至 CDP_开始堆快照",
+          "content": "命令 115–133：CDP_取当前调用帧数量 至 CDP_取回放状态",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -592,7 +592,7 @@
           "containerSlot": "group-07"
         },
         {
-          "content": "本页覆盖 18 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 19 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -639,7 +639,7 @@
           }
         },
         {
-          "content": "命令 127–144：CDP_开始追踪 至 CDP_取当前证书错误",
+          "content": "命令 134–152：CDP_开始堆快照 至 CDP_取当前证书错误",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -661,7 +661,7 @@
           "containerSlot": "group-08"
         },
         {
-          "content": "本页覆盖 18 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 19 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,
@@ -708,7 +708,7 @@
           }
         },
         {
-          "content": "命令 145–161：CDP_取当前事件类型 至 CDP_取当前页面",
+          "content": "命令 153–169：CDP_取当前事件类型 至 CDP_取当前页面",
           "x": 58,
           "y": 174,
           "width": 980,

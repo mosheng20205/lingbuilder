@@ -260,6 +260,27 @@ const specs: CdpClientCommandSpec[] = [
     returnType: 'bool', returnLabel: '逻辑型', category: '脚本',
     insertText: 'CDP_执行脚本($1, "${2:document.title}", &${3:执行完成})'
   },
+  // ===== 阶段 4：导航前脚本注入 =====
+  {
+    name: 'CDP_注入新文档脚本', signature: 'CDP_注入新文档脚本(页面, 脚本)',
+    description: '注册导航前注入脚本（Page.addScriptToEvaluateOnNewDocument）：之后该页面每个新文档创建时（页面自身脚本执行之前）自动运行这段 JavaScript。同步等待浏览器确认后返回脚本标识（可用 CDP_清除新文档脚本 一次性清除）。注入按页面保存、在导航之间复用：注册后调用 CDP_打开网址 打开的每个页面都会先运行该脚本；不会在当前已加载的文档里执行。页面或连接无效、脚本为空、浏览器未在限时内确认时返回空文本，原因用 CDP_取最后错误 读取。',
+    parameters: [parameter('页面', 'CDP页面', '受管页面句柄（CDP_附加页面/新建页面 返回）。'), parameter('脚本', 'wideString', '要在每个新文档开头执行的 JavaScript 源码。')],
+    returnType: 'wideString', returnLabel: '文本型', category: '脚本',
+    insertText: 'CDP_注入新文档脚本($1, "${2:window.__lingbuilderInjected = true;}")'
+  },
+  {
+    name: 'CDP_清除新文档脚本', signature: 'CDP_清除新文档脚本(页面)',
+    description: '清除该页面通过 CDP_注入新文档脚本 或 CDP_注入新文档脚本完成 登记的全部导航前注入（Page.removeScriptToEvaluateOnNewDocument）；没有已登记注入时也返回真。页面关闭或断开连接时注入随页面会话自动失效。',
+    parameters: [parameter('页面', 'CDP页面', '受管页面句柄（CDP_附加页面/新建页面 返回）。')],
+    returnType: 'bool', returnLabel: '逻辑型', category: '脚本'
+  },
+  {
+    name: 'CDP_注入新文档脚本完成', signature: 'CDP_注入新文档脚本完成(页面, 脚本, 完成处理器)',
+    description: 'CDP_注入新文档脚本 的完成处理器形态：注册导航前注入后立即返回真，浏览器确认后触发完成处理器，事件类型为“命令完成”、事件文本为脚本标识（可用 CDP_清除新文档脚本 一次性清除）；失败为“命令失败”、事件文本为中文原因。注入对后续 CDP_打开网址 等导航生效，不会在当前已加载的文档里执行。',
+    parameters: [parameter('页面', 'CDP页面', '受管页面句柄（CDP_附加页面/新建页面 返回）。'), parameter('脚本', 'wideString', '要在每个新文档开头执行的 JavaScript 源码。'), handlerParameter('完成处理器', '必须使用 &处理器名；注入完成或失败时在 UI 线程执行，用 CDP_取当前事件文本 读取脚本标识。')],
+    returnType: 'bool', returnLabel: '逻辑型', category: '脚本',
+    insertText: 'CDP_注入新文档脚本完成($1, "${2:window.__lingbuilderInjected = true;}", &${3:注入完成})'
+  },
   // 元素操作
   {
     name: 'CDP_查询元素', signature: 'CDP_查询元素(页面, 选择器)', description: '按 CSS 选择器创建元素引用；元素有效性在后续元素命令执行时校验，页面导航或元素移除后操作会返回中文错误。',
@@ -356,6 +377,21 @@ const specs: CdpClientCommandSpec[] = [
     name: 'CDP_置Cookie', signature: 'CDP_置Cookie(连接, 名称, 值, 网址, 完成处理器)', description: '为指定网址写入一个 Cookie。',
     parameters: [parameter('连接', 'CDP连接'), parameter('名称', 'wideString'), parameter('值', 'wideString'), parameter('网址', 'wideString'), handlerParameter('完成处理器', '必须使用 &处理器名；完成或失败时在 UI 线程执行。')],
     returnType: 'bool', returnLabel: '逻辑型', category: '网络'
+  },
+  // ===== 阶段 4：Cookie 完整属性写入 =====
+  {
+    name: 'CDP_置Cookie完整', signature: 'CDP_置Cookie完整(连接, CookieJSON, 完成处理器)',
+    description: '按完整属性写入 Cookie：CookieJSON 是单个 Cookie 对象（也接受对象数组），如 [{"name":"k","value":"v","domain":"example.com","path":"/","secure":true}]。每条必填 name 与 value（都必须是文本），且必须提供 url 或 domain 二者之一（同时提供时以 domain+path 为准、忽略 url）；可选 path、expires（Unix 秒数，或 ISO8601 时间文本如 2027-01-01T00:00:00Z，不带时区按 UTC；浏览器会把过期时间钳制在“当前时间 + 400 天”以内）、secure、httpOnly、sameSite、priority、sameParty、sourceScheme、sourcePort、partitionKey 等字段原样交给浏览器校验。写入结果经完成处理器通知：事件文本为 {"成功":n,"失败":m,"错误":[…]} 摘要，至少一条成功时事件类型为“命令完成”，全部失败时为“命令失败”（事件文本、详情、错误均为该摘要）。连接无效、没有活动页面会话或 CookieJSON 不合法时立即返回假，原因用 CDP_取最后错误 读取。Cookie 属于敏感数据，不得写入日志或分享包。',
+    parameters: [parameter('连接', 'CDP连接', 'CDP_连接 返回的受管连接 ID；断开后失效。'), parameter('CookieJSON', 'wideString', 'Cookie JSON 对象文本（必含 name、value，并提供 url 或 domain）。'), handlerParameter('完成处理器', '必须使用 &处理器名；写入完成或失败时在 UI 线程执行，用 CDP_取当前事件文本 读取摘要。')],
+    returnType: 'bool', returnLabel: '逻辑型', category: '网络',
+    insertText: 'CDP_置Cookie完整($1, "${2:[{\\"name\\":\\"k\\",\\"value\\":\\"v\\",\\"domain\\":\\"example.com\\",\\"path\\":\\"/\\",\\"secure\\":true}]}", &${3:Cookie写入完成})'
+  },
+  {
+    name: 'CDP_批量置Cookie', signature: 'CDP_批量置Cookie(连接, CookieJSON, 完成处理器)',
+    description: '批量写入多个 Cookie：CookieJSON 是 Cookie 对象数组（也接受单个对象），逐条串行发送，单条失败不影响其它条目。每条必填 name 与 value（都必须是文本），且必须提供 url 或 domain 二者之一（同时提供时以 domain+path 为准、忽略 url）；可选 path、expires（Unix 秒数，或 ISO8601 时间文本，不带时区按 UTC；浏览器会把过期时间钳制在“当前时间 + 400 天”以内）、secure、httpOnly、sameSite、priority、sameParty、sourceScheme、sourcePort、partitionKey 等字段原样交给浏览器校验。全部结束后触发一次完成处理器，事件文本为 {"成功":n,"失败":m,"错误":[…]} 摘要（错误逐条写明“第 N 条”与原因）；至少一条成功时事件类型为“命令完成”，全部失败时为“命令失败”（事件文本、详情、错误均为该摘要）。连接无效、没有活动页面会话或 CookieJSON 不合法（空、非 JSON、不是对象/数组、空数组）时立即返回假，原因用 CDP_取最后错误 读取。Cookie 属于敏感数据，不得写入日志或分享包。',
+    parameters: [parameter('连接', 'CDP连接', 'CDP_连接 返回的受管连接 ID；断开后失效。'), parameter('CookieJSON', 'wideString', 'Cookie 对象数组文本；每条必含 name、value，并提供 url 或 domain。'), handlerParameter('完成处理器', '必须使用 &处理器名；全部写入结束或失败时在 UI 线程执行，用 CDP_取当前事件文本 读取摘要。')],
+    returnType: 'bool', returnLabel: '逻辑型', category: '网络',
+    insertText: 'CDP_批量置Cookie($1, "${2:[{\\"name\\":\\"k1\\",\\"value\\":\\"v1\\",\\"domain\\":\\"example.com\\"},{\\"name\\":\\"k2\\",\\"value\\":\\"v2\\",\\"url\\":\\"https://example.com/\\"}]}", &${3:Cookie写入完成})'
   },
   {
     name: 'CDP_删除Cookie', signature: 'CDP_删除Cookie(连接, 名称, 网址, 完成处理器)', description: '删除指定网址下同名 Cookie。',
@@ -494,6 +530,28 @@ const specs: CdpClientCommandSpec[] = [
     parameters: [parameter('页面', 'CDP页面'), parameter('事件类型', 'int', '0=load，1=DOMContentLoaded，2=networkIdle，3=networkAlmostIdle。'), parameter('超时秒', 'int', '1 到 600。'), handlerParameter('完成处理器', '必须使用 &处理器名；完成或超时时在 UI 线程执行。')],
     returnType: 'bool', returnLabel: '逻辑型', category: '导航',
     insertText: 'CDP_等待加载($1, 2, 30, &${2:等待完成})'
+  },
+  // ===== 阶段 4：选择器/脚本/元素等待（非阻塞轮询） =====
+  {
+    name: 'CDP_等待选择器', signature: 'CDP_等待选择器(页面, 选择器, 超时秒, 完成处理器)',
+    description: '等待页面出现匹配 CSS 选择器的元素（非阻塞：立即返回真，每 150 毫秒轮询一次，结果经完成处理器回投 UI 线程）。命中时事件类型为“命令完成”、事件文本为匹配到的元素数量（如 1）；超时为“命令失败”、事件文本为“等待选择器超时：<选择器>”。页面发生跨文档导航（含调用 CDP_打开网址、CDP_刷新页面、CDP_后退页面、CDP_前进页面）或被关闭时等待立即以“命令失败”中断，同文档导航（pushState、改 hash）不打断。',
+    parameters: [parameter('页面', 'CDP页面', '受管页面句柄（CDP_附加页面/新建页面 返回）。'), parameter('选择器', 'wideString', '要等待的 CSS 选择器，如 "#submit"。'), parameter('超时秒', 'int', '等待上限，1 到 600 秒。'), handlerParameter('完成处理器', '必须使用 &处理器名；命中、超时或被中断时在 UI 线程执行，用 CDP_取当前事件类型 判断结果。')],
+    returnType: 'bool', returnLabel: '逻辑型', category: '元素',
+    insertText: 'CDP_等待选择器($1, "${2:#submit}", 10, &${3:等待完成})'
+  },
+  {
+    name: 'CDP_等待脚本为真', signature: 'CDP_等待脚本为真(页面, 脚本, 超时秒, 完成处理器)',
+    description: '等待页面脚本返回真值（非阻塞：立即返回真，每 150 毫秒执行一次脚本，结果经完成处理器回投 UI 线程）。脚本必须同步返回值（不支持 Promise）；返回 true、非零数字、非空文本或对象/数组即命中，事件类型为“命令完成”、事件文本为返回值文本（逻辑型显示为 真/假，对象与数组显示为 JSON）；null、undefined、0、空文本为假，继续等待。超时为“命令失败”、事件文本为“等待脚本为真超时：脚本在规定时间内没有返回真值”，期间脚本抛过异常时追加最后一次异常。页面发生跨文档导航或被关闭时等待立即中断，同文档导航不打断。',
+    parameters: [parameter('页面', 'CDP页面', '受管页面句柄（CDP_附加页面/新建页面 返回）。'), parameter('脚本', 'wideString', '返回真值的 JavaScript 表达式，如 document.readyState === "complete"。'), parameter('超时秒', 'int', '等待上限，1 到 600 秒。'), handlerParameter('完成处理器', '必须使用 &处理器名；命中、超时或被中断时在 UI 线程执行，用 CDP_取当前事件类型 判断结果。')],
+    returnType: 'bool', returnLabel: '逻辑型', category: '脚本',
+    insertText: 'CDP_等待脚本为真($1, "${2:document.readyState === \\"complete\\"}", 10, &${3:等待完成})'
+  },
+  {
+    name: 'CDP_等待元素可用', signature: 'CDP_等待元素可用(元素, 超时秒, 完成处理器)',
+    description: '等待元素变为可用——存在、可见（在布局中占位且未隐藏）且未禁用（无 disabled 属性、aria-disabled 不是 true）（非阻塞：立即返回真，每 150 毫秒轮询一次，结果经完成处理器回投 UI 线程）。可用时事件类型为“命令完成”、事件文本为该元素的选择器；超时为“命令失败”、事件文本为“等待元素可用超时：<选择器>”。页面发生跨文档导航或被关闭时等待立即中断，同文档导航不打断。',
+    parameters: [parameter('元素', 'CDP元素', 'CDP_查询元素 返回的受管元素引用；页面导航后失效。'), parameter('超时秒', 'int', '等待上限，1 到 600 秒。'), handlerParameter('完成处理器', '必须使用 &处理器名；可用、超时或被中断时在 UI 线程执行，用 CDP_取当前事件类型 判断结果。')],
+    returnType: 'bool', returnLabel: '逻辑型', category: '元素',
+    insertText: 'CDP_等待元素可用($1, 10, &${2:等待完成})'
   },
   // ===== 阶段 2：设备与网络仿真 =====
   {
@@ -846,6 +904,44 @@ function contribution(spec: CdpClientCommandSpec): ModuleCommandContribution {
   };
 }
 
+// 把补全片段里的 ${N:默认值} 占位符还原成默认值。默认值可以含花括号（如 JSON 数组），
+// 必须按花括号配对寻找占位符结尾，否则会在 JSON 的第一个 "}" 处被截断、派生出残缺的示例。
+function resolveSnippetDefaults(insertText: string): string {
+  let output = '';
+  let index = 0;
+  while (index < insertText.length) {
+    const open = insertText.indexOf('${', index);
+    if (open < 0) {
+      output += insertText.slice(index);
+      break;
+    }
+    output += insertText.slice(index, open);
+    const match = /^\$\{(\d+):/u.exec(insertText.slice(open));
+    if (!match) {
+      output += insertText.slice(open, open + 2);
+      index = open + 2;
+      continue;
+    }
+    const bodyStart = open + match[0].length;
+    let depth = 1;
+    let cursor = bodyStart;
+    while (cursor < insertText.length && depth > 0) {
+      const character = insertText[cursor];
+      if (character === '{') depth += 1;
+      else if (character === '}') depth -= 1;
+      cursor += 1;
+    }
+    if (depth > 0) {
+      // 占位符未闭合：其余原文保留。
+      output += insertText.slice(open);
+      break;
+    }
+    output += insertText.slice(bodyStart, cursor - 1);
+    index = cursor;
+  }
+  return output;
+}
+
 function binding(spec: CdpClientCommandSpec): ModuleCommandBinding {
   return {
     command: spec.name,
@@ -853,7 +949,7 @@ function binding(spec: CdpClientCommandSpec): ModuleCommandBinding {
     parameters: spec.parameters,
     returnType: spec.returnType,
     encoding: spec.parameters.some(item => item.type === 'wideString' || item.type === 'handler') || spec.returnType === 'wideString' ? 'wide' : 'raw',
-    example: spec.insertText?.replace(/\$\{\d+:([^}]*)\}/gu, '$1').replace(/\$\d+/gu, '示例值') || `${spec.name}()`,
+    example: (spec.insertText ? resolveSnippetDefaults(spec.insertText) : '').replace(/\$\d+/gu, '示例值') || `${spec.name}()`,
     description: spec.description
   };
 }
@@ -874,13 +970,13 @@ export const CDP_CLIENT_MODULE: LingBuilderModuleManifest = {
   schemaVersion: 2,
   id: CDP_CLIENT_MODULE_ID,
   name: 'CDP 客户端模块',
-  version: '3.1.0',
+  version: '3.2.0',
   minLingBuilderVersion: '0.6.0',
   category: '网络',
-  description: '提供 Chrome DevTools Protocol 受管客户端：多连接多调试端口并存、页面与 Target/Session flatten 路由、OOPIF/Worker、Runtime binding、Debugger、性能长任务（堆快照/追踪/CPU 分析/精确覆盖率）、画面串流、请求拦截、严格证书裁决，以及自动化录制与确定性回放执行器。',
+  description: '提供 Chrome DevTools Protocol 受管客户端：多连接多调试端口并存、页面与 Target/Session flatten 路由、OOPIF/Worker、Runtime binding、Debugger、性能长任务（堆快照/追踪/CPU 分析/精确覆盖率）、画面串流、请求拦截、严格证书裁决、自动化录制与确定性回放执行器，以及等待类命令、导航前脚本注入与 Cookie 完整属性写入。',
   author: 'LingBuilder',
   license: 'LingBuilder Built-in Module License',
-  tags: ['内置', '网络', 'CDP', 'Chrome DevTools Protocol', '浏览器自动化', '多连接', '请求拦截', 'WebSocket', '截图', '仿真', '性能分析', '串流', '录制回放'],
+  tags: ['内置', '网络', 'CDP', 'Chrome DevTools Protocol', '浏览器自动化', '多连接', '请求拦截', 'WebSocket', '截图', '仿真', '性能分析', '串流', '录制回放', '等待', '脚本注入', 'Cookie'],
   contributes: {
     commands: specs.map(contribution),
     types: [
@@ -916,7 +1012,7 @@ export const CDP_CLIENT_MODULE: LingBuilderModuleManifest = {
         description: '录制页面操作为版本化 JSON，加载后在页面上确定性重放；长任务输出 JSON 文件。'
       }
     ],
-    docs: [{ title: 'CDP 客户端模块 3.1 使用说明', path: 'docs/modules/cdp-client/README.md' }]
+    docs: [{ title: 'CDP 客户端模块 3.2 使用说明', path: 'docs/modules/cdp-client/README.md' }]
   },
   targets: [
     {

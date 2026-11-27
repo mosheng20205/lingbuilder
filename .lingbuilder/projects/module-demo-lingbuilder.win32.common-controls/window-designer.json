@@ -70,7 +70,7 @@
       "background": "#0F172A",
       "titleBarBackground": "#111827",
       "titleBarForeground": "#F8FAFC",
-      "description": "逐条覆盖 633 条模块命令。",
+      "description": "逐条覆盖 636 条模块命令。",
       "designerBackend": "win32",
       "openPlacement": "center",
       "resizable": true,
@@ -917,7 +917,7 @@
           }
         },
         {
-          "content": "命令 531–583：表格_添加列按钮 至 表格_重做",
+          "content": "命令 531–583：表格_添加列按钮 至 表格_取勾选行键",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -986,7 +986,7 @@
           }
         },
         {
-          "content": "命令 584–633：表格_设置排序 至 富文本框_取RTF文本",
+          "content": "命令 584–636：表格_删除勾选行 至 富文本框_取RTF文本",
           "x": 58,
           "y": 174,
           "width": 980,
@@ -1008,7 +1008,7 @@
           "containerSlot": "group-12"
         },
         {
-          "content": "本页覆盖 50 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
+          "content": "本页覆盖 53 条命令。完整签名、功能、参数、返回值和调用位于 MainWindow.lcpp 与模块命令清单.json。",
           "x": 58,
           "y": 274,
           "width": 980,

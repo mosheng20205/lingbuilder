@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-29T04:39:53.553Z",
+  "generatedAt": "2026-11-27T12:16:16.808Z",
   "modules": [
     {
       "moduleId": "lingbuilder.advanced.assembly",
@@ -114,13 +114,13 @@
       "moduleId": "lingbuilder.cdp.client",
       "moduleName": "CDP 客户端模块",
       "projectId": "module-demo-lingbuilder.cdp.client",
-      "commandCount": 161,
+      "commandCount": 169,
       "controlCount": 0,
       "groupCount": 9,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.cdp.client/src",
       "packageName": "CDP客户端模块完整演示.lcpppkg",
-      "packageBytes": 52485
+      "packageBytes": 59013
     },
     {
       "moduleId": "lingbuilder.cef3.automation",
@@ -330,13 +330,13 @@
       "moduleId": "lingbuilder.crypto.hash",
       "moduleName": "哈希摘要模块",
       "projectId": "module-demo-lingbuilder.crypto.hash",
-      "commandCount": 22,
+      "commandCount": 28,
       "controlCount": 0,
       "groupCount": 2,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.crypto.hash/src",
       "packageName": "哈希摘要模块完整演示.lcpppkg",
-      "packageBytes": 6449756
+      "packageBytes": 6452496
     },
     {
       "moduleId": "lingbuilder.crypto.password",
@@ -840,7 +840,7 @@
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.net.imap/src",
       "packageName": "IMAP邮件接收模块完整演示.lcpppkg",
-      "packageBytes": 11379
+      "packageBytes": 11388
     },
     {
       "moduleId": "lingbuilder.net.mail",
@@ -864,7 +864,7 @@
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.net.pop3/src",
       "packageName": "邮件接收模块完整演示.lcpppkg",
-      "packageBytes": 11675
+      "packageBytes": 11673
     },
     {
       "moduleId": "lingbuilder.net.tcp",
@@ -1074,13 +1074,13 @@
       "moduleId": "lingbuilder.std.encoding",
       "moduleName": "编码转换模块",
       "projectId": "module-demo-lingbuilder.std.encoding",
-      "commandCount": 32,
+      "commandCount": 36,
       "controlCount": 0,
       "groupCount": 2,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.std.encoding/src",
       "packageName": "编码转换模块完整演示.lcpppkg",
-      "packageBytes": 15083
+      "packageBytes": 17265
     },
     {
       "moduleId": "lingbuilder.std.lunar",
@@ -1290,13 +1290,13 @@
       "moduleId": "lingbuilder.win32.common-controls",
       "moduleName": "Win32高级控件模块",
       "projectId": "module-demo-lingbuilder.win32.common-controls",
-      "commandCount": 633,
+      "commandCount": 636,
       "controlCount": 26,
       "groupCount": 12,
       "builtin": true,
       "sourceRoot": "examples/module-demos/lingbuilder.win32.common-controls/src",
       "packageName": "Win32高级控件模块完整演示.lcpppkg",
-      "packageBytes": 90136
+      "packageBytes": 91019
     },
     {
       "moduleId": "lingbuilder.win32.menu",
