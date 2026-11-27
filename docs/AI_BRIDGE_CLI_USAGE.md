@@ -204,6 +204,7 @@ stdio 形式（客户端自动拉起，无需 Token）：
 | 工具名 | 说明 |
 | --- | --- |
 | `lingbuilder.workspace.list` | 列出工作区文件树；首项是合成的 workspace 根条目，带 `workspaceRoot`（工作区根绝对路径）与 `ideVersion`（LingBuilder IDE 版本），AI 动手前先读它自省工作区。 |
+| `lingbuilder.workspace.open` | 为指定工作区打开一个新的独立 IDE 窗口（`workspacePath`=本机绝对路径，也接受 `.lbsln`/工作区文件取所在目录；路径不存在报错、不静默建目录）。只开新窗口、绝不关闭现有进程；preview 权限需 `approved=true`，仅 Windows。 |
 | `lingbuilder.file.read` | 读取工作区文本文件。 |
 | `lingbuilder.file.search` | 搜索工作区文本。 |
 | `lingbuilder.lingcpp.diagnostics` | 获取 `.lcpp` 诊断；传 `projectId` 自动加载工作区设计器模型校验控件引用，响应带 `designerContext` 说明校验覆盖范围。 |
@@ -226,6 +227,8 @@ stdio 形式（客户端自动拉起，无需 Token）：
 | `lingbuilder.module.pack` | 把校验通过的模块目录打包为 `.lingbuilder/module-packages/*.lbmod`，受权限模式控制。 |
 | `lingbuilder.module.installPreview` | 预览模块包（解压校验，不安装），返回 `previewId` 与诊断。 |
 | `lingbuilder.module.install` | 安装已预览的模块包并可启用到项目；必须传 `previewId`，受权限模式控制。 |
+| `lingbuilder.project.importImage` | 把本机图片复制进项目 assets 目录（`projectId`+`sourcePath`），preview 权限需 `approved=true`；响应 `relativePath` 可直接填设计器图片属性。 |
+| `lingbuilder.installer.export` | 把项目构建产物打包为 NSIS 安装程序（先内部构建一次），DLL 项目中文拒绝；可选版本号/图标/捆绑 VC++ 运行库/安装目录策略。 |
 
 模块端到端推荐链路：`module.scaffold`（可选，骨架参考）→ `module.writeFiles`（完整文件）→ `module.validate` → `module.pack` → `module.installPreview` → `module.install`（`preview` 权限下写操作需 `approved=true`；安装必须先预览）。
 
@@ -303,7 +306,26 @@ lingbuilder auth login                   登录 LingBuilder 系统账号
 lingbuilder workspace inspect            输出工作区文件树
 lingbuilder project templates            列出项目模板
 lingbuilder project build --request <文件> --yes   按请求文件构建项目
+lingbuilder project diagnose --request <文件> --yes   诊断 .lcpp 源码问题（支持只传 projectId 按项目诊断）
 ```
+
+`project diagnose` 详细说明（2026-11-27 修复并扩展）：
+
+- 修复内容：此前请求体只传 `{"projectId":"x"}` 会直接报错 `WorkspacePathPolicyError: 路径不能为空或包含非法字符。`；现在请求体没给 `filePath` 时做项目级诊断，只要 `{"projectId":"x"}`，工作区取 `--workspace`，口径与 `project build` 一致。
+- 两种口径：请求体给了 `filePath` → 单文件诊断（原有行为不变）；没给 `filePath` → 项目级诊断。两者都没给 → 报「需要 filePath（诊断单个文件）或 projectId（按已注册项目诊断整个项目）二者之一；推荐只传 projectId。」
+- 返回字段：`ok`、`filePath`（项目级口径下为空串）、`diagnostics`（每条带 `filePath` 标明所属文件；设计器上下文提示、模块公开类型/常量冲突这类不归属文件的条目不带）、`designerContext`、`designerInventory`、`codeOrganization`、`moduleContextSummary`、`projectHint`。
+- 请求体同时接受 `project build` 的同名字段：`project`（完整设计器模型，等价于 `designerProject`）、`lingCppSources`（显式源码集合，空数组回落磁盘）、`lingCppSourceFilePath` + `lingCppSourceCode`（等价于单文件诊断）。校验与报错和 `project build` 是同一份（未注册项目、project 不是对象、lingCppSources 越界/非 .lcpp 等）。
+- 路径安全不变：显式 `filePath` 越界（`../`）、绝对路径、空串仍然被拒绝。
+- 项目没有任何 `.lcpp` 源码时追加一条 warning `lingcpp-project-sources-empty`，避免把「0 条诊断」误读成项目没问题。
+- 输出示例（`--json`）：
+
+```text
+node electron/dist/cli.cjs project diagnose --request '{"projectId":"demo"}' --workspace D:\work\demo --yes --json
+{"ok":true,"filePath":"","diagnostics":[],"designerContext":{"source":"workspace"...},"codeOrganization":{...},"moduleContextSummary":"...","projectHint":{...}}
+```
+
+- 有错误时 `diagnostics` 里每条形如 `{"filePath":"src/e/辅助窗口.lcpp","line":3,"level":"error","id":"lingcpp-control-reference-missing-43","message":"找不到控件“不存在的按钮”。",...}`，与同一项目 `project build` 被拦下的位置一致。
+- 直接用仓库源码运行 CLI（`node electron/dist/cli.cjs ...`）时，需要先设置环境变量 `LINGBUILDER_RESOURCE_ROOT=<安装目录>\resources`。
 
 ## 11. 安全须知
 

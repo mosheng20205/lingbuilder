@@ -30,11 +30,20 @@
 1. **目标模块是否收费、要不要本机授权**：`lingbuilder.new_emoji.ui`（new_emoji 界面模块）及其外壳
    `lingbuilder.new_emoji.fbro-shell` 是收费模块。本机授权代理随 LingBuilder 默认开启：只要用户在
    LingBuilder **登录了账号**（购买/Pro/限免由云端判定），门禁失败时会自动向 IDE 按需换发 Permit，
-   安装/启用/构建收费模块不需要用户先在 IDE 手动启用。门禁若报「自动授权未成功：请先注册并登录…」，
-   请用户在 LingBuilder 登录账号后重试；若报「宿主启动时未取得授权」，说明本机授权代理不可达
-   （LingBuilder 未运行，或在「帮助(H) → AI Bridge 连接中心 → Bridge 启动设置」关闭了
-   **「允许外部 AI 客户端使用本机授权」**）：请用户保持 LingBuilder 运行并登录账号，必要时
-   **重启 AI 客户端或重连 MCP** 再试——这是环境/时序问题，不是未购买，用户未登录时不要建议购买模块，也不要反复重试。
+   安装/启用/构建收费模块不需要用户先在 IDE 手动启用。**硬拦截点只有写盘与构建类工具**
+   （`edit.apply`、`build.run`、`native.preview/export`、`installer.export`、`project.create`、
+   `module.install`）；`lingcpp.diagnostics`、`edit.propose`、`modules.list` 不拦截，响应带
+   `moduleAuthorization` 就表示「本次已完成，但接下来的 `edit.apply` 与构建会被拒」，同样要转告用户。
+   工具报错以**「收费模块授权未通过」**开头时，点名了被拒的工具与模块：按其中的「原因」「处置」执行，
+   把这两段原样转告用户，然后**停下等用户处理**，不要自行改道（红线见第 3 步第 8 条）：
+   - 未登录 → 请用户在 LingBuilder 登录账号后重试；
+   - 「当前账号尚未取得」这类权益提示 → 账号没有该模块权益，请用户开通 Pro 或购买，**只有在用户明确同意后**
+     才改用不依赖该模块的免费控件；
+   - 「宿主启动时未取得授权」或「本机授权代理不可达」→ 本机授权代理不可达（LingBuilder 未运行，或在
+     「帮助(H) → AI Bridge 连接中心 → Bridge 启动设置」关闭了 **「允许外部 AI 客户端使用本机授权」**）：
+     请用户保持 LingBuilder 运行并登录账号，必要时 **重启 AI 客户端或重连 MCP** 再试——这是环境/时序问题，
+     不是未购买，用户未登录时不要建议购买模块，也不要反复重试；
+   - 「等待超时」→ 时序问题，等 3 秒以上重试同一操作即可，多半已经换到。
 2. **目标构建架构**：含浏览器内核（CEF3/FBro）或 new_emoji 的项目通常需要 x64；
    纯 Win32 基础控件示例用默认 Win32 即可。架构写在工作区 `.lingbuilder/build-configuration.json`
    的**顶层** `mode`（Debug/Release）与 `architecture`（Win32/x64）两个字段，只认顶层字段；
@@ -47,16 +56,20 @@
    用户级文件里只保留 LingBuilder 托管段，改动前向用户复述要写入的路径。
 4. **失败时先看哪条诊断**：构建/链接失败 → `lingbuilder.build.run` 返回的中文日志原样带给用户；
    报「项目尚未启用 xxx 模块」→ 用 `lingbuilder.modules.list` 与 `project-modules.json` 对照；
-   报「宿主启动时未取得授权」→ 回到本步第 1 条；文件 ENOENT 或「工作区中不存在」→ 回到第 2 步核对工作区根。
+   报「收费模块授权未通过」或「宿主启动时未取得授权」→ 回到本步第 1 条；文件 ENOENT 或「工作区中不存在」→ 回到第 2 步核对工作区根。
 
 ## 第 1 步：写你自己的 MCP 配置
 
 宿主必须是 `LingBuilder.exe` 并带环境变量 `ELECTRON_RUN_AS_NODE=1`。
 **禁止指向 `lingbuilder.cmd` 等启动器脚本**：那会复活 IDE 图形进程并挡住后续安装更新。
 
-stdio 模式不监听端口、不需要 Token，工作区取客户端当前目录，所以 `--workspace` 固定写 `.`。
-因此**你启动 MCP 时的当前目录就是后续所有工作的工作区**——先 `cd` 到用户项目目录再启动，
-不要在错误目录拉起宿主。
+stdio 模式不监听端口、不需要 Token，工作区取 `--workspace` 的值（缺省=宿主进程当前目录）。按宿主类型写：
+
+- **终端型宿主**（Codex CLI、Claude Code、Gemini CLI 等，进程当前目录跟着用户项目走）：固定写 `.`，
+  你启动 MCP 时的当前目录就是后续所有工作的工作区——先 `cd` 到用户项目目录再启动，不要在错误目录拉起宿主。
+- **桌面宿主**（Qoder/灵码系 IDE 实测当前目录不跟项目走：`.` 会落到安装目录或起始工作区，
+  项目级配置文件也不被读取）：写用户项目的**绝对路径**；换项目时必须同步改这个值并
+  **完全退出重开宿主**（重连或 reload 不会重启进程）。
 
 ### Codex / ChatGPT 桌面版
 
@@ -107,19 +120,38 @@ default_tools_approval_mode = "writes"
 
 ### 其它支持 stdio MCP 的客户端
 
-用同一组 `command` / `args` / `env`。参数集合不得增删改序；要换权限只改 `--permission` 一个值。
+用同一组 `command` / `args` / `env`。参数集合不得增删改序；要换权限只改 `--permission` 一个值，
+要换工作区只改 `--workspace` 一个值。
+
+### 推荐：IDE 正在运行时优先用 HTTP 形态（工作区永远跟 IDE）
+
+stdio 的工作区由启动参数决定，而 IDE 受管 Bridge 的工作区永远等于 IDE 当前打开的工作区，
+用户在 IDE 里切换项目后自动跟手，没有目录错位问题。因此只要用户此刻开着 LingBuilder，
+优先请用户在「帮助(H) → AI Bridge 连接中心」点**复制连接配置**，把那段 JSON 原样写进你的 MCP 配置
+（Streamable HTTP 形态：`type` 为 `http`、`url` 为 `http://127.0.0.1:<端口>/api/ai-bridge/mcp`、
+`headers.Authorization` 为 `Bearer <本机Token>`，端口与 Token 都以复制到的配置为准）。
+写之前向用户复述要写入的路径；IDE 没在运行时该形态连接失败，此时再退回上面的 stdio 形态。
 
 ## 第 2 步：确认连通，并先确认工作区
 
-重连或重启你的 MCP 会话后列工具，应当恰好看到 25 个 `lingbuilder.*` 工具，其中必有：
+重连或重启你的 MCP 会话后列工具，应当恰好看到 26 个 `lingbuilder.*` 工具，其中必有：
 `lingbuilder.project.templates`、`lingbuilder.project.create`、`lingbuilder.edit.propose`、
 `lingbuilder.edit.apply`、`lingbuilder.lingcpp.diagnostics`、`lingbuilder.build.run`、
-`lingbuilder.run.wait`、`lingbuilder.run.log`、`lingbuilder.build.stop`、`lingbuilder.module.info`。
+`lingbuilder.run.wait`、`lingbuilder.run.log`、`lingbuilder.build.stop`、`lingbuilder.module.info`、
+`lingbuilder.workspace.open`（为指定工作区另开独立 IDE 窗口，绝不关闭现有进程）。
 
 然后**第一时间调一次 `lingbuilder.workspace.list`**：返回数组首项是 `type="workspace"` 的合成根条目，
-其 `workspaceRoot` 字段是当前 Bridge 工作区根绝对路径。拿它与用户项目目录比对：
-一致才开始干活；不一致（`--workspace .` 落错目录）就停止，请用户把客户端切到正确目录后重启 MCP 宿主，
-不要在错误工作区里继续生成任何提案。
+其 `workspaceRoot` 字段是当前 Bridge 工作区根绝对路径。拿它与用户项目目录比对，一致才开始干活；
+不一致就停止，按你在第 1 步写入的 `--workspace` 值分型处置，不要在错误工作区里继续生成任何提案：
+
+- 写的是 `.`：宿主进程当前目录不是项目目录——终端型宿主先 `cd` 到项目目录再重启 MCP 宿主；
+  桌面宿主的当前目录不可信，回到第 1 步改用户级配置为项目绝对路径。
+- 写的是某个绝对路径：那是写死的旧项目路径——改成当前项目绝对路径。
+- 桌面宿主必须**完全退出并重开**（发重连/reload 消息不会重启进程）；改完再调一次
+  `lingbuilder.workspace.list` 复核 `workspaceRoot`，一致后才继续。
+- 用户同意时，可先调 `lingbuilder.workspace.open`（传正确工作区绝对路径，preview 权限需 `approved=true`）
+  为其另开一个独立 IDE 窗口作为过渡——它只开新窗口、不动任何现有进程；但宿主配置仍要按上面修法
+  改好并完全重启，才能在正确工作区里继续编辑。
 
 拿不到工具清单时先检查：exe 路径、`ELECTRON_RUN_AS_NODE` 是否生效、`cli.cjs` 是否在 asar 内该路径、
 你的客户端是否真的重启了 MCP 宿主。不要用 HTTP 端口去猜——stdio 模式没有端口。
@@ -135,6 +167,8 @@ default_tools_approval_mode = "writes"
    遇到「创建被拒但构建放行」不要当成自己的配置错误。
 3. 改代码用 `edit.propose` → `edit.apply`。`files[]` 三选一：优先 `updatedLines`（按行数组，换行不必转义）
    或 `edits`（行级增量），只有小文件才用 `updatedSource`。`workspaceFiles` 可以省略，服务端自己读盘。
+   项目启用的收费模块缺本机授权时 `edit.propose` 照常创建提案，响应带 `moduleAuthorization`：先把其中的
+   原因与处置转告用户，接下来的 `edit.apply` 与 `build.run` 会被硬拦。
 4. 改窗口布局必须在同一个提案里传 `updatedDesignerProject`（完整设计器模型对象）。
    **只写 `.lcpp` 不会产生界面**：画布空白、exe 里没有控件，就是因为控件从未进入设计器模型。
 5. 每轮改完跑 `lingcpp.diagnostics`（传 `projectId` 即可）。它的 `designerInventory` 是组件表唯一权威入口，
@@ -143,6 +177,11 @@ default_tools_approval_mode = "writes"
    `approved=true`，一次调用只做一次批准，不要把 `approved` 常开。
 7. 运行观测：`run.wait` 等退出拿退出码，`run.log` 读输出，`build.stop` 停掉本 Bridge 启动的进程。
    图形界面程序按 `run.wait` 会超时返回 `running=true`，属正常，别当失败。
+8. **禁止绕过红线**：LingBuilder 工具因收费模块门禁或权限模式被拒绝后，禁止自行改道去达成同一件事——
+   不要改用你自带的文件工具去写 `.lcpp`、`window-designer.json`、`project-modules.json`、`solution.json`，
+   也不要未经用户确认就把项目已依赖的收费控件换成别的控件；把报错里的「原因」与「处置」告诉用户，停下等用户决定。
+   唯一例外：用户明确要求 Bridge 保持只读、并明确同意由你直接改文件，这时才可直接写盘，且写完必须跑
+   `lingcpp.diagnostics` 复核。
 
 模块相关的查法：`modules.list` 只给摘要；某个模块的完整命令签名、参数说明、公开常量、设计器控件表、
 真实调用示例和界面配方，全部用 `module.info`（`query` 过滤，`control` 取单控件契约——唯一命中时会内联

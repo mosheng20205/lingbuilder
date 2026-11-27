@@ -109,4 +109,5 @@
   - 生产已落地：`SkillCatalogRelease` DDL 手工执行（`_prisma_migrations` 按本机既有惯例不登记，容器不在启动期跑 `migrate deploy`）、正文直链挂 `/update-assets/skill-kit/`、后台首发经容器内运行器完成（`sequence 1` / `version 0.1.0` / `keyId 450c46062258e2d4`）、`skill-catalog:check` 线上为绿、admin 页面已随镜像重建上线、`SkillKitService` 真机跑通 `source:"remote"` 并落缓存。
   - 首发运行器：`.deploy/make-skill-catalog-payload.cjs`（从仓库 manifest 算 payload，中文一律从盘读）+ `.deploy/publish-skill-catalog.mjs`（复刻 `createRelease` 语义，docker cp 进 `app-api-1` 执行，审计主体取库内 SUPER_ADMIN）；后续常规发布仍走后台页面。
 - **P3** 轻窗口（按需 `BrowserWindow`，非常驻、无托盘）+ 官网详情页 + 广告位
+- **2026-11-25 正文更新（本地清单 `sequence 7`）**：`SKILL.md` 第 0.5 步第 1/4 条与第 3 步第 3/8 条按收费模块门禁新口径同步——报错稳定前缀「收费模块授权未通过」与分类处置、只读工具的 `moduleAuthorization` 提示、新增第 3 步第 8 条「禁止绕过红线」。随下一版安装包的 `extraResources` 分发；云端 `skill-catalog` 发布仍走现有签名发布链，本次未单独推送。
 - **P4** 文档与门禁收口：AGENTS.md、规则手册、`electron/README.md`、`docs/FUTURE_OPTIMIZATIONS.md`、当天更新记录

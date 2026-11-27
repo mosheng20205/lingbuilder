@@ -82,7 +82,8 @@ test('SKILL.md 覆盖接入验收与 .lcpp 红线关键事实', async () => {
     'ELECTRON_RUN_AS_NODE',
     '--mcp',
     '--stdio-only',
-    '25 个',
+    '26 个',
+    'lingbuilder.workspace.open',
     'updatedDesignerProject',
     '裸控件名',
     '&处理器名',
@@ -90,7 +91,11 @@ test('SKILL.md 覆盖接入验收与 .lcpp 红线关键事实', async () => {
     'lingcpp-designer-controls-empty',
     'run.wait',
     'approved=true',
-    '允许外部 AI 客户端使用本机授权'
+    '允许外部 AI 客户端使用本机授权',
+    // 收费模块授权口径（2026-11-25）：报错稳定前缀、只读工具的授权提示、禁止绕过红线。
+    '收费模块授权未通过',
+    'moduleAuthorization',
+    '禁止绕过红线'
   ];
   for (const fact of required) assert.ok(markdown.includes(fact), `SKILL.md 缺少关键事实：${fact}`);
   // 只写源码不产生界面是外部 AI 最常见的假成功，必须显式点破。

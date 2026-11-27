@@ -27,6 +27,7 @@ IDE 自 2026-10-02 起不再自带任何 AI 引擎与面板入口，AI 能力一
 | 提案形态 | `files[]` 三选一：`updatedSource`（全量，≤256KB）/ `updatedLines` / `edits`（行级增量） |
 | 设计器一致性 | `areDesignerProjectsEquivalent` 键序不敏感深比较，禁止 `JSON.stringify` 相等比较；漂移检测双守卫（2026-09-21 修正）：**客户端一致性守卫**比对「提案生成时 planner 实际看到的模型」（`proposal.designerCallerBaseline`，面板画布/调用方视图——面板画布通常尚未落盘，与磁盘比对会对「只在画布上设计过」的项目结构性失败），**磁盘漂移守卫**比对 `designerProjectOriginal`（磁盘快照，`designerProjectDiskBaseline`）与应用时的最新磁盘，两道缺一不可、基准不可混用 |
 | 控件引用门禁 | `edit.apply` 与 `build.run`/`native.preview`/`native.export` 对窗口项目最终源码校验 controlRef，缺失控件中文阻断（`lingcpp-control-reference-*`） |
+| 收费模块门禁（2026-11-25） | 硬拦只在写盘与构建类工具：`edit.apply` 在写盘前按提案触达的项目显式检查已启用模块（`resolveEditProposalProject` → `assertProjectModuleAccess`），`build.run`/`native.*`/`installer.export`/`project.create`/`module.install` 同拦；`lingcpp.diagnostics`/`edit.propose`/`modules.list` 不拦截，授权缺失时响应带 `moduleAuthorization`。拒绝文本前缀「收费模块授权未通过」，点名工具与模块并按分类给处置；拒绝入审计（`details.kind='module-access'`）。唯一实现 `electron/src/services/aiBridge/moduleAccessGate.ts`，接线 `adaptModuleAccessGateForBridge` |
 | 幻影项目封堵 | 拒绝向未注册的 `.lingbuilder/projects/<id>/` 与裸 `window-designer.json` 写入 |
 | 编码/EOL 保留 | `decodeTextFile`/写回保持原文件编码与换行风格 |
 | 原子写盘 | 临时文件 + 原子替换 |

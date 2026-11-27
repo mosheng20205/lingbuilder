@@ -178,3 +178,36 @@ test('按需换发：代理不可达时 reachable=false，调用方据此走时�
   assert.equal(outcome.reachable, false, '找不到发现文件时必须标记为不可达');
   assert.match(outcome.message, /保持 LingBuilder 运行并登录账号/u);
 });
+
+test('按需换发要经 IDE 向云端换 Permit：等待上限 15 秒，超过普通换取的 1.5 秒仍能等到结果（2026-11-25）', async t => {
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lingbuilder-local-auth-slow-'));
+  const cache: unknown[] = [];
+  const service = new LocalAuthorizationService({
+    userDataDir,
+    enabled: true,
+    readModulePermitCache: async () => cache,
+    resolveFbroVipKey: async () => '',
+    // 模拟云端换发 1.7 秒：超过普通状态换取的 1.5 秒上限，远低于按需换发的 15 秒。
+    authorizeModule: async moduleId => {
+      await new Promise(resolve => setTimeout(resolve, 1700));
+      cache.push({ permit: { payload: { moduleId } } });
+      return { ok: true };
+    }
+  });
+  t.after(async () => {
+    await service.stop();
+    await fs.rm(userDataDir, { recursive: true, force: true });
+  });
+  await service.start();
+  const previous = process.env.LINGBUILDER_LOCAL_AUTH_FILE;
+  process.env.LINGBUILDER_LOCAL_AUTH_FILE = resolveLocalAuthorizationDiscoveryPath(userDataDir);
+  t.after(() => {
+    if (previous === undefined) delete process.env.LINGBUILDER_LOCAL_AUTH_FILE;
+    else process.env.LINGBUILDER_LOCAL_AUTH_FILE = previous;
+  });
+
+  const outcome = await requestModuleAuthorizationExchange('lingbuilder.paid.slow');
+  assert.equal(outcome.ok, true, `按需换发不得按普通换取的 1.5 秒超时放弃：${outcome.message}`);
+  const state = JSON.parse(Buffer.from(outcome.value, 'base64url').toString('utf8')) as { permit?: { payload?: { moduleId?: string } } }[];
+  assert.equal(state[0]?.permit?.payload?.moduleId, 'lingbuilder.paid.slow');
+});

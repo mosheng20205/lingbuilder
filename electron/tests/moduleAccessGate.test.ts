@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   createModuleAccessGate,
+  formatModuleAccessDenials,
   type ModuleAccessBootstrap,
   type ModuleAccessGateAuthorizer
 } from '../src/services/aiBridge/moduleAccessGate';
@@ -11,6 +12,19 @@ import type { LocalAuthorizationResult, LocalModuleAuthorizationResult } from '.
 const PAID_MODULE = 'lingbuilder.new_emoji.ui';
 const PURCHASE_ERROR = () => Object.assign(new Error('请先登录并购买该模块，或等待限时免费活动开始。'), { code: 'MODULE_PAYMENT_REQUIRED' });
 const NOT_LOGGED_IN_MESSAGE = '请先注册并登录 LingBuilder 账号，再启用收费模块。';
+const NO_ENTITLEMENT_MESSAGE = '当前账号尚未取得该收费模块的有效权益。';
+const AUTHORIZE_TIMEOUT_MESSAGE = '本机授权换取失败：本机授权换取超时。';
+
+type Rejection = NodeJS.ErrnoException & { status?: number; category?: string; moduleId?: string };
+
+async function rejectionOf(work: () => Promise<unknown>): Promise<Rejection> {
+  try {
+    await work();
+  } catch (error) {
+    return error as Rejection;
+  }
+  throw new Error('预期被门禁拒绝，实际被放行。');
+}
 
 interface GateHarness {
   granted: Map<string, boolean>;
@@ -154,17 +168,13 @@ test('门禁：启动早于开关且重换与换发都不可用时，报错指�
   );
 });
 
-test('门禁：启动时已拿到授权状态（env）但模块缺凭据、按需换发不可达时，直接按未购买拒绝', async () => {
+test('门禁：启动时已拿到授权状态（env）但按需换发不可达时，如实报代理不可达，不误报未购买', async () => {
   const { harness, gate } = createFixture('env');
-  await assert.rejects(
-    () => gate.assert([PAID_MODULE]),
-    (error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      assert.match(message, /请先登录并购买/u);
-      assert.equal(/重启 AI 客户端/u.test(message), false);
-      return true;
-    }
-  );
+  const denied = await rejectionOf(() => gate.assert([PAID_MODULE]));
+  assert.match(denied.message, /收费模块授权未通过/u);
+  assert.match(denied.message, /本机授权代理不可达/u);
+  assert.equal(denied.category, 'unreachable');
+  assert.equal(/购买/u.test(denied.message), false, '换发请求没送达 IDE 是环境问题，不得报成未购买');
   // 失败路径仍会惰性重换一次（启动后用户可能刚购买），但换取结果为空不会改变拒绝语义。
   assert.equal(harness.exchangeCalls, 1);
 });
@@ -220,8 +230,112 @@ test('门禁：冷却窗口内不重复按需换发，避免对 IDE 代理打爆
     },
     retryCooldownMs: 60_000
   });
-  await assert.rejects(() => gate.assert([PAID_MODULE]), /请先登录并购买/u);
-  // 第二次断言全部恢复路径都在冷却中：换发不再发生，按启动时序指引拒绝。
-  await assert.rejects(() => gate.assert([PAID_MODULE]), /宿主启动时未取得授权/u);
+  const first = await rejectionOf(() => gate.assert([PAID_MODULE]));
+  assert.match(first.message, /请先登录并购买/u);
+  // 第二次断言全部恢复路径都在冷却中：换发不再发生，报错与第一轮逐字一致。
+  assert.equal((await rejectionOf(() => gate.assert([PAID_MODULE]))).message, first.message);
   assert.equal(harness.authorizeCalls.length, 1, '冷却窗口内第二次断言不得再次换发');
+});
+
+test('门禁：冷却窗口内的后续调用零网络请求，报错逐字复用上一轮的权威原因（未登录连续两次）', async () => {
+  let exchangeCalls = 0;
+  let authorizeCalls = 0;
+  const gate = createModuleAccessGate({
+    authorizer: { assertAccess: () => { throw PURCHASE_ERROR(); }, sync: () => undefined },
+    bootstrap: 'env',
+    requestExchange: async () => { exchangeCalls += 1; return { ok: true, value: encodeState([]), message: '' }; },
+    requestAuthorize: async () => { authorizeCalls += 1; return { ok: false, value: '', message: NOT_LOGGED_IN_MESSAGE, reachable: true }; },
+    retryCooldownMs: 60_000
+  });
+  const first = await rejectionOf(() => gate.assert([PAID_MODULE], { action: 'lingbuilder.lingcpp.diagnostics' }));
+  const callsAfterFirst = `${exchangeCalls}/${authorizeCalls}`;
+  const second = await rejectionOf(() => gate.assert([PAID_MODULE], { action: 'lingbuilder.edit.apply' }));
+  // 报错头点名本次被拒的工具，其后的原因与处置必须与第一轮逐字一致。
+  assert.match(second.message, /^收费模块授权未通过：lingbuilder\.edit\.apply 被拒绝/u);
+  const reasonsAndRemedies = (message: string) => message.slice(message.indexOf('原因：'));
+  assert.equal(reasonsAndRemedies(second.message), reasonsAndRemedies(first.message), '冷却窗口内不得换成通用措辞');
+  assert.equal(`${exchangeCalls}/${authorizeCalls}`, callsAfterFirst, '冷却窗口内不得再打本机授权代理');
+});
+
+test('门禁：按需换发等待超时按「时序问题」报出，不伪装成未购买', async () => {
+  const gate = createModuleAccessGate({
+    authorizer: { assertAccess: () => { throw PURCHASE_ERROR(); }, sync: () => undefined },
+    bootstrap: 'env',
+    requestExchange: async () => ({ ok: true, value: encodeState([]), message: '' }),
+    requestAuthorize: async (): Promise<LocalModuleAuthorizationResult> => ({ ok: false, value: '', message: AUTHORIZE_TIMEOUT_MESSAGE, reachable: false }),
+    retryCooldownMs: 0
+  });
+  const denied = await rejectionOf(() => gate.assert([PAID_MODULE], { action: 'lingbuilder.edit.apply' }));
+  assert.equal(denied.category, 'timeout');
+  assert.match(denied.message, /等待超时/u);
+  assert.match(denied.message, /不是未购买/u);
+  assert.match(denied.message, /等待 3 秒以上后重试/u);
+  assert.equal(/请先登录并购买|购买该模块后重试/u.test(denied.message), false);
+  assert.equal(denied.code, 'MODULE_PAYMENT_REQUIRED');
+});
+
+test('门禁：冷却结束后重试，IDE 已写入缓存的授权会被重读取到并放行', async () => {
+  const granted = new Set<string>();
+  let exchangeValue = encodeState([]);
+  let authorizeCalls = 0;
+  const gate = createModuleAccessGate({
+    authorizer: {
+      assertAccess: moduleId => { if (!granted.has(moduleId)) throw PURCHASE_ERROR(); },
+      sync: input => {
+        const moduleId = (input as { permit?: { payload?: { moduleId?: string } } } | null)?.permit?.payload?.moduleId;
+        if (typeof moduleId === 'string' && moduleId) granted.add(moduleId);
+      }
+    },
+    bootstrap: 'env',
+    requestExchange: async () => ({ ok: true, value: exchangeValue, message: '' }),
+    requestAuthorize: async (): Promise<LocalModuleAuthorizationResult> => {
+      authorizeCalls += 1;
+      return { ok: false, value: '', message: AUTHORIZE_TIMEOUT_MESSAGE, reachable: false };
+    },
+    retryCooldownMs: 40
+  });
+  assert.equal((await rejectionOf(() => gate.assert([PAID_MODULE]))).category, 'timeout');
+  // IDE 侧换发在桥放弃之后才完成并写入缓存：冷却结束后重试，状态重换即拿到凭据，不再触发换发。
+  exchangeValue = encodeState([{ permit: { payload: { moduleId: PAID_MODULE } } }]);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  await gate.assert([PAID_MODULE]);
+  assert.equal(authorizeCalls, 1, '状态重换已放行时不得再触发按需换发');
+});
+
+test('门禁：报错头点名被拒的工具与模块，并带禁止绕过红线', async () => {
+  const gate = createModuleAccessGate({
+    authorizer: { assertAccess: () => { throw PURCHASE_ERROR(); }, sync: () => undefined },
+    bootstrap: 'env',
+    requestExchange: async () => ({ ok: true, value: encodeState([]), message: '' }),
+    requestAuthorize: async (): Promise<LocalModuleAuthorizationResult> => ({ ok: false, value: '', message: NOT_LOGGED_IN_MESSAGE, reachable: true }),
+    retryCooldownMs: 0
+  });
+  const denied = await rejectionOf(() => gate.assert([PAID_MODULE], { action: 'lingbuilder.edit.apply' }));
+  assert.match(denied.message, /^收费模块授权未通过：lingbuilder\.edit\.apply 被拒绝——项目启用了收费模块「lingbuilder\.new_emoji\.ui」/u);
+  assert.match(denied.message, /原因：自动授权未成功：请先注册并登录/u);
+  assert.match(denied.message, /不要绕过/u);
+  assert.equal(denied.status, 402);
+  assert.equal(denied.moduleId, PAID_MODULE);
+});
+
+test('门禁：inspect 只读检查不抛出，返回仍无授权的模块与分类；授权齐全时为空数组', async () => {
+  let granted = false;
+  const gate = createModuleAccessGate({
+    authorizer: { assertAccess: () => { if (!granted) throw PURCHASE_ERROR(); }, sync: () => undefined },
+    bootstrap: 'env',
+    requestExchange: async () => ({ ok: false, value: '', message: 'x' }),
+    requestAuthorize: async (): Promise<LocalModuleAuthorizationResult> => ({ ok: false, value: '', message: NO_ENTITLEMENT_MESSAGE, reachable: true }),
+    retryCooldownMs: 0
+  });
+  const denials = await gate.inspect([PAID_MODULE], { action: 'lingbuilder.edit.propose' });
+  assert.equal(denials.length, 1);
+  assert.equal(denials[0].moduleId, PAID_MODULE);
+  assert.equal(denials[0].category, 'no-entitlement', '云端判定无权益时按权益分类，不当作未登录');
+  assert.match(denials[0].remediation, /开通 Pro 会员或购买该模块后重试/u);
+  assert.match(denials[0].remediation, /用户明确同意/u);
+  const notice = formatModuleAccessDenials(denials, { action: 'lingbuilder.edit.propose', mode: 'inspect' });
+  assert.match(notice, /收费模块授权未通过（只读放行）：lingbuilder\.edit\.propose 已正常完成/u);
+  assert.match(notice, /lingbuilder\.edit\.apply 与构建类工具会被拒绝/u);
+  granted = true;
+  assert.deepEqual(await gate.inspect([PAID_MODULE]), []);
 });

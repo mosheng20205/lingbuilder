@@ -1,8 +1,10 @@
 import fs from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
-import { execFile } from 'child_process';
+import { execFile, spawn, type ChildProcess, type SpawnOptions } from 'child_process';
 import { promisify } from 'util';
+import { resolveSolutionEntryWorkspace } from '../solution/solutionEntryFile';
+import { buildWorkspaceWindowLaunchPlan, resolveIdeExecutableCandidate, workspaceWindowUserDataDir } from './workspaceWindowLauncher';
 import { applyWorkspaceEditToFiles, areCanvasDesignerProjectsEquivalent, areDesignerProjectsEquivalent, getWorkspaceEditProposal, proposeLingCppEdit, rejectWorkspaceEdit, validateDesignerProjectEdit } from '../lingCpp/aiEditService';
 import { resolveIdeVersion } from './ideVersion';
 import { getLingCppSemanticDiagnostics } from '../lingCpp/languageService';
@@ -33,6 +35,8 @@ import {
   readUiExampleContent
 } from './moduleUiViews';
 import { describeLingCppModuleContextForAi } from '../modules/moduleContextAdapters';
+import { getEnabledModuleStructuredTypeDiagnostics } from '../modules/modulePublicTypeService';
+import { getEnabledModuleConstantDiagnostics } from '../modules/moduleConstantService';
 import { AI_MODULE_MANIFEST_FILE } from '../modules/aiModuleImportParser';
 import { createModuleTemplate, importAiModuleFiles, validateModuleDirectory } from '../modules/moduleSdkService';
 import { BuildConfigurationService } from '../tasks/buildConfigurationService';
@@ -99,6 +103,7 @@ import { createProjectCreationService, type ProjectCreationRequest, type Project
 import { SdkDependencyService } from '../sdkDependencies/sdkDependencyService';
 import { resolveSdkCacheRoot } from '../sdkDependencies/sdkDependencyCatalog';
 import { AiBridgePermissionService } from './permissionService';
+import { createModuleAccessDeniedError, formatModuleAccessDenials, type ModuleAccessCallOptions, type ModuleAccessDenial } from './moduleAccessGate';
 import {
   AiBridgeBuildRunRequest,
   AiBridgeCodeOrganizationInfo,
@@ -112,6 +117,7 @@ import {
   AiBridgeHealth,
   AiBridgeInstallerExportRequest,
   AiBridgeLingCppDiagnosticsRequest,
+  AiBridgeModuleAuthorizationNotice,
   AiBridgeModuleInstallPreviewRequest,
   AiBridgeModuleInstallRequest,
   AiBridgeModuleInfoRequest,
@@ -244,6 +250,35 @@ export interface AiBridgeBuildCompilerDiagnostic {
   message: string;
 }
 
+/**
+ * lingcpp.diagnostics 的单条诊断。单文件诊断（请求体传 filePath）与编辑器波浪线同形，不带 filePath；
+ * 项目级诊断（请求体没传 filePath、只传 projectId）逐条附带 filePath 标明所属文件，
+ * 不归属任何文件的项目级提示（设计器上下文、模块公开类型/常量冲突、源码集合为空）仍不带。
+ */
+export type AiBridgeLingCppDiagnostic = LingCppDiagnostic & { filePath?: string };
+
+/** lingcpp.diagnostics 响应：单文件与项目级两种口径的字段集完全一致（项目级口径下顶层 filePath 为空串）。 */
+export interface AiBridgeLingCppDiagnosticsResult {
+  ok: boolean;
+  filePath: string;
+  diagnostics: AiBridgeLingCppDiagnostic[];
+  designerContext: AiBridgeDesignerContextInfo;
+  designerInventory: AiBridgeDesignerInventory | undefined;
+  codeOrganization: AiBridgeCodeOrganizationInfo;
+  moduleContextSummary: string;
+  projectHint: AiBridgeProjectHint | undefined;
+  moduleAuthorization?: AiBridgeModuleAuthorizationNotice;
+}
+
+/**
+ * lingcpp.diagnostics 入口请求。filePath 可省略：省略时按 project build（build.run）的请求口径做项目级诊断，
+ * 因此额外接受与 AiBridgeBuildRunRequest 同名同义的 project / lingCppSources / lingCppSourceFilePath / lingCppSourceCode，
+ * 并走与 build.run 相同的校验函数（同一份中文报错）。
+ */
+export type AiBridgeLingCppDiagnosticsServiceRequest = Omit<AiBridgeLingCppDiagnosticsRequest, 'filePath'>
+  & { filePath?: string }
+  & Partial<Pick<AiBridgeBuildRunRequest, 'project' | 'lingCppSourceCode' | 'lingCppSourceFilePath' | 'lingCppSources'>>;
+
 export type AiBridgeProcessManager = Pick<ManagedProcessService, 'start' | 'stop' | 'stopAll'>
   & Partial<Pick<ManagedProcessService, 'waitForExit' | 'getStatus'>>;
 
@@ -264,10 +299,21 @@ export interface AiBridgeServiceDependencies {
     requireAdministrator?: boolean,
     buildMode?: 'Debug' | 'Release'
   ) => Promise<AiBridgeCompileResult>;
-  /** 收费模块权益门禁；实现可异步（cli 侧会在失败路径上惰性重取本机授权，见 moduleAccessGate）。 */
-  assertModuleAccess?: (moduleIds: readonly string[]) => void | Promise<void>;
+  /**
+   * 收费模块权益门禁；实现可异步（cli 侧会在失败路径上惰性重取本机授权，见 moduleAccessGate）。
+   * options.mode='inspect'（只读/提案类工具）时不抛出，返回仍无授权的模块；缺省按硬门禁对待。
+   * 只接收一个参数的旧式注入在 inspect 下抛出的错误同样按「该批模块无授权」整理成提示，不外抛。
+   */
+  assertModuleAccess?: (
+    moduleIds: readonly string[],
+    options?: ModuleAccessCallOptions & { mode: 'enforce' | 'inspect' }
+  ) => void | readonly ModuleAccessDenial[] | Promise<void | readonly ModuleAccessDenial[]>;
   buildPipelineService?: BuildPipelineService;
   requireSdkDependencies?: (moduleIds: readonly string[]) => Promise<void>;
+  /** workspace.open 拉起独立 IDE 窗口的进程工厂（测试注入）；缺省 child_process.spawn。 */
+  spawnWorkspaceWindow?: (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess;
+  /** workspace.open 独立实例 userData 根（测试注入）；缺省系统临时目录下 lingbuilder-workspace-windows。 */
+  workspaceWindowUserDataRoot?: string;
 }
 
 export class AiBridgeService {
@@ -295,6 +341,8 @@ export class AiBridgeService {
   private readonly fbroVipKey: string;
   private runAdmissionClosed = false;
   private shuttingDown = false;
+  private readonly spawnWorkspaceWindow: NonNullable<AiBridgeServiceDependencies['spawnWorkspaceWindow']>;
+  private readonly workspaceWindowUserDataRoot?: string;
   /** 最近一次受控运行的 run.log 路径（进程退出后 status 消失，仍可读日志）。 */
   private readonly lastRunLogPaths = new Map<string, string>();
 
@@ -359,6 +407,8 @@ export class AiBridgeService {
     this.buildConfigurationService = new BuildConfigurationService(this.workspaceRoot);
     this.fbroVipKey = String(process.env.LINGBUILDER_FBRO_VIP_KEY || '').trim().slice(0, 4096);
     delete process.env.LINGBUILDER_FBRO_VIP_KEY;
+    this.spawnWorkspaceWindow = dependencies.spawnWorkspaceWindow ?? spawn;
+    this.workspaceWindowUserDataRoot = dependencies.workspaceWindowUserDataRoot;
   }
 
   /** 取最近一次编译器探测的中文明细；注入自定义探测器（不经过默认探测）或探测成功时为空，供 build 失败响应携带。 */
@@ -514,11 +564,23 @@ export class AiBridgeService {
     return { matches };
   }
 
-  async getLingCppDiagnostics(request: AiBridgeLingCppDiagnosticsRequest) {
+  async getLingCppDiagnostics(request: AiBridgeLingCppDiagnosticsServiceRequest): Promise<AiBridgeLingCppDiagnosticsResult> {
+    // build 口径的 project = 显式设计器模型：与 build.run 共用 assertDesignerProjectShape（同一份报错）；diagnose 原生的 designerProject 优先。
+    if (request?.project !== undefined) {
+      assertDesignerProjectShape(request.project, 'project');
+      if (request.designerProject === undefined) request = { ...request, designerProject: request.project };
+    }
+    // 入口分派（2026-11-27，对齐 project build 的请求口径）：
+    //  - 请求体给了 filePath → 单文件诊断（原有行为不变；非法/越界路径仍由 readFile → WorkspacePathPolicy 拒绝）。
+    //  - 请求体没给 filePath → 与 build.run 同口径的项目级诊断（只传 {"projectId":"x"} 即可）。
+    //    旧实现在这里无条件 readFile(request.filePath)，只传 projectId 时把「没给文件」报成误导性的
+    //    「WorkspacePathPolicyError: 路径不能为空或包含非法字符。」（用户实测 README 第 12 条）。
+    if (request?.filePath === undefined) return await this.getProjectLingCppDiagnostics(request);
     const sourceCode = typeof request.sourceCode === 'string'
       ? request.sourceCode
       : (await this.readFile(request.filePath)).content;
-    const moduleContext = await this.getModuleContext(request.projectId);
+    // 只读诊断不硬拦收费模块授权（2026-11-25）：授权缺失只随响应带 moduleAuthorization 提示，硬拦留给 edit.apply 与构建。
+    const { moduleAuthorization, ...moduleContext } = await this.getModuleContext(request.projectId, { mode: 'inspect', action: 'lingbuilder.lingcpp.diagnostics' });
     const normalizedRequestPath = normalizeFilePath(request.filePath);
     let projectGlobals;
     let projectTypes;
@@ -570,7 +632,123 @@ export class AiBridgeService {
       designerInventory,
       codeOrganization,
       moduleContextSummary: describeLingCppModuleContextForAi(moduleContext),
-      projectHint: await this.singleProjectHint()
+      projectHint: await this.singleProjectHint(),
+      ...(moduleAuthorization ? { moduleAuthorization } : {})
+    };
+  }
+
+  /**
+   * 项目级诊断（CLI：`project diagnose --request {"projectId":"x"}`；2026-11-27 对齐 project build 的请求口径）。
+   * 源码集合与 build.run 同源：显式 lingCppSources 优先（同一条 resolveLingCppProjectSources 校验、同一份中文报错），
+   * 否则读取已注册项目磁盘上的全部 .lcpp；对每个文件跑与单文件诊断完全相同的语义诊断后合并。
+   * 响应字段集与单文件诊断一致：顶层 filePath 为空串，逐条诊断带 filePath，不归属文件的项目级提示不带。
+   */
+  private async getProjectLingCppDiagnostics(
+    request: AiBridgeLingCppDiagnosticsServiceRequest
+  ): Promise<AiBridgeLingCppDiagnosticsResult> {
+    // build 口径的内联主源码（生成器 normalizeProjectSources 在 lingCppSources 为空时的兜底分支）：
+    // 诊断等价于「filePath = lingCppSourceFilePath、sourceCode = lingCppSourceCode」的单文件诊断。
+    const explicitSources = Array.isArray(request?.lingCppSources) ? request.lingCppSources : undefined;
+    if (!(explicitSources && explicitSources.length > 0) && typeof request?.lingCppSourceCode === 'string') {
+      const inlineFilePath = typeof request.lingCppSourceFilePath === 'string' && request.lingCppSourceFilePath.trim()
+        ? request.lingCppSourceFilePath
+        : 'source.lcpp';
+      return await this.getLingCppDiagnostics({ ...request, filePath: inlineFilePath, sourceCode: request.lingCppSourceCode });
+    }
+    const requestedProjectId = typeof request?.projectId === 'string' ? request.projectId.trim() : '';
+    // 与 build.run 同口径：没给 projectId 但显式传了完整设计器模型时，项目 ID 取模型自身的 id。
+    const modelProjectId = typeof request?.designerProject?.id === 'string' ? request.designerProject.id.trim() : '';
+    const projectId = requestedProjectId || modelProjectId;
+    if (!projectId) {
+      throw new Error('lingbuilder.lingcpp.diagnostics 需要 filePath（诊断单个文件）或 projectId（按已注册项目诊断整个项目）二者之一；推荐只传 projectId。');
+    }
+    if (typeof request.sourceCode === 'string') {
+      throw new Error('lingbuilder.lingcpp.diagnostics 的 sourceCode 必须与 filePath 同时传入（指明这段内联源码属于哪个文件）；要诊断整个项目只传 projectId。');
+    }
+    // 项目必须在解决方案中注册，否则无从确定源码集合；未注册的报错与 build.run 是同一份（requireRegisteredProject）。
+    const projectRef = await this.requireRegisteredProject(projectId);
+    // 与 buildRun 的 buildGateSources 同一条调用：显式 lingCppSources 的安全校验（相对路径、.lcpp、不越出项目源码目录）在其内部完成。
+    const sources = await this.resolveLingCppProjectSources(projectId, request?.lingCppSources);
+    // 只读诊断不硬拦收费模块授权（2026-11-25）：授权缺失只随响应带 moduleAuthorization 提示，硬拦留给 edit.apply 与构建。
+    const { moduleAuthorization, ...moduleContext } = await this.getModuleContext(projectId, { mode: 'inspect', action: 'lingbuilder.lingcpp.diagnostics' });
+    const globalSource = sources.find(source => isProjectGlobalsFilePath(source.filePath));
+    const projectGlobals = globalSource ? createProjectGlobalContext(globalSource.filePath, globalSource.sourceCode) : undefined;
+    const typeSource = sources.find(source => isProjectDataTypesFilePath(source.filePath));
+    const projectTypes = typeSource ? createProjectTypeContext(typeSource.filePath, typeSource.sourceCode) : undefined;
+    const dllCommandSource = sources.find(source => isProjectDllCommandsFilePath(source.filePath));
+    const projectFunctions = createProjectFunctionContext(sources.map(source => ({ ...source, language: 'lingcpp' })));
+    const designerContext = await this.resolveDesignerContext(request?.designerProject, projectId);
+    const designerProject = designerContext.source === 'none' ? undefined : designerContext.project;
+    const semanticOptions = { suppressDesignerControlDiagnostics: designerContext.source === 'none', enableUnknownCommandAdmission: true };
+    // 模块公开类型/常量冲突与具体文件无关（getLingCppSemanticDiagnostics 对任何源码都会报）：逐文件跑会在每个文件下重复，
+    // 所以只保留一份且不归属文件，口径同生成器 aggregateLingCppProjectSources 的项目级报法。
+    const moduleConflictMessages = new Set([
+      ...getEnabledModuleStructuredTypeDiagnostics(moduleContext),
+      ...getEnabledModuleConstantDiagnostics(moduleContext)
+    ]);
+    const moduleConflictDiagnostics: AiBridgeLingCppDiagnostic[] = [];
+    const fileDiagnostics: AiBridgeLingCppDiagnostic[] = [];
+    for (const source of sources) {
+      const filePath = normalizeFilePath(source.filePath);
+      for (const diagnostic of getLingCppSemanticDiagnostics(
+        source.sourceCode,
+        designerProject,
+        source.filePath,
+        moduleContext,
+        projectGlobals,
+        projectTypes,
+        projectFunctions,
+        semanticOptions
+      )) {
+        if (diagnostic.line === 1 && moduleConflictMessages.has(diagnostic.message)) {
+          if (!moduleConflictDiagnostics.some(item => item.id === diagnostic.id)) moduleConflictDiagnostics.push(diagnostic);
+          continue;
+        }
+        fileDiagnostics.push({ ...diagnostic, filePath });
+      }
+    }
+    const diagnostics: AiBridgeLingCppDiagnostic[] = [];
+    if (dllCommandSource) {
+      const dllFilePath = normalizeFilePath(dllCommandSource.filePath);
+      diagnostics.push(...getProjectDllCommandsDiagnostics(dllCommandSource.sourceCode, dllCommandSource.filePath)
+        .map(diagnostic => ({ ...diagnostic, filePath: dllFilePath })));
+    }
+    diagnostics.push(...this.createDesignerContextDiagnostics(designerContext));
+    diagnostics.push(...moduleConflictDiagnostics);
+    if (sources.length === 0) {
+      // 零源码必须点名：否则「0 条诊断」会被误读成项目没有问题。
+      diagnostics.push({
+        id: 'lingcpp-project-sources-empty',
+        line: 1,
+        level: 'warning',
+        message: `项目“${projectId}”没有可诊断的 .lcpp 源码（源码目录 ${normalizeFilePath(projectRef.sourceRoot || '.')} 下未找到 .lcpp 文件，或传入的 lingCppSources 全部被忽略）：本次诊断没有检查任何文件。`,
+        codeSnippet: '',
+        suggestion: '请先在项目源码目录下创建或写入 .lcpp 源码（窗口项目至少要有主窗口文件），再重新诊断。'
+      });
+    }
+    diagnostics.push(...fileDiagnostics);
+    const designerInventory = this.describeDesignerInventory(designerContext, sources);
+    const codeOrganization = this.describeCodeOrganization({
+      windowProject: designerContext.source !== 'none',
+      sources,
+      functionLibraries: projectFunctions.libraries
+    });
+    // 代码组织处方锚定窗口主文件（行数最多者），建议里的目标目录与「诊断该文件」时一致。
+    const anchorFile = codeOrganization.files.find(file => file.kind === 'window-main') ?? codeOrganization.files[0];
+    if (anchorFile) {
+      diagnostics.push(...this.createCodeOrganizationDiagnostics(codeOrganization, anchorFile.filePath)
+        .map(diagnostic => ({ ...diagnostic, filePath: anchorFile.filePath })));
+    }
+    return {
+      ok: true,
+      filePath: '',
+      diagnostics,
+      designerContext: this.describeDesignerContext(designerContext),
+      designerInventory,
+      codeOrganization,
+      moduleContextSummary: describeLingCppModuleContextForAi(moduleContext),
+      projectHint: await this.singleProjectHint(),
+      ...(moduleAuthorization ? { moduleAuthorization } : {})
     };
   }
 
@@ -585,6 +763,8 @@ export class AiBridgeService {
     const designerProjectDiskBaseline = designerContext.source === 'caller'
       ? await this.readDesignerDiskBaselineFor(designerContext.project, request.projectId)
       : undefined;
+    // 提案只存在进程内存、不落盘：收费模块授权缺失时不拦截，随响应带提示；编辑链的硬拦点在 edit.apply。
+    const { moduleAuthorization, ...moduleContext } = await this.getModuleContext(request.projectId, { mode: 'inspect', action: 'lingbuilder.edit.propose' });
     const context: LingCppEditContext = {
       filePath: normalizeFilePath(request.filePath),
       sourceCode: normalizeLineEndings(sourceCode),
@@ -593,7 +773,7 @@ export class AiBridgeService {
       designerEditPolicy: planner ? 'strict' : 'caller-draft',
       selection: request.selection,
       workspaceFiles,
-      moduleContext: await this.getModuleContext(request.projectId),
+      moduleContext,
       aiConfig: request.aiConfig,
       designerProject: designerContext.source === 'none' ? undefined : designerContext.project,
       designerOptional: (designerContext.source === 'workspace' && designerContext.projectType === 'windows-dll')
@@ -610,6 +790,7 @@ export class AiBridgeService {
     return {
       ok: true,
       projectHint: await this.singleProjectHint(),
+      ...(moduleAuthorization ? { moduleAuthorization } : {}),
       proposal: {
         id: proposal.id,
         title: proposal.title,
@@ -632,6 +813,9 @@ export class AiBridgeService {
     await this.requireWriteWithAudit('edit.apply', request.proposalId, request.approved);
     const workspaceFiles = await this.resolveApplyWorkspaceFiles(request);
     const appliedFiles = applyWorkspaceEditToFiles(workspaceFiles, proposal);
+    // 收费模块硬门禁：edit.propose 已不拦截（提案不落盘），写盘是编辑链的硬拦点——按提案触达的项目检查其已启用模块。
+    const proposalProject = await this.resolveEditProposalProject(proposal, appliedFiles);
+    if (proposalProject) await this.assertProjectModuleAccess('lingbuilder.edit.apply', proposalProject.id);
     const gateContext = await this.resolveWindowProjectForApply(proposal, appliedFiles);
     if (gateContext) {
       await this.assertControlReferencesInDesigner({ ...gateContext, actionLabel: 'lingbuilder.edit.apply' });
@@ -749,7 +933,8 @@ export class AiBridgeService {
       this.moduleService.getEnabledProjectModules(projectId),
       this.moduleService.getHistory()
     ]);
-    await this.assertModuleAccess(enabledModules.map(module => module.manifest.id));
+    // 模块清单是只读查询：收费模块授权缺失不拦截，随响应带 moduleAuthorization 提示（硬拦在 edit.apply 与构建）。
+    const moduleAuthorization = await this.inspectModuleAccess('lingbuilder.modules.list', enabledModules.map(module => module.manifest.id));
     const enabledIds = new Set(enabledModules.map(module => module.manifest.id));
     // 完整 manifest（new_emoji 一家就有 4000+ 条命令、6MB+ JSON）绝不整体返回；
     // 未启用模块只用一行紧凑字符串列出（id + 名称 + 版本 + 命令数），
@@ -777,6 +962,7 @@ export class AiBridgeService {
       enabledModules: enabledModules.map(summarize),
       history: recentHistory,
       historyTruncated: history.length > recentHistory.length,
+      ...(moduleAuthorization ? { moduleAuthorization } : {}),
       hint: 'enabledModules 为已启用模块摘要；availableModules 为未启用模块的一行摘要（含模块 ID）。需要某个模块的完整命令签名、参数说明和示例时，调用 lingbuilder.module.info 传 moduleId 单查。'
     };
   }
@@ -1108,7 +1294,7 @@ export class AiBridgeService {
     this.solutionService.getProject(solution, projectId);
     const preview = this.moduleService.getPackageInstallPreview(previewId);
     if (!preview?.manifest) throw new Error('安装预览不存在或已经失效，请重新调用 lingbuilder.module.installPreview。');
-    await this.assertModuleAccess([preview.manifest.id]);
+    await this.enforceModuleAccess('lingbuilder.module.install', [preview.manifest.id]);
     await this.requireWriteWithAudit('module.install', `${preview.manifest.id}@${preview.manifest.version}`, request.approved);
     const result = await this.moduleService.installPackage(previewId);
     const enableForProject = request.enableForProject !== false;
@@ -1141,7 +1327,7 @@ export class AiBridgeService {
       ...preview.modules.requestedModuleIds,
       ...preview.modules.dependencyModuleIds
     ];
-    await this.assertModuleAccess(moduleIds);
+    await this.enforceModuleAccess('lingbuilder.project.create', moduleIds);
     if (request.approved !== true) {
       return { ok: true as const, applied: false as const, preview };
     }
@@ -1222,6 +1408,90 @@ export class AiBridgeService {
   }
 
   /**
+   * workspace.open：为目标工作区拉起一个独立 IDE 窗口，不打断任何现有进程。
+   * 与主进程「在新窗口打开工作区」/例程打开同一 spawn 语义（独立 userData、
+   * 不经过主实例单实例锁、绝不杀现有进程）；权限按写级管控
+   * （readonly 拒 / preview 需 approved=true / yolo 放行），全程进审计日志。
+   */
+  async openWorkspaceWindow(request: { workspacePath?: unknown; approved?: boolean }) {
+    const workspacePath = typeof request.workspacePath === 'string' ? request.workspacePath.trim() : '';
+    if (!workspacePath) throw new Error('缺少 workspacePath：请传目标工作区的本机绝对路径（或 .lbsln 等工作区文件路径）。');
+    await this.requireWriteWithAudit('workspace.open', workspacePath, request.approved);
+    try {
+      if (process.platform !== 'win32') {
+        throw new Error('workspace.open 目前仅支持 Windows 平台（LingBuilder IDE 当前只发布 Windows 版）。');
+      }
+      if (!/^[a-zA-Z]:[\\/]/u.test(workspacePath) && !workspacePath.startsWith('\\\\')) {
+        throw new Error(`workspacePath 必须是本机绝对路径（收到：${workspacePath}）。请传如 D:\\projects\\demo 的完整路径。`);
+      }
+      const target = await this.resolveWorkspaceOpenTarget(workspacePath);
+      const resolution = resolveIdeExecutableCandidate();
+      if ('error' in resolution) throw new Error(resolution.error);
+      const sameAsBridgeWorkspace = isSameWindowsPath(target, this.workspaceRoot);
+      const plan = buildWorkspaceWindowLaunchPlan({
+        workspacePath: target,
+        resolution,
+        userDataDir: this.workspaceWindowUserDataRoot
+          ? workspaceWindowUserDataDir(target, this.workspaceWindowUserDataRoot)
+          : undefined
+      });
+      const child = this.spawnWorkspaceWindow(plan.command, plan.args, {
+        env: plan.env,
+        // detached + stdio ignore：新窗口独立于 Bridge 生命周期；绝不能带 windowsHide
+        // （CREATE_NO_WINDOW 会抑制 GUI 首帧，例程链路 2026-09-30 实锤）。
+        detached: true,
+        stdio: 'ignore'
+      });
+      // 等 spawn 成功或立即失败（exe 路径无效等），给外部 AI 确定性结果；unref 后不再等待子进程。
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 1500);
+        child.once('error', error => {
+          clearTimeout(timer);
+          reject(new Error(`启动 IDE 窗口失败：${error instanceof Error ? error.message : String(error)}`));
+        });
+        child.once('spawn', () => { clearTimeout(timer); resolve(); });
+      });
+      child.unref();
+      await this.permissions.audit({
+        operation: 'write',
+        action: 'workspace.open',
+        ok: true,
+        target,
+        details: { executablePath: plan.command, packaged: plan.packaged, pid: child.pid ?? null, userDataDir: plan.userDataDir }
+      });
+      return {
+        ok: true as const,
+        workspacePath: target,
+        pid: child.pid ?? null,
+        packaged: plan.packaged,
+        sameAsBridgeWorkspace,
+        userDataDir: plan.userDataDir,
+        message: sameAsBridgeWorkspace
+          ? '已为当前 Bridge 所在工作区另起一个独立 IDE 窗口实例（不影响本 Bridge，一般无需这样做）。'
+          : '已在新 IDE 窗口打开目标工作区（独立实例；本 Bridge 的工作区不变，不要把后续编辑发送到旧工作区）。'
+      };
+    } catch (error) {
+      await this.auditFailure('write', 'workspace.open', workspacePath, error);
+      throw error;
+    }
+  }
+
+  /** workspace.open 目标解析：目录直接用；.lbsln 按解决方案入口解析；其余支持的工作区文件取所在目录。 */
+  private async resolveWorkspaceOpenTarget(requested: string): Promise<string> {
+    const resolved = path.resolve(requested);
+    const stat = await fs.stat(resolved).catch(() => null);
+    if (!stat) {
+      throw new Error(`工作区路径不存在：${resolved}。workspace.open 不会静默创建目录，请先确认路径拼写，或让用户在 IDE 里准备好工作区后再打开。`);
+    }
+    if (stat.isDirectory()) return resolved;
+    if (!stat.isFile()) throw new Error(`不支持的工作区目标：${requested}`);
+    const lower = resolved.toLowerCase();
+    if (lower.endsWith('.lbsln')) return await resolveSolutionEntryWorkspace(resolved);
+    if (/\.(?:sln|code-workspace|lingbuilder|lbworkspace|lcpp|e)$/iu.test(lower)) return path.dirname(resolved);
+    throw new Error(`不支持通过该文件打开工作区：${path.basename(resolved)}。支持目录、.lbsln，或 .sln/.code-workspace/.lingbuilder/.lbworkspace/.lcpp/.e 工作区文件（取其所在目录）。`);
+  }
+
+  /**
    * 解析项目的生成产物形态：windows-console 项目使用控制台入口（wmain + “公开 启动()”），
    * dll 输出使用动态库入口（DllMain + 导出包装），其余为窗口应用（wWinMain + 消息循环）。
    */
@@ -1294,7 +1564,7 @@ export class AiBridgeService {
     actionLabel: string;
   }): Promise<void> {
     if (!request.designerProject) return;
-    const moduleContext = await this.getModuleContext(request.projectId);
+    const moduleContext = await this.getModuleContext(request.projectId, { mode: 'enforce', action: request.actionLabel });
     const problems = collectControlReferenceAdmissionProblems({
       designerProject: request.designerProject,
       sources: request.sources,
@@ -1315,7 +1585,7 @@ export class AiBridgeService {
     sources: Array<{ filePath: string; sourceCode: string }>;
     actionLabel: string;
   }): Promise<void> {
-    const moduleContext = await this.getModuleContext(request.projectId);
+    const moduleContext = await this.getModuleContext(request.projectId, { mode: 'enforce', action: request.actionLabel });
     const problems = collectArgumentTypeAdmissionProblems({ sources: request.sources, moduleContext });
     if (problems.length > 0) {
       throw new Error(formatArgumentTypeAdmissionBlock(request.actionLabel, problems));
@@ -1332,10 +1602,36 @@ export class AiBridgeService {
     sources: Array<{ filePath: string; sourceCode: string }>;
     actionLabel: string;
   }): Promise<void> {
-    const moduleContext = await this.getModuleContext(request.projectId);
+    const moduleContext = await this.getModuleContext(request.projectId, { mode: 'enforce', action: request.actionLabel });
     const problems = collectProCommandAdmissionProblems({ sources: request.sources, moduleContext });
     if (problems.length > 0) {
       throw new Error(formatProCommandAdmissionBlock(request.actionLabel, problems));
+    }
+  }
+
+  /** 提案触达的项目：按提案模型 ID 或变更 .lcpp 的 sourceRoot 最长前缀解析；解析不出返回 undefined。 */
+  private async resolveEditProposalProject(
+    proposal: NonNullable<ReturnType<typeof getWorkspaceEditProposal>>,
+    appliedFiles: Array<{ filePath: string; sourceCode: string }>
+  ): Promise<LingBuilderSolutionProject | undefined> {
+    try {
+      const solution = await this.solutionService.getSolution();
+      const directId = typeof proposal.designerProject?.id === 'string' ? proposal.designerProject.id : '';
+      const direct = directId ? solution.projects.find(item => item.id === directId) : undefined;
+      if (direct) return direct;
+      const firstSource = appliedFiles.find(file => file.filePath.toLocaleLowerCase().endsWith('.lcpp'));
+      if (!firstSource) return undefined;
+      const filePath = normalizeFilePath(firstSource.filePath);
+      let best: LingBuilderSolutionProject | undefined;
+      let bestLength = -1;
+      for (const candidate of solution.projects) {
+        const root = normalizeFilePath(candidate.sourceRoot || '');
+        if (!root || root === '.') continue;
+        if ((filePath === root || filePath.startsWith(`${root}/`)) && root.length > bestLength) { best = candidate; bestLength = root.length; }
+      }
+      return best;
+    } catch {
+      return undefined;
     }
   }
 
@@ -1345,21 +1641,7 @@ export class AiBridgeService {
     appliedFiles: Array<{ filePath: string; sourceCode: string }>
   ): Promise<{ projectId: string; designerProject: LingWindowProject; sources: Array<{ filePath: string; sourceCode: string }> } | undefined> {
     try {
-      const solution = await this.solutionService.getSolution();
-      const directId = typeof proposal.designerProject?.id === 'string' ? proposal.designerProject.id : '';
-      let projectRef = directId ? solution.projects.find(item => item.id === directId) : undefined;
-      if (!projectRef) {
-        const firstSource = appliedFiles.find(file => file.filePath.toLocaleLowerCase().endsWith('.lcpp'));
-        if (firstSource) {
-          const filePath = normalizeFilePath(firstSource.filePath);
-          let bestLength = -1;
-          for (const candidate of solution.projects) {
-            const root = normalizeFilePath(candidate.sourceRoot || '');
-            if (!root || root === '.') continue;
-            if ((filePath === root || filePath.startsWith(`${root}/`)) && root.length > bestLength) { projectRef = candidate; bestLength = root.length; }
-          }
-        }
-      }
+      const projectRef = await this.resolveEditProposalProject(proposal, appliedFiles);
       if (!projectRef) return undefined;
       const snapshot = await this.solutionService.readDesignerProjectSnapshot(projectRef);
       const designerProject = (proposal.designerProject as LingWindowProject | undefined) ?? (snapshot.persisted ? snapshot.project : undefined);
@@ -1381,6 +1663,17 @@ export class AiBridgeService {
   }
 
   /**
+   * 按 projectId 取解决方案中的项目记录。未注册项目的报错文本是 build.run / native.preview / native.export 与
+   * lingcpp.diagnostics（项目级口径）共用的同一份：只能改这一处，禁止在调用方各抄一份。
+   */
+  private async requireRegisteredProject(projectId: string): Promise<LingBuilderSolutionProject> {
+    const solution = await this.solutionService.getSolution();
+    const projectRef = solution.projects.find(item => item.id === projectId);
+    if (!projectRef) throw new Error(`项目“${projectId}”未在解决方案（.lingbuilder/solution.json）中注册，无法读取磁盘设计器模型。`);
+    return projectRef;
+  }
+
+  /**
    * 构建/预览/导出的设计器模型解析：显式传入完整 project 优先；缺省按 projectId 读取磁盘快照。
    * 外部 AI 因此不必每次重发全量模型——磁盘模型即 IDE 设计器的权威状态。
    */
@@ -1396,9 +1689,7 @@ export class AiBridgeService {
     if (!projectId) {
       throw new Error(`${toolLabel} 需要 project（完整设计器模型）或 projectId（按已注册项目读取磁盘模型）二者之一；推荐只传 projectId。`);
     }
-    const solution = await this.solutionService.getSolution();
-    const projectRef = solution.projects.find(item => item.id === projectId);
-    if (!projectRef) throw new Error(`项目“${projectId}”未在解决方案（.lingbuilder/solution.json）中注册，无法读取磁盘设计器模型。`);
+    const projectRef = await this.requireRegisteredProject(projectId);
     const snapshot = await this.solutionService.readDesignerProjectSnapshot(projectRef);
     if (!snapshot.persisted) {
       // windows-dll 模板项目按设计不携带设计器模型（纯接口 DLL，无窗口）；磁盘无快照时
@@ -1423,7 +1714,7 @@ export class AiBridgeService {
     await this.assertModuleCommandArgumentTypes({ projectId, sources: lingCppSources, actionLabel: 'lingbuilder.native.preview' });
     await this.assertProCommandsAuthorized({ projectId, sources: lingCppSources, actionLabel: 'lingbuilder.native.preview' });
     await this.assertInlineCppAdmission({ projectId, sources: lingCppSources, actionLabel: 'lingbuilder.native.preview' });
-    await this.assertModuleAccess(enabledModules.map(module => module.manifest.id));
+    await this.enforceModuleAccess('lingbuilder.native.preview', enabledModules.map(module => module.manifest.id));
     await this.requireSdkDependencies(enabledModules.map(module => module.manifest.id));
     // 与 executeBuildRun 同口径：预览产物跟随解决方案项目记录的输出形态（窗口应用缺省 / dll / 控制台）。
     const previewOutputKind = await this.resolveProjectOutputKind(projectId);
@@ -1807,7 +2098,7 @@ export class AiBridgeService {
       this.moduleService.getEnabledProjectModules(sourceProjectId),
       this.resolveLingCppProjectSources(sourceProjectId, request.lingCppSources)
     ]);
-    await this.assertModuleAccess(enabledModules.map(module => module.manifest.id));
+    await this.enforceModuleAccess('lingbuilder.build.run', enabledModules.map(module => module.manifest.id));
     await this.requireSdkDependencies(enabledModules.map(module => module.manifest.id));
     // 项目级 DLL 命令声明 + C++ 源码库：扫描全部源码解析声明（虚拟模块由生成器内部合成，这里准备物化数据）。
     const parsedBuildPrograms = lingCppSources.map(source => ({ source, program: parseLingCpp(source.sourceCode).program }));
@@ -2840,12 +3131,22 @@ export class AiBridgeService {
     return { ok: false, stage: 'cancelled', error, projectId, logs: [...logs, error] };
   }
 
-  private async getModuleContext(projectId = 'lingbuilder-ui-project') {
+  /**
+   * 项目模块上下文（诊断 / 提案 / 各类构建门禁共用）。access.mode 决定收费模块授权缺失时的处置：
+   * enforce（缺省，写盘/构建链路）直接拒绝并入审计；inspect（只读诊断与提案）不拦截，结论放进 moduleAuthorization 随响应带回。
+   */
+  private async getModuleContext(
+    projectId = 'lingbuilder-ui-project',
+    access: { mode: 'enforce' | 'inspect'; action: string } = { mode: 'enforce', action: '当前操作' }
+  ) {
     const [availableModules, enabledModules] = await Promise.all([
       this.moduleService.scanInstalledModules(projectId),
       this.moduleService.getEnabledProjectModules(projectId)
     ]);
-    await this.assertModuleAccess(enabledModules.map(module => module.manifest.id));
+    const moduleIds = enabledModules.map(module => module.manifest.id);
+    let moduleAuthorization: AiBridgeModuleAuthorizationNotice | undefined;
+    if (access.mode === 'enforce') await this.enforceModuleAccess(access.action, moduleIds);
+    else moduleAuthorization = await this.inspectModuleAccess(access.action, moduleIds);
     // 项目级 DLL 命令声明 + C++ 源码库：合成虚拟模块并入上下文，使诊断/补全/AI 描述覆盖声明命令。
     const sources = await this.resolveLingCppProjectSources(projectId);
     const projectDllModule = createProjectDllDeclarationModuleFromSources(sources, projectId);
@@ -2855,7 +3156,80 @@ export class AiBridgeService {
       ...(projectDllModule ? [projectDllModule] : []),
       ...(projectCppSourceModule ? [projectCppSourceModule] : [])
     ];
-    return { availableModules, enabledModules: mergedEnabled };
+    return { availableModules, enabledModules: mergedEnabled, moduleAuthorization };
+  }
+
+  /** 按项目已启用的模块做收费模块硬门禁（已知 projectId、不需要完整模块上下文的入口使用）。 */
+  private async assertProjectModuleAccess(action: string, projectId: string): Promise<void> {
+    const enabledModules = await this.moduleService.getEnabledProjectModules(projectId);
+    await this.enforceModuleAccess(action, enabledModules.map(module => module.manifest.id));
+  }
+
+  /** 收费模块硬门禁（写盘/构建/安装类入口）：拒绝先入审计日志再抛出，事后按工具名即可还原是哪个模块被拒。 */
+  private async enforceModuleAccess(action: string, moduleIds: readonly string[]): Promise<void> {
+    if (!this.assertModuleAccess || moduleIds.length === 0) return;
+    let denied: unknown = null;
+    let refused = false;
+    try {
+      const outcome = await this.assertModuleAccess(moduleIds, { mode: 'enforce', action });
+      if (Array.isArray(outcome) && outcome.length > 0) {
+        denied = createModuleAccessDeniedError(outcome, action);
+        refused = true;
+      }
+    } catch (error) {
+      denied = error;
+      refused = true;
+    }
+    if (!refused) return;
+    await this.auditModuleAccessFailure(action, moduleIds, denied);
+    throw denied;
+  }
+
+  /** 只读/提案类工具：不拦截，把仍无授权的收费模块整理成提示随响应返回（undefined=授权齐全）。 */
+  private async inspectModuleAccess(action: string, moduleIds: readonly string[]): Promise<AiBridgeModuleAuthorizationNotice | undefined> {
+    if (!this.assertModuleAccess || moduleIds.length === 0) return undefined;
+    let denials: readonly ModuleAccessDenial[];
+    try {
+      const outcome = await this.assertModuleAccess(moduleIds, { mode: 'inspect', action });
+      denials = Array.isArray(outcome) ? outcome : [];
+    } catch (error) {
+      // 只收一个参数的旧式注入不认 inspect，照旧抛出：按「这批模块无授权」整理成提示，原因取报错原文。
+      const failure = error as (NodeJS.ErrnoException & { moduleId?: string }) | null;
+      denials = [{
+        moduleId: typeof failure?.moduleId === 'string' ? failure.moduleId : moduleIds.join('、'),
+        code: failure?.code || 'MODULE_PAYMENT_REQUIRED',
+        category: 'no-permit',
+        reason: error instanceof Error ? error.message : String(error),
+        remediation: '请确认当前登录的账号拥有该模块的权益（Pro 会员或已购买用户无需重复购买）；没有权益时需要购买，或等待限时免费活动。'
+      }];
+    }
+    if (denials.length === 0) return undefined;
+    return {
+      blocked: true,
+      modules: denials.map(({ moduleId, code, category, reason, remediation }) => ({ moduleId, code, category, reason, remediation })),
+      message: formatModuleAccessDenials(denials, { action, mode: 'inspect' })
+    };
+  }
+
+  /** 门禁拒绝入审计：details 带结构化原因（分类 / 错误码 / 模块），不必翻 IDE 日志就能还原拒绝经过。 */
+  private async auditModuleAccessFailure(action: string, moduleIds: readonly string[], error: unknown): Promise<void> {
+    try {
+      const failure = error as (NodeJS.ErrnoException & { denial?: ModuleAccessDenial }) | null;
+      await this.permissions.audit({
+        operation: /^(lingbuilder\.build\.run|lingbuilder\.native\.|lingbuilder\.installer\.)/u.test(action) ? 'execute' : 'write',
+        action,
+        ok: false,
+        target: failure?.denial?.moduleId || moduleIds.join(','),
+        details: {
+          kind: 'module-access',
+          code: failure?.denial?.code || failure?.code || '',
+          category: failure?.denial?.category || '',
+          reason: failure?.denial?.reason || (error instanceof Error ? error.message : String(error))
+        }
+      });
+    } catch {
+      // 审计失败绝不替换原始的安全拒绝原因。
+    }
   }
 
   /**
@@ -3097,6 +3471,12 @@ export class AiBridgeService {
       // Never replace the original security or operation error with an audit-log failure.
     }
   }
+}
+
+/** Windows 路径等价比较（大小写不敏感、正反斜杠归一）；用于「目标工作区是否就是 Bridge 当前工作区」。 */
+function isSameWindowsPath(left: string, right: string): boolean {
+  const normalize = (value: string) => path.resolve(value).replace(/[\\/]+$/u, '').toLowerCase();
+  return normalize(left) === normalize(right);
 }
 
 /**

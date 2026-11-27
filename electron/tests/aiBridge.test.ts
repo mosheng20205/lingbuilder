@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import express from 'express';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -26,6 +27,8 @@ import { decodeTextFile, encodeTextFile } from '../src/services/files/textFileSe
 import { collectBridgeWriteOrigins, readBridgeWriteStampEntries } from '../src/services/files/bridgeWriteStampService';
 import { createProjectFileVersion } from '../src/services/files/projectFilePersistenceService';
 import type { LingWindowProject } from '../src/services/windowDesigner/types';
+import { ModuleAccessService } from '../src/services/modules/moduleAccessService';
+import { adaptModuleAccessGateForBridge, createModuleAccessGate } from '../src/services/aiBridge/moduleAccessGate';
 import { normalizeWindowDesignerState } from '../src/services/windowDesigner/windowDesignerService';
 
 test('AI Bridge HTTP rejects missing or invalid token', async () => {
@@ -99,8 +102,14 @@ test('AI Bridge shared MCP HTTP authenticates clients, exposes tools, and report
     assert.equal(serverInfo?.version, resolveIdeVersion(), 'MCP serverInfo 必须动态回报 IDE 版本，不得停留在硬编码旧值');
     assert.notEqual(serverInfo?.version, '0.6.6', '历史上硬编码的 0.6.6 已废弃，出现它说明版本解析退化了');
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 25);
+    assert.equal(tools.tools.length, 26);
     assert.ok(tools.tools.some(tool => tool.name === 'lingbuilder.installer.export'), '缺少安装包导出 MCP 工具（2026-10-12 起 24 个）');
+    const workspaceOpenTool = tools.tools.find(tool => tool.name === 'lingbuilder.workspace.open');
+    assert.ok(workspaceOpenTool, '缺少 lingbuilder.workspace.open 工具（2026-11-23 起 26 个）');
+    assert.ok(((workspaceOpenTool?.inputSchema as any)?.required || []).includes('workspacePath'), 'workspace.open 必须要求 workspacePath');
+    assert.match(String(workspaceOpenTool?.description || ''), /独立实例/u, 'workspace.open 描述必须说明是独立实例新窗口');
+    assert.match(String(workspaceOpenTool?.description || ''), /不会静默创建目录/u, 'workspace.open 描述必须说明路径不存在时报错');
+    assert.match(String(workspaceOpenTool?.description || ''), /approved=true/u, 'workspace.open 描述必须说明 preview 模式需确认');
     const installerTool = tools.tools.find(tool => tool.name === 'lingbuilder.installer.export');
     assert.ok((installerTool?.inputSchema as any)?.required?.includes('projectId'), 'installer.export 必须要求 projectId');
     assert.match(String(installerTool?.description || ''), /DLL/u, 'installer.export 描述必须说明 DLL 项目拒绝');
@@ -206,6 +215,15 @@ test('AI Bridge shared MCP HTTP authenticates clients, exposes tools, and report
     assert.match(String(client.getInstructions() || ''), /lingbuilder\.project\.importImage/u, 'instructions 必须给出项目图片资源导入工具口径（2026-10-15）');
     assert.match(String(client.getInstructions() || ''), /时钟「周期到期」处理器必须在源码类里声明同名方法/u, 'instructions 必须写明时钟 periodHandler 与源码同名方法成对出现（2026-10-24 单份定义契约）');
     assert.match(String(client.getInstructions() || ''), /new_emoji 后端不支持时钟组件/u, 'instructions 必须写明 NE 后端时钟生成前阻断（2026-10-24）');
+    // 收费模块授权门禁口径（2026-11-25）：只读工具不硬拦、报错稳定前缀与分类处置、禁止绕过红线。
+    assert.match(String(client.getInstructions() || ''), /收费模块授权未通过/u, 'instructions 必须给出收费模块拒绝报错的稳定前缀');
+    assert.match(String(client.getInstructions() || ''), /只读与提案类工具（lingcpp\.diagnostics、edit\.propose、modules\.list）不拦截/u, 'instructions 必须写明只读与提案类工具不被收费模块授权硬拦');
+    assert.match(String(client.getInstructions() || ''), /moduleAuthorization/u, 'instructions 必须说明 moduleAuthorization 字段语义');
+    assert.match(String(client.getInstructions() || ''), /宿主启动时未取得授权/u, 'instructions 必须保留代理不可达的关键词识别');
+    assert.match(String(client.getInstructions() || ''), /等 3 秒以上重试同一操作/u, 'instructions 必须给出换发超时的时序处置');
+    assert.match(String(client.getInstructions() || ''), /禁止绕过红线/u, 'instructions 必须给出被门禁拒绝后的禁止绕过红线（2026-11-25）');
+    assert.match(String(client.getInstructions() || ''), /不要改用你自带的文件工具去写 \.lcpp、window-designer\.json、project-modules\.json、solution\.json/u, 'instructions 必须点名禁止绕过时不得直接写盘的文件');
+    assert.doesNotMatch(String(client.getInstructions() || ''), /或直接写 window-designer\.json 时必读/u, '第 27 条不得再把直接写 window-designer.json 当作常规路径');
   assert.match(String(client.getInstructions() || ''), /Word_从JSON生成报告/u, 'instructions 必须给出 Word 报告生成主入口（2026-10-24 批次1）');
   assert.match(String(client.getInstructions() || ''), /PDF_转Word文本流/u, 'instructions 必须给出 PDF 转口径与文本流定位（2026-10-24 批次2）');
   assert.match(String(client.getInstructions() || ''), /PDF_外部文档转PDF/u, 'instructions 必须给出 Office/WPS 外部转换链（2026-10-24 批次2）');
@@ -468,6 +486,19 @@ test('AI Bridge shared MCP HTTP authenticates clients, exposes tools, and report
     assert.match(String(client.getInstructions() || ''), /CDP_置Cookie完整\(连接, CookieJSON, &完成\)/u, 'instructions 必须给出 Cookie 完整属性命令形态');
     assert.match(String(client.getInstructions() || ''), /\{"成功":n,"失败":m,"错误":\[…\]\}/u, 'instructions 必须写明 Cookie 批量写入的完成事件摘要形态');
     assert.match(String(client.getInstructions() || ''), /UNISP_NAME_W 触发 C2664/u, 'instructions 必须说明 IMAP/POP3 编译失败已修复');
+    assert.match(String(client.getInstructions() || ''), /受限能力补全 P2 六项/u, 'instructions 必须登记 P2 六项批次（2026-11-27 ㉖）');
+    assert.match(String(client.getInstructions() || ''), /界面_执行并等待\(&处理器, 超时毫秒\)/u, 'instructions 必须给出 界面_执行并等待 的调用形态');
+    assert.match(String(client.getInstructions() || ''), /原因读 线程_取错误\(0\)/u, 'instructions 必须说明 界面_执行并等待 失败原因的读取口');
+    assert.match(String(client.getInstructions() || ''), /IMAP_搜索\(条件\)/u, 'instructions 必须给出 IMAP_搜索 的调用形态');
+    assert.match(String(client.getInstructions() || ''), /窗口_置顶\(窗口句柄, 是否置顶\)/u, 'instructions 必须给出 窗口_置顶 的调用形态');
+    assert.match(String(client.getInstructions() || ''), /列表视图_删除列\(控件名, 列索引\)/u, 'instructions 必须说明列表视图删列用既有命令');
+    assert.match(String(client.getInstructions() || ''), /列表视图_清空\(控件名\)/u, 'instructions 必须给出专用清空命令 列表视图_清空');
+    assert.match(String(client.getInstructions() || ''), /通用命令 控件_清空项目 对 ListView 同效/u, 'instructions 必须说明通用清空命令对 ListView 同效');
+    assert.match(String(client.getInstructions() || ''), /纯 WinHTTP 路径起也支持 socks5:\/\/ 与 socks5h:\/\//u, 'instructions 必须说明未设指纹的 WinHTTP 路径也支持 SOCKS5');
+    assert.match(String(client.getInstructions() || ''), /回环目标（127\.0\.0\.0\/8、localhost）无条件直连/u, 'instructions 必须写明 SOCKS5 路径下回环目标直连');
+    assert.match(String(client.getInstructions() || ''), /失败原因读 HTTP客户端_取请求错误/u, 'instructions 必须说明 SOCKS5 失败原因的读取口');
+    assert.match(String(client.getInstructions() || ''), /不要写成「局部 逻辑型 已执行 = HTTP客户端_执行同步\(请求\)」/u, 'instructions 必须写明同步执行的声明提升红线');
+    assert.match(String(client.getInstructions() || ''), /CLI project diagnose 只传 \{"projectId":"x"\} 即可按项目诊断/u, 'instructions 必须说明 project diagnose 只传 projectId');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.workspace.list')?.description || ''), /workspaceRoot/u, 'workspace.list 工具描述必须声明首项含工作区根绝对路径');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.workspace.list')?.description || ''), /projects\[\]/u, 'workspace.list 工具描述必须声明首项 projects[] 项目注册表视图（外部 AI 项目消歧）');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.edit.propose')?.description || ''), /必须显式传 projectId/u, 'edit.propose 工具描述必须要求多项目工作区显式传 projectId');
@@ -749,6 +780,86 @@ test('AI Bridge 项目图片资源导入工具把图片复制进 assets 并带�
     assert.match(auditLog, /assets\/asset-project\/图标\.png/u);
   } finally {
     await service.shutdown();
+  }
+});
+
+test('AI Bridge workspace.open 拉起独立 IDE 窗口：权限门禁/路径校验/剥 ELECTRON_RUN_AS_NODE/审计', async () => {
+  const workspaceRoot = await createTempWorkspace();
+  const targetWorkspace = path.join(workspaceRoot, '..', `workspace-open-target-${Date.now()}`);
+  await fs.mkdir(targetWorkspace, { recursive: true });
+  // .lbsln 解决方案入口夹具：入口文件 + 内部状态文件（solution.json）。
+  const lbslnWorkspace = path.join(workspaceRoot, '..', `workspace-open-lbsln-${Date.now()}`);
+  await fs.mkdir(path.join(lbslnWorkspace, '.lingbuilder'), { recursive: true });
+  await fs.writeFile(path.join(lbslnWorkspace, '.lingbuilder', 'solution.json'), '{}', 'utf8');
+  await fs.writeFile(path.join(lbslnWorkspace, '示例.lbsln'), JSON.stringify({
+    schemaVersion: 1,
+    kind: 'lingbuilder-solution',
+    solutionFile: '.lingbuilder/solution.json'
+  }), 'utf8');
+
+  const spawnInvocations: Array<{ command: string; args: readonly string[]; options: { env?: NodeJS.ProcessEnv; detached?: boolean; windowsHide?: unknown } }> = [];
+  const fakeSpawn = ((command: string, args: readonly string[], options: any) => {
+    spawnInvocations.push({ command, args, options });
+    const child = new EventEmitter() as never;
+    (child as unknown as { unref: () => void }).unref = () => undefined;
+    setImmediate(() => (child as unknown as EventEmitter).emit('spawn'));
+    return child;
+  }) as never;
+  const userDataRoot = path.join(workspaceRoot, 'window-user-data');
+  const makeService = (permission: 'readonly' | 'preview' | 'yolo', token: string) => new AiBridgeService(
+    { ...createOptions(workspaceRoot, permission), token },
+    { spawnWorkspaceWindow: fakeSpawn, workspaceWindowUserDataRoot: userDataRoot }
+  );
+  const readonlyService = makeService('readonly', 'workspace-open-readonly-token');
+  const previewService = makeService('preview', 'workspace-open-preview-token');
+  const yoloService = makeService('yolo', 'workspace-open-yolo-token');
+  const previousExecutableEnv = process.env.LINGBUILDER_EXECUTABLE_PATH;
+  process.env.LINGBUILDER_EXECUTABLE_PATH = 'C:\\fake\\LingBuilder.exe';
+  try {
+    // 权限门禁：readonly 全拒；preview 未批准拒绝；preview 批准后放行。
+    await assert.rejects(() => readonlyService.openWorkspaceWindow({ workspacePath: targetWorkspace, approved: true }), /只读模式/u);
+    await assert.rejects(() => previewService.openWorkspaceWindow({ workspacePath: targetWorkspace }), /approved=true/u);
+    // 参数校验：缺路径 / 相对路径 / 路径不存在（不静默建目录）。
+    await assert.rejects(() => yoloService.openWorkspaceWindow({}), /缺少 workspacePath/u);
+    await assert.rejects(() => yoloService.openWorkspaceWindow({ workspacePath: '相对/路径' }), /绝对路径/u);
+    await assert.rejects(
+      () => yoloService.openWorkspaceWindow({ workspacePath: path.join(workspaceRoot, '不存在的目录') }),
+      /工作区路径不存在/u
+    );
+
+    const opened = await yoloService.openWorkspaceWindow({ workspacePath: targetWorkspace });
+    assert.equal(opened.ok, true);
+    assert.equal(opened.sameAsBridgeWorkspace, false);
+    assert.equal(spawnInvocations.length, 1);
+    const invocation = spawnInvocations[0];
+    assert.equal(invocation.command, 'C:\\fake\\LingBuilder.exe', '必须用 LINGBUILDER_EXECUTABLE_PATH 解析出的 GUI exe 拉起窗口');
+    assert.ok(invocation.args.includes('--workspace') && invocation.args.includes(targetWorkspace), '启动参数必须带 --workspace 目标路径');
+    assert.ok(invocation.args.includes('--new-window'), '启动参数必须带 --new-window');
+    assert.equal(invocation.options.detached, true, '必须 detached（独立于 Bridge 生命周期）');
+    assert.equal(invocation.options.windowsHide, undefined, '绝不能带 windowsHide（CREATE_NO_WINDOW 抑制 GUI 首帧）');
+    assert.ok(invocation.options.env?.LINGBUILDER_REC_USER_DATA, '必须注入独立实例 userData');
+    assert.equal(invocation.options.env?.ELECTRON_RUN_AS_NODE, undefined, '必须剥掉 ELECTRON_RUN_AS_NODE，否则新窗口变 node 进程无界面');
+    assert.ok(String(invocation.options.env?.LINGBUILDER_REC_USER_DATA).startsWith(userDataRoot), '独立 userData 必须落在注入的根目录下');
+
+    // .lbsln 解决方案入口解析到工作区目录。
+    const openedFromLbsln = await previewService.openWorkspaceWindow({ workspacePath: path.join(lbslnWorkspace, '示例.lbsln'), approved: true });
+    assert.equal(openedFromLbsln.ok, true);
+    assert.equal(openedFromLbsln.workspacePath, path.resolve(lbslnWorkspace), '.lbsln 必须解析到其所在工作区目录');
+
+    // 同工作区提示位：目标是 Bridge 当前工作区时 sameAsBridgeWorkspace=true。
+    const openedSame = await yoloService.openWorkspaceWindow({ workspacePath: workspaceRoot });
+    assert.equal(openedSame.sameAsBridgeWorkspace, true);
+    assert.match(openedSame.message, /独立 IDE 窗口实例/u);
+
+    const auditLog = await fs.readFile(path.join(workspaceRoot, '.lingbuilder', 'ai-bridge-log.jsonl'), 'utf8');
+    assert.match(auditLog, /"action":"workspace\.open"/u);
+    assert.match(auditLog, /workspace-open-target/u);
+  } finally {
+    if (previousExecutableEnv === undefined) delete process.env.LINGBUILDER_EXECUTABLE_PATH;
+    else process.env.LINGBUILDER_EXECUTABLE_PATH = previousExecutableEnv;
+    await readonlyService.shutdown();
+    await previewService.shutdown();
+    await yoloService.shutdown();
   }
 });
 
@@ -4178,3 +4289,138 @@ async function listen(app: express.Express): Promise<{ port: number; close: () =
     close: () => new Promise(resolve => server.close(() => resolve()))
   };
 }
+
+/**
+ * 收费模块授权缺失时的工具行为夹具（2026-11-25）：项目 paid-demo 启用了收费模块 lingbuilder.new_emoji.ui，
+ * 桥进程没有任何 Permit。只读与提案工具放行并带 moduleAuthorization，硬拦只留在 edit.apply 与构建。
+ */
+async function createPaidModuleWorkspace(): Promise<{ workspaceRoot: string; filePath: string; source: string }> {
+  const workspaceRoot = await createTempWorkspace();
+  await registerSolutionProject(workspaceRoot, { id: 'paid-demo', name: '收费模块演示' });
+  await installTestModule(workspaceRoot, createModuleToolManifest('lingbuilder.new_emoji.ui'));
+  await fs.mkdir(path.join(workspaceRoot, '.lingbuilder', 'projects', 'paid-demo'), { recursive: true });
+  await fs.writeFile(
+    path.join(workspaceRoot, '.lingbuilder', 'projects', 'paid-demo', 'project-modules.json'),
+    JSON.stringify({ schemaVersion: 1, enabledModuleIds: ['lingbuilder.win32.basic', 'lingbuilder.new_emoji.ui'], pinnedVersions: {} }),
+    'utf8'
+  );
+  const filePath = 'src/paid-demo/MainWindow.lcpp';
+  await fs.mkdir(path.dirname(path.join(workspaceRoot, filePath)), { recursive: true });
+  const source = '.版本 2\n.程序集 窗口程序集_启动窗口\n\n.子程序 _窗口_创建完毕\n    调试输出("启动")\n';
+  await fs.writeFile(path.join(workspaceRoot, filePath), source, 'utf8');
+  return { workspaceRoot, filePath, source };
+}
+
+/** IDE 在运行、账号未登录：状态换取成功但为空，按需换发被 IDE 以「未登录」权威拒绝。 */
+function createNotLoggedInGate() {
+  return createModuleAccessGate({
+    authorizer: new ModuleAccessService(),
+    bootstrap: 'env',
+    requestExchange: async () => ({ ok: true, value: Buffer.from('[]', 'utf8').toString('base64url'), message: '' }),
+    requestAuthorize: async () => ({ ok: false, value: '', message: '请先注册并登录 LingBuilder 账号，再启用收费模块。', reachable: true }),
+    retryCooldownMs: 0
+  });
+}
+
+async function readAuditLog(workspaceRoot: string): Promise<Array<Record<string, any>>> {
+  const raw = await fs.readFile(path.join(workspaceRoot, '.lingbuilder', 'ai-bridge-log.jsonl'), 'utf8');
+  return raw.trim().split('\n').map(line => JSON.parse(line) as Record<string, any>);
+}
+
+test('收费模块授权缺失：diagnostics / edit.propose / modules.list 放行并带 moduleAuthorization（2026-11-25）', async () => {
+  const { workspaceRoot, filePath, source } = await createPaidModuleWorkspace();
+  const service = new AiBridgeService(createOptions(workspaceRoot, 'preview'), {
+    assertModuleAccess: adaptModuleAccessGateForBridge(createNotLoggedInGate())
+  });
+  try {
+    const diagnostics = await service.getLingCppDiagnostics({ filePath, projectId: 'paid-demo' });
+    assert.equal(diagnostics.ok, true);
+    assert.equal(diagnostics.moduleAuthorization?.blocked, true);
+    assert.match(diagnostics.moduleAuthorization?.message ?? '', /收费模块授权未通过（只读放行）：lingbuilder\.lingcpp\.diagnostics 已正常完成/u);
+
+    const modules = await service.listModules('paid-demo');
+    assert.equal(modules.ok, true);
+    assert.equal(modules.moduleAuthorization?.modules[0].moduleId, 'lingbuilder.new_emoji.ui');
+    assert.equal(modules.moduleAuthorization?.modules[0].category, 'not-logged-in');
+    assert.match(modules.moduleAuthorization?.modules[0].reason ?? '', /请先注册并登录/u);
+
+    const proposal = await service.proposeEdit({
+      filePath, projectId: 'paid-demo', instruction: '追加一行',
+      files: [{ filePath, updatedSource: `${source}    调试输出("改")\n` }]
+    });
+    assert.equal(proposal.ok, true);
+    assert.match(proposal.moduleAuthorization?.message ?? '', /lingbuilder\.edit\.apply 与构建类工具会被拒绝/u);
+
+    const audit = await readAuditLog(workspaceRoot).catch(() => []);
+    assert.equal(audit.some(entry => entry.ok === false), false, '只读放行不是拒绝，不写拒绝审计');
+  } finally {
+    await service.shutdown().catch(() => undefined);
+  }
+});
+
+test('收费模块授权缺失：edit.apply 与 build.run 硬拦，报错点名工具与模块并入审计（2026-11-25）', async () => {
+  const { workspaceRoot, filePath, source } = await createPaidModuleWorkspace();
+  const service = new AiBridgeService(createOptions(workspaceRoot, 'preview'), {
+    assertModuleAccess: adaptModuleAccessGateForBridge(createNotLoggedInGate())
+  });
+  try {
+    const proposal = await service.proposeEdit({
+      filePath, projectId: 'paid-demo', instruction: '追加一行',
+      files: [{ filePath, updatedSource: `${source}    调试输出("改")\n` }]
+    });
+    await assert.rejects(
+      () => service.applyEdit({ proposalId: proposal.proposal.id, approved: true }),
+      (error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        assert.match(message, /^收费模块授权未通过：lingbuilder\.edit\.apply 被拒绝——项目启用了收费模块「lingbuilder\.new_emoji\.ui」/u);
+        assert.match(message, /原因：自动授权未成功：请先注册并登录/u);
+        assert.match(message, /不要绕过/u);
+        assert.equal((error as { code?: string }).code, 'MODULE_PAYMENT_REQUIRED');
+        return true;
+      }
+    );
+    assert.equal(await fs.readFile(path.join(workspaceRoot, filePath), 'utf8'), source, '被拒的提案不得落盘');
+
+    await assert.rejects(
+      () => service.buildRun({ project: createDesignerFallbackProject('paid-demo', '收费模块演示'), run: false, approved: true }),
+      (error: unknown) => {
+        assert.match(error instanceof Error ? error.message : String(error), /^收费模块授权未通过：lingbuilder\.build\.run 被拒绝/u);
+        return true;
+      }
+    );
+
+    const audit = await readAuditLog(workspaceRoot);
+    const applyDenial = audit.find(entry => entry.action === 'lingbuilder.edit.apply' && entry.ok === false);
+    assert.equal(applyDenial?.operation, 'write');
+    assert.equal(applyDenial?.details?.kind, 'module-access');
+    assert.equal(applyDenial?.details?.category, 'not-logged-in');
+    assert.equal(applyDenial?.target, 'lingbuilder.new_emoji.ui');
+    const buildDenial = audit.find(entry => entry.action === 'lingbuilder.build.run' && entry.ok === false && entry.details?.kind === 'module-access');
+    assert.equal(buildDenial?.operation, 'execute');
+  } finally {
+    await service.shutdown().catch(() => undefined);
+  }
+});
+
+test('收费模块门禁的旧式注入（恒抛出）在只读工具下整理成提示不外抛；授权齐全时响应不带提示（2026-11-25）', async () => {
+  const { workspaceRoot } = await createPaidModuleWorkspace();
+  const legacyService = new AiBridgeService(createOptions(workspaceRoot, 'preview'), {
+    assertModuleAccess: async () => { throw Object.assign(new Error('旧式门禁拒绝'), { status: 402, code: 'MODULE_PAYMENT_REQUIRED' }); }
+  });
+  try {
+    const modules = await legacyService.listModules('paid-demo');
+    assert.equal(modules.ok, true);
+    assert.equal(modules.moduleAuthorization?.blocked, true);
+    assert.match(modules.moduleAuthorization?.modules[0].reason ?? '', /旧式门禁拒绝/u);
+  } finally {
+    await legacyService.shutdown().catch(() => undefined);
+  }
+
+  const grantedService = new AiBridgeService(createOptions(workspaceRoot, 'preview'), { assertModuleAccess: async () => undefined });
+  try {
+    const modules = await grantedService.listModules('paid-demo');
+    assert.equal('moduleAuthorization' in modules, false);
+  } finally {
+    await grantedService.shutdown().catch(() => undefined);
+  }
+});

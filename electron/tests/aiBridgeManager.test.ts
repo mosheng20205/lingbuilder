@@ -47,6 +47,8 @@ test('IDE-managed AI Bridge controls lifecycle, redacts token, and refreshes sha
   assert.equal(invocations[0].options.env?.LINGBUILDER_AI_BRIDGE_TOKEN, 'managed-test-secret-token-value');
   assert.equal(invocations[0].options.env?.LINGBUILDER_FBRO_VIP_KEY, 'developer-owned-fbro-key');
   assert.equal(invocations[0].options.env?.LINGBUILDER_SDK_CACHE_ROOT, sdkCacheRoot);
+  assert.equal(invocations[0].options.env?.LINGBUILDER_EXECUTABLE_PATH, 'electron.exe', '托管桥必须注入 GUI 宿主 exe 路径（workspace.open 解析链）');
+  assert.equal(invocations[0].options.env?.LINGBUILDER_APP_PATH, path.resolve(cliEntryPath, '..', '..'), '开发态托管桥必须注入应用目录（electron.exe 形态拉新窗口）');
   const stopped = await manager.stop();
   assert.equal(stopped.state, 'stopped');
   assert.throws(() => manager.revealToken(), /尚未运行/u);

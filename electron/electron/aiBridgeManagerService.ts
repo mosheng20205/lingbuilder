@@ -163,11 +163,17 @@ export class AiBridgeManagerService {
 
   /** 拉起 CLI 子进程并等待 READY 行；超时/提前退出以错误结束（快照状态由调用方善后）。 */
   private async launchChild(workspaceRoot: string, port: number, permission: ManagedAiBridgePermission): Promise<{ origin: string; port: number }> {
+    // workspace.open 需要从 Bridge 进程里定位 GUI 宿主：注入 IDE 可执行文件路径；
+    // 开发态（cli 入口不在 app.asar 内）再注入应用目录，供 electron.exe 形态拉新窗口。
+    const cliEntry = this.options.cliEntryPath || '';
+    const managedPackaged = cliEntry.toLowerCase().includes('app.asar');
     const childEnvironment = {
       ...(this.options.environment || process.env),
       ELECTRON_RUN_AS_NODE: '1',
       LINGBUILDER_AI_BRIDGE_TOKEN: this.token,
       LINGBUILDER_MODULE_ACCESS_STATE: this.moduleAccessState,
+      LINGBUILDER_EXECUTABLE_PATH: this.options.runtimeExecutable,
+      ...(managedPackaged ? {} : { LINGBUILDER_APP_PATH: path.resolve(cliEntry, '..', '..') }),
       ...(this.fbroVipKey ? { LINGBUILDER_FBRO_VIP_KEY: this.fbroVipKey } : {})
     };
     const child = (this.options.spawnProcess || spawn)(
