@@ -65,6 +65,12 @@ import MonacoCodeEditor from './components/MonacoCodeEditor';
 import type { MonacoCodeEditorHandle, MonacoEditorState } from './components/MonacoCodeEditor';
 import BottomPanel from './components/BottomPanel';
 import CommandPalette from './components/CommandPalette';
+import ToastHost from './components/ToastHost';
+import { showToast } from './services/ui/toastService';
+import {
+  loadCommandPaletteRecents,
+  recordCommandPaletteRecent
+} from './services/commands/commandPaletteRecents';
 import SettingsDialog from './components/SettingsDialog';
 import ProjectBuildPathsDialog, { type ProjectBuildPathsDialogValue } from './components/ProjectBuildPathsDialog';
 import ProjectBuildPropertiesDialog, { type ProjectBuildPropertiesDialogValue } from './components/ProjectBuildPropertiesDialog';
@@ -1320,6 +1326,12 @@ export default function App() {
     [compilerProblems, problems, qualityProblems]
   );
   const [isDarkMode, setIsDarkMode] = useState(true);
+  // 主题令牌跟随：index.css 的 .theme-light 变量组挂在 workbench-shell 之外，
+  // body 也要带上同名类，body/#root 背景等 shell 外元素才能跟着亮色切换。
+  useEffect(() => {
+    document.body.classList.toggle('theme-light', !isDarkMode);
+    document.body.classList.toggle('theme-dark', isDarkMode);
+  }, [isDarkMode]);
   const [activeDropdown, setActiveDropdown] = useState<'file' | 'edit' | 'view' | 'project' | 'tools' | 'help' | null>(null);
   const [showRecentWorkspacesDialog, setShowRecentWorkspacesDialog] = useState(false);
   const [isMinimizedApp, setIsMinimizedApp] = useState(false);
@@ -1398,6 +1410,8 @@ export default function App() {
     return () => document.removeEventListener('mousedown', handlePointerDown);
   }, [showFeedbackChannelMenu]);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  // 命令面板「最近使用」：挂载时读一次 localStorage，执行成功后经 recordCommandPaletteRecent 更新。
+  const [commandPaletteRecents, setCommandPaletteRecents] = useState<string[]>(() => loadCommandPaletteRecents());
   const [commandQuery, setCommandQuery] = useState('');
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   // 标题栏 Pro 徽标等入口指定设置页打开时直达的分类；关闭后复位。
@@ -2253,7 +2267,7 @@ export default function App() {
   // Compilation Logs
   const [buildLogs, setBuildLogs] = useState<string[]>([
     '欢迎使用 LingBuilder C++ 中文集成开发环境 (IDE)。',
-    '已就绪。点击上方“编译 F5”或左侧“运行”开始真实生成、编译并运行当前项目。',
+    '已就绪。点击上方工具栏的「运行」按钮（快捷键 F5）开始真实生成、编译并运行当前项目。',
   ]);
   // 日志数组只进不出（构建输出、保存、AI 编辑事务等十几处追加），统一裁尾封顶，
   // 防止长会话内存缓慢膨胀（2026-10-15 渲染进程膨胀崩溃的防御措施之一）。
@@ -7299,6 +7313,10 @@ void DisplayStatus() {
         commandId,
         createCommandPaletteContext(commandContextRef.current)
       );
+      if (isSuccessfulCommandResult(result)) {
+        // 成功执行的命令进「最近使用」（localStorage，跨工作区），面板空查询时置顶展示。
+        setCommandPaletteRecents(recordCommandPaletteRecent(commandId));
+      }
       return isSuccessfulCommandResult(result);
     } catch (error) {
       setBuildLogs(previous => [
@@ -7404,7 +7422,12 @@ void DisplayStatus() {
       setActiveFile(newFile);
       setShowCustomModal(false);
       
-      // Toast notice via build output tab
+      // 用户可感知的成功反馈走全局 Toast；输出页签仍保留一条日志作为历史记录。
+      showToast({
+        kind: 'success',
+        message: `已提取 ${newFile.strings.length} 条待映射文本`,
+        detail: `C++ 文件 ${customFilename} 分析完成，已打开翻译映射。`
+      });
       commitPanelVisible(true);
       setActiveTabInBottom('extracted');
       setBuildLogs(prev => [
@@ -7418,7 +7441,15 @@ void DisplayStatus() {
     } catch (err: any) {
       if (!isCurrentProjectMutationOwner(requestOwner)) return;
       console.error(err);
-      alert(`提取解析出错：${err.message || '未知错误'}`);
+      showToast({
+        kind: 'error',
+        message: '提取解析出错',
+        detail: err.message || '未知错误'
+      });
+      setBuildLogs(prev => [
+        ...prev,
+        `> [${new Date().toLocaleTimeString()}] 【错误】提取解析出错：${err.message || '未知错误'}`
+      ]);
     } finally {
       const activeRequestOwner = extractOwnerRef.current;
       if (activeRequestOwner?.projectId === requestOwner.projectId
@@ -7496,8 +7527,12 @@ void DisplayStatus() {
             <span className="text-[10px] text-white/90 drop-shadow-md font-medium tracking-wide">LocMaster IDE</span>
           </div>
 
-          <div 
-            onClick={() => alert("这是一个模拟桌面系统，主要用于展示 C++ LocMaster 的窗口控制和仿真沙盒运行环境。请双击左侧的 LocMaster 快捷方式或底部的托盘任务图标恢复 IDE。")}
+          <div
+            onClick={() => showToast({
+              kind: 'info',
+              message: '这是模拟桌面演示画面',
+              detail: '双击左侧 LocMaster 快捷方式或底部托盘任务图标即可恢复 IDE。'
+            })}
             className="flex flex-col items-center gap-1.5 p-2 rounded hover:bg-white/10 cursor-pointer group transition-all text-center w-20"
           >
             <div className="w-11 h-11 bg-slate-500/10 group-hover:bg-slate-500/20 rounded-lg flex items-center justify-center border border-white/10 transition-all">
@@ -7552,6 +7587,16 @@ void DisplayStatus() {
   );
 
   // 新建解决方案项目对话框：欢迎页与工作台两个分支共用（欢迎页创建成功后才进工作台）。
+  // 创建位置实时预览：留空=工作区根；相对路径=工作区内拼接；盘符绝对路径=独立工作区。
+  const createProjectLocationPreview = (() => {
+    const name = createProjectName.trim();
+    if (!name) return '';
+    const root = (currentWorkspacePath || '').replace(/[\\/]+$/, '');
+    const rawLocation = createProjectLocation.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const isAbsoluteWindowsPath = /^[a-zA-Z]:\//.test(rawLocation);
+    const base = isAbsoluteWindowsPath ? rawLocation : rawLocation ? `${root}/${rawLocation}` : root;
+    return base ? `${base}/${name}` : name;
+  })();
   const createSolutionProjectDialog = (
     <ProjectNameDialog
       open={showCreateProjectDialog}
@@ -7563,7 +7608,7 @@ void DisplayStatus() {
       description={createProjectTemplateId === 'windows-dll'
         ? '将创建 MSVC DLL 源码、C ABI 导出示例和可复制的 Visual Studio 工程。'
         : createProjectTemplateId === 'windows-console'
-          ? '将创建以“公开 启动()”子程序为主体的控制台项目，F5 生成并运行，输出显示在输出面板。'
+          ? '将创建在命令行终端运行的控制台项目（从「启动」子程序开始执行），F5 生成并运行，输出显示在输出面板。'
           : undefined}
       confirmLabel={createProjectTemplateId === 'windows-dll'
         ? '创建 DLL 项目'
@@ -7576,14 +7621,15 @@ void DisplayStatus() {
         setCreateSolutionName(value);
         if (createProjectError) setCreateProjectError('');
       }}
-      solutionNameHint="留空表示沿用当前解决方案名称；修改后将重命名解决方案。"
+      solutionNameHint="解决方案是多个项目的容器（例如同一个游戏的客户端与工具）。留空沿用现有解决方案；修改将重命名解决方案。"
       location={createProjectLocation}
       onLocationChange={value => {
         setCreateProjectLocation(value);
         if (createProjectError) setCreateProjectError('');
       }}
       locationPlaceholder={"例如：games/我的游戏 或 D:\\Projects\\我的游戏"}
-      locationHint="相对路径在当前工作区内创建项目；其他磁盘的绝对路径（单个反斜杠即可）将创建独立项目工作区并自动切换过去。"
+      locationHint="相对路径在当前工作区内创建；其他盘符的绝对路径将创建独立项目工作区并自动切换过去。"
+      locationPreview={createProjectLocationPreview}
       onBrowseLocation={handleBrowseProjectLocation}
       onChange={value => {
         setCreateProjectName(value);
@@ -7644,6 +7690,7 @@ void DisplayStatus() {
           onClose={() => setUpdateCheckState(null)}
         />
         {createSolutionProjectDialog}
+        <ToastHost />
         {isWorkspaceSwitching && (
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#111116]/75 backdrop-blur-[2px]" role="status" aria-live="polite">
             <div className="flex min-w-[280px] items-center gap-3 rounded-lg border border-blue-400/30 bg-[#1f2028] px-5 py-4 text-sm text-slate-100 shadow-2xl">
@@ -7676,8 +7723,8 @@ void DisplayStatus() {
               className="h-5 w-5 shrink-0 rounded-[4px] object-contain"
             />
             <div className="truncate text-[#007ACC] font-bold tracking-wide">
-              C++ LocMaster (LingBuilder) <span className="text-cyan-400/80">{LINGBUILDER_DISPLAY_VERSION}</span>
-              <BuildStampLabel />
+              C++ LocMaster (LingBuilder) <span className={isDarkMode ? 'text-cyan-400/80' : 'text-slate-500'}>{LINGBUILDER_DISPLAY_VERSION}</span>
+              <BuildStampLabel className={isDarkMode ? 'font-normal text-cyan-400/80' : 'font-normal text-slate-500'} />
             </div>
             <AccountTitleBarEntry
               onOpenAccountSettings={() => {
@@ -8094,18 +8141,20 @@ void DisplayStatus() {
                 : 'hover:bg-slate-200 text-slate-700'
             }`}
             title="最小化"
+            aria-label="最小化"
           >
             <Minus className="w-3.5 h-3.5" />
           </button>
-          
-          <button 
+
+          <button
             onClick={handleWindowToggleMaximize}
             className={`w-10 h-8 flex items-center justify-center transition-colors ${
-              isDarkMode 
-                ? 'hover:bg-[#434345] text-slate-300' 
+              isDarkMode
+                ? 'hover:bg-[#434345] text-slate-300'
                 : 'hover:bg-slate-200 text-slate-700'
             }`}
             title={isMaximizedApp ? "还原" : "最大化"}
+            aria-label={isMaximizedApp ? "还原" : "最大化"}
           >
             {isMaximizedApp ? (
               <Minimize2 className="w-3.5 h-3.5" />
@@ -8118,6 +8167,7 @@ void DisplayStatus() {
             onClick={() => setShowCloseConfirmModal(true)}
             className="w-11 h-8 flex items-center justify-center text-slate-400 hover:bg-rose-600 hover:text-white transition-colors"
             title="关闭"
+            aria-label="关闭"
           >
             <X className="w-4 h-4" />
           </button>
@@ -8311,7 +8361,7 @@ void DisplayStatus() {
               title="环境检查 (检测 Node.js、MSVC、Windows SDK、CMake、g++、clang++、WebView2 与 Windows 平台)"
             >
               <span className="text-[11px]">环境检查</span>
-              <ShieldCheck className={`w-4 h-4 shrink-0 ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`} />
+              <ShieldCheck className={`w-4 h-4 shrink-0 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`} />
             </button>
           </div>
         </div>
@@ -8552,6 +8602,7 @@ void DisplayStatus() {
         {/* LEFT DRAG RESIZER：展开态纯拖拽调宽（折叠入口在活动栏/标题栏/命令面板），折叠态点击展开 */}
         <SidebarResizeSash
           visible={showLeftSidebar}
+          isDarkMode={isDarkMode}
           onResizeStart={startResizeLeft}
           onResetWidth={resetLeftSidebarWidth}
           onToggleVisibility={toggleSidebarVisibility}
@@ -8559,7 +8610,7 @@ void DisplayStatus() {
 
         {/* Central Comparative Editor Area */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-          <div className={`flex-1 flex min-h-0 bg-[#141418] ${editorGroupLayout.orientation === 'horizontal' ? 'flex-row' : 'flex-col'}`}>
+          <div className={`flex-1 flex min-h-0 ${isDarkMode ? 'bg-[#141418]' : 'bg-white'} ${editorGroupLayout.orientation === 'horizontal' ? 'flex-row' : 'flex-col'}`}>
             {projectFilesReady ? <div
               className="flex min-h-0 min-w-0 flex-1 flex-col"
               onFocusCapture={() => activateEditorGroup('primary')}
@@ -8802,6 +8853,7 @@ void DisplayStatus() {
         query={commandQuery}
         commands={commandPaletteCommands}
         isDarkMode={isDarkMode}
+        recentCommandIds={commandPaletteRecents}
         onQueryChange={setCommandQuery}
         onExecute={executeCommandFromPalette}
         onClose={() => setShowCommandPalette(false)}
@@ -8970,11 +9022,13 @@ void DisplayStatus() {
 
       <HelpCenterDialog
         open={showHelpCenter}
+        isDarkMode={isDarkMode}
         onClose={() => setShowHelpCenter(false)}
       />
 
       <AboutDialog
         open={showAboutModal}
+        isDarkMode={isDarkMode}
         onClose={() => setShowAboutModal(false)}
       />
       <UpdateDialog
@@ -8989,6 +9043,7 @@ void DisplayStatus() {
 
       <SponsorDialog
         open={showSponsorDialog}
+        isDarkMode={isDarkMode}
         onClose={() => setShowSponsorDialog(false)}
       />
 
@@ -9007,16 +9062,16 @@ void DisplayStatus() {
       {/* Load Custom Code Modal */}
       {showCustomModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in select-text text-slate-300">
-          <div className="bg-[#1e1e24] rounded-lg border border-[#2d2d34] shadow-2xl max-w-2xl w-full flex flex-col h-[520px] overflow-hidden">
+          <div className="bg-app-overlay rounded-lg border border-app-border-soft shadow-2xl max-w-2xl w-full flex flex-col h-[520px] overflow-hidden">
             {/* Modal Header */}
-            <div className="p-4 border-b border-[#2d2d34] bg-[#18181c] flex items-center justify-between">
+            <div className="p-4 border-b border-app-border-soft bg-app-overlay-header flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileUp className="w-5 h-5 text-indigo-400" />
-                <span className="text-sm font-bold text-slate-200">导入自定义 C++ 源代码</span>
+                <span className="text-sm font-bold text-app-text">导入自定义 C++ 源代码</span>
               </div>
               <button
                 onClick={() => setShowCustomModal(false)}
-                className="p-1 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="p-1 rounded-md hover:bg-app-raised text-app-text-secondary hover:text-app-text-strong transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -9025,32 +9080,32 @@ void DisplayStatus() {
             {/* Modal Body */}
             <div className="p-4 flex-1 flex flex-col overflow-y-auto space-y-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">保存的文件名称 (C++/头文件)</label>
+                <label className="text-[11px] font-semibold text-app-text-secondary uppercase tracking-wider">保存的文件名称 (C++/头文件)</label>
                 <input
                   type="text"
                   placeholder="例如 math_helper.cpp, game_state.h"
                   value={customFilename}
                   onChange={e => setCustomFilename(e.target.value)}
-                  className="bg-[#24242b] border border-[#2d2d34] rounded px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500 font-mono w-full"
+                  className="bg-app-raised border border-app-border-soft rounded px-3 py-1.5 text-xs text-app-text focus:outline-none focus:border-blue-500 font-mono w-full"
                 />
               </div>
 
               <div className="flex-1 flex flex-col gap-1.5">
-                <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">C++ 源码内容 (复制粘贴到下方)</label>
+                <label className="text-[11px] font-semibold text-app-text-secondary uppercase tracking-wider">C++ 源码内容 (复制粘贴到下方)</label>
                 <textarea
                   placeholder="在此处贴入您的 C++ 源代码..."
                   value={customCode}
                   onChange={e => setCustomCode(e.target.value)}
-                  className="flex-1 bg-[#141418] border border-[#2d2d34] rounded p-3 text-xs text-slate-200 focus:outline-none focus:border-blue-500 font-mono resize-none h-full"
+                  className="flex-1 bg-app-surface border border-app-border-soft rounded p-3 text-xs text-app-text focus:outline-none focus:border-blue-500 font-mono resize-none h-full"
                 />
               </div>
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-[#2d2d34] bg-[#18181c] flex justify-end gap-3 shrink-0 select-none">
+            <div className="p-4 border-t border-app-border-soft bg-app-overlay-header flex justify-end gap-3 shrink-0 select-none">
               <button
                 onClick={() => setShowCustomModal(false)}
-                className="px-4 py-1.5 rounded-md bg-[#2d2d36] hover:bg-[#383844] text-xs font-semibold text-slate-200 transition-colors cursor-pointer border border-[#2d2d34]"
+                className="px-4 py-1.5 rounded-md bg-app-raised hover:bg-app-border text-xs font-semibold text-app-text transition-colors cursor-pointer border border-app-border-soft"
               >
                 取消
               </button>
@@ -9078,20 +9133,20 @@ void DisplayStatus() {
 
       {pendingDesignerEventEdit && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in p-4 select-none">
-          <div className="w-full max-w-xl bg-[#1e1e24] border border-[#2d2d34] rounded-lg shadow-2xl flex flex-col text-slate-200 overflow-hidden">
-            <div className="px-4 py-3 bg-[#18181c] border-b border-[#2d2d34] flex items-center justify-between">
+          <div className="w-full max-w-xl bg-app-overlay border border-app-border-soft rounded-lg shadow-2xl flex flex-col text-app-text overflow-hidden">
+            <div className="px-4 py-3 bg-app-overlay-header border-b border-app-border-soft flex items-center justify-between">
               <div className="flex min-w-0 items-center gap-2">
                 <div className="h-7 w-7 rounded bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center shrink-0">
                   <Sparkles className="w-4 h-4 text-cyan-300" />
                 </div>
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-bold text-slate-100">应用设计器事件函数</div>
-                  <div className="truncate text-[10px] text-slate-500">{pendingDesignerEventEdit.targetFilePath}</div>
+                  <div className="truncate text-xs font-bold text-app-text-strong">应用设计器事件函数</div>
+                  <div className="truncate text-[10px] text-app-text-muted">{pendingDesignerEventEdit.targetFilePath}</div>
                 </div>
               </div>
               <button
                 onClick={handleCancelDesignerEventEdit}
-                className="p-1 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="p-1 rounded-md hover:bg-app-raised text-app-text-secondary hover:text-app-text-strong transition-colors cursor-pointer"
                 title="取消并只定位到事件"
               >
                 <X className="w-3.5 h-3.5" />
@@ -9104,47 +9159,47 @@ void DisplayStatus() {
                   <Code className="w-4 h-4 text-amber-400" />
                 </div>
                 <div className="min-w-0 space-y-1">
-                  <h4 className="text-xs font-bold text-slate-100">{pendingDesignerEventEdit.proposal.summary}</h4>
-                  <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                  <h4 className="text-xs font-bold text-app-text-strong">{pendingDesignerEventEdit.proposal.summary}</h4>
+                  <p className="text-[10.5px] text-app-text-secondary leading-relaxed">
                     设计器检测到当前菜单项还没有对应事件函数。确认后会写入中文源码；取消则只打开并定位到当前事件。
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-[10.5px]">
-                <div className="rounded border border-[#2d2d34] bg-[#141418] px-2 py-1.5">
-                  <div className="text-slate-500">触发对象</div>
-                  <div className="mt-0.5 truncate font-semibold text-cyan-200">{pendingDesignerEventEdit.controlName || '设计器控件'}</div>
+                <div className="rounded border border-app-border-soft bg-app-surface px-2 py-1.5">
+                  <div className="text-app-text-muted">触发对象</div>
+                  <div className="mt-0.5 truncate font-semibold text-cyan-600 dark:text-cyan-200">{pendingDesignerEventEdit.controlName || '设计器控件'}</div>
                 </div>
-                <div className="rounded border border-[#2d2d34] bg-[#141418] px-2 py-1.5">
-                  <div className="text-slate-500">事件处理器</div>
-                  <div className="mt-0.5 truncate font-mono font-semibold text-emerald-300">{pendingDesignerEventEdit.handlerName}</div>
+                <div className="rounded border border-app-border-soft bg-app-surface px-2 py-1.5">
+                  <div className="text-app-text-muted">事件处理器</div>
+                  <div className="mt-0.5 truncate font-mono font-semibold text-emerald-600 dark:text-emerald-300">{pendingDesignerEventEdit.handlerName}</div>
                 </div>
-                <div className="rounded border border-[#2d2d34] bg-[#141418] px-2 py-1.5">
-                  <div className="text-slate-500">事件类型</div>
-                  <div className="mt-0.5 truncate text-slate-200">{pendingDesignerEventEdit.eventName || 'Select'}</div>
+                <div className="rounded border border-app-border-soft bg-app-surface px-2 py-1.5">
+                  <div className="text-app-text-muted">事件类型</div>
+                  <div className="mt-0.5 truncate text-app-text">{pendingDesignerEventEdit.eventName || 'Select'}</div>
                 </div>
-                <div className="rounded border border-[#2d2d34] bg-[#141418] px-2 py-1.5">
-                  <div className="text-slate-500">所在窗口</div>
-                  <div className="mt-0.5 truncate text-slate-200">{pendingDesignerEventEdit.windowTitle || '当前设计器窗口'}</div>
+                <div className="rounded border border-app-border-soft bg-app-surface px-2 py-1.5">
+                  <div className="text-app-text-muted">所在窗口</div>
+                  <div className="mt-0.5 truncate text-app-text">{pendingDesignerEventEdit.windowTitle || '当前设计器窗口'}</div>
                 </div>
               </div>
 
-              <div className="rounded border border-[#2d2d34] bg-[#101116] overflow-hidden">
-                <div className="flex items-center justify-between border-b border-[#2d2d34] bg-[#18181c] px-3 py-1.5">
-                  <span className="text-[10px] font-semibold text-slate-400">将写入的中文代码</span>
-                  <span className="text-[9px] text-slate-600">WorkspaceEdit 预览</span>
+              <div className="rounded border border-app-border-soft bg-app-bg overflow-hidden">
+                <div className="flex items-center justify-between border-b border-app-border-soft bg-app-overlay-header px-3 py-1.5">
+                  <span className="text-[10px] font-semibold text-app-text-secondary">将写入的中文代码</span>
+                  <span className="text-[9px] text-app-text-muted">WorkspaceEdit 预览</span>
                 </div>
-                <pre className="max-h-44 overflow-auto p-3 text-[11px] leading-5 text-slate-200 font-mono whitespace-pre-wrap">
+                <pre className="max-h-44 overflow-auto p-3 text-[11px] leading-5 text-app-text font-mono whitespace-pre-wrap">
                   {pendingDesignerEventEdit.newText || '(没有可显示的新增代码)'}
                 </pre>
               </div>
             </div>
 
-            <div className="px-4 py-2.5 bg-[#18181c] border-t border-[#2d2d34] flex justify-end gap-2.5">
+            <div className="px-4 py-2.5 bg-app-overlay-header border-t border-app-border-soft flex justify-end gap-2.5">
               <button
                 onClick={handleCancelDesignerEventEdit}
-                className="px-3 py-1.5 bg-[#2d2d36] hover:bg-[#383844] text-slate-300 rounded text-[11px] font-semibold transition-colors cursor-pointer border border-[#2d2d34]"
+                className="px-3 py-1.5 bg-app-raised hover:bg-app-border text-app-text-secondary rounded text-[11px] font-semibold transition-colors cursor-pointer border border-app-border-soft"
               >
                 只定位事件
               </button>
@@ -9162,13 +9217,13 @@ void DisplayStatus() {
 
       {showCloseConfirmModal && (
         <div className="fixed inset-0 bg-black/65 backdrop-blur-xs flex items-center justify-center z-50 animate-fade-in p-4 select-none">
-          <div className="w-full max-w-sm bg-[#1e1e24] border border-[#2d2d34] rounded-lg shadow-2xl flex flex-col text-slate-200 overflow-hidden">
+          <div className="w-full max-w-sm bg-app-overlay border border-app-border-soft rounded-lg shadow-2xl flex flex-col text-app-text overflow-hidden">
             {/* Header */}
-            <div className="px-4 py-3 bg-[#18181c] border-b border-[#2d2d34] flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-200">退出确认</span>
+            <div className="px-4 py-3 bg-app-overlay-header border-b border-app-border-soft flex items-center justify-between">
+              <span className="text-xs font-bold text-app-text">退出确认</span>
               <button
                 onClick={() => setShowCloseConfirmModal(false)}
-                className="p-1 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="p-1 rounded-md hover:bg-app-raised text-app-text-secondary hover:text-app-text-strong transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -9181,23 +9236,23 @@ void DisplayStatus() {
                   <HelpCircle className="w-5 h-5 text-amber-500" />
                 </div>
                 <div className="space-y-1">
-                  <h4 className="text-xs font-bold text-slate-100">确定要关闭 C++ LocMaster吗？</h4>
-                  <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                  <h4 className="text-xs font-bold text-app-text-strong">确定要关闭 C++ LocMaster吗？</h4>
+                  <p className="text-[10.5px] text-app-text-secondary leading-relaxed">
                     退出后，内存中临时加载的 C++ 编译进程缓冲区和一键智能分析沙盒将被释放销毁。
                   </p>
                 </div>
               </div>
 
-              <div className="bg-[#141418] p-2 rounded text-[9.5px] font-mono text-amber-500/80 border border-amber-500/10">
+              <div className="bg-app-surface p-2 rounded text-[9.5px] font-mono text-amber-600 border border-amber-500/10">
                 // 提示：退出前建议进行“保存项目 (Ctrl+S)”操作，以便于在下次启动时自动恢复所有的翻译对照快照。
               </div>
             </div>
 
             {/* Footer */}
-            <div className="px-4 py-2.5 bg-[#18181c] border-t border-[#2d2d34] flex justify-end gap-2.5">
+            <div className="px-4 py-2.5 bg-app-overlay-header border-t border-app-border-soft flex justify-end gap-2.5">
               <button
                 onClick={() => setShowCloseConfirmModal(false)}
-                className="px-3 py-1 bg-[#2d2d36] hover:bg-[#383844] text-slate-300 rounded text-[11px] font-semibold transition-colors cursor-pointer border border-[#2d2d34]"
+                className="px-3 py-1 bg-app-raised hover:bg-app-border text-app-text-secondary rounded text-[11px] font-semibold transition-colors cursor-pointer border border-app-border-soft"
               >
                 取消
               </button>
@@ -9305,6 +9360,8 @@ void DisplayStatus() {
           </div>
         </div>
       )}
+
+      <ToastHost />
     </div>
   );
 }

@@ -10,10 +10,11 @@ import {
 
 interface AboutDialogProps {
   open: boolean;
+  isDarkMode?: boolean;
   onClose: () => void;
 }
 
-export default function AboutDialog({ open, onClose }: AboutDialogProps) {
+export default function AboutDialog({ open, isDarkMode = true, onClose }: AboutDialogProps) {
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -36,16 +37,16 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="lingbuilder-about-title"
-        className="flex w-full max-w-sm flex-col overflow-hidden rounded-lg border border-[#2d2d34] bg-[#1e1e24] text-slate-200 shadow-2xl"
+        className="flex w-full max-w-sm flex-col overflow-hidden rounded-lg border border-app-border bg-app-overlay text-app-text shadow-2xl"
       >
-        <header className="flex items-center justify-between border-b border-[#2d2d34] bg-[#18181c] px-4 py-3">
-          <span id="lingbuilder-about-title" className="text-xs font-bold text-slate-200">
+        <header className="flex items-center justify-between border-b border-app-border-soft bg-app-overlay-header px-4 py-3">
+          <span id="lingbuilder-about-title" className="text-xs font-bold text-app-text-strong">
             关于 LingBuilder IDE
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+            className="cursor-pointer rounded-md p-1 text-app-text-muted transition-colors hover:bg-app-raised hover:text-app-text-strong"
             title="关闭"
             aria-label="关闭关于窗口"
           >
@@ -58,15 +59,15 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
             <img src={lingBuilderIcon} alt="" draggable={false} className="h-10 w-10 object-contain" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-slate-100">{LINGBUILDER_PRODUCT_NAME}</h3>
-            <p className="font-mono text-[11px] font-semibold text-cyan-300">
+            <h3 className="text-sm font-bold text-app-text-strong">{LINGBUILDER_PRODUCT_NAME}</h3>
+            <p className={`font-mono text-[11px] font-semibold ${isDarkMode ? 'text-cyan-300' : 'text-cyan-700'}`}>
               软件版本 {LINGBUILDER_DISPLAY_VERSION}
             </p>
-            <p className="text-[9px] text-slate-500">Release</p>
+            <p className="text-[9px] text-app-text-muted">Release</p>
           </div>
 
-          <div className="w-full space-y-2 rounded border border-[#2d2d34]/60 bg-[#141418] p-3 text-left text-[11px] leading-relaxed text-slate-400">
-            <p className="font-semibold text-slate-200">中文优先的本地 C++ 集成开发环境</p>
+          <div className="w-full space-y-2 rounded border border-app-border-soft bg-app-surface p-3 text-left text-[11px] leading-relaxed text-app-text-secondary">
+            <p className="font-semibold text-app-text-strong">中文优先的本地 C++ 集成开发环境</p>
             <p>提供中文代码编辑、窗口设计、确定性 C++ 生成、构建调试、模块扩展与可审查的 AI 辅助能力。</p>
           </div>
 
@@ -74,32 +75,32 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
             <button
               type="button"
               onClick={() => window.open(LINGBUILDER_OFFICIAL_SITE_URL, '_blank', 'noopener,noreferrer')}
-              className="flex w-full cursor-pointer items-center gap-2 rounded border border-[#2d2d34]/60 bg-[#141418] px-3 py-2 text-left text-[11px] text-slate-300 transition-colors hover:border-[#007ACC]/50 hover:text-white"
+              className="flex w-full cursor-pointer items-center gap-2 rounded border border-app-border-soft bg-app-surface px-3 py-2 text-left text-[11px] text-app-text transition-colors hover:border-[#007ACC]/50 hover:text-app-text-strong"
               title={`打开官方网站 ${LINGBUILDER_OFFICIAL_SITE_URL}`}
             >
-              <Globe className="h-3.5 w-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
+              <Globe className={`h-3.5 w-3.5 shrink-0 ${isDarkMode ? 'text-cyan-300' : 'text-cyan-700'}`} aria-hidden="true" />
               <span className="shrink-0 font-semibold">官方网站</span>
-              <span className="ml-auto truncate font-mono text-[10px] text-slate-500">lingbuilder.com</span>
+              <span className="ml-auto truncate font-mono text-[10px] text-app-text-muted">lingbuilder.com</span>
             </button>
             <button
               type="button"
               onClick={() => window.open(LINGBUILDER_GITHUB_URL, '_blank', 'noopener,noreferrer')}
-              className="flex w-full cursor-pointer items-center gap-2 rounded border border-[#2d2d34]/60 bg-[#141418] px-3 py-2 text-left text-[11px] text-slate-300 transition-colors hover:border-[#007ACC]/50 hover:text-white"
+              className="flex w-full cursor-pointer items-center gap-2 rounded border border-app-border-soft bg-app-surface px-3 py-2 text-left text-[11px] text-app-text transition-colors hover:border-[#007ACC]/50 hover:text-app-text-strong"
               title={`打开 GitHub 开源仓库 ${LINGBUILDER_GITHUB_URL}`}
             >
-              <Github className="h-3.5 w-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
+              <Github className={`h-3.5 w-3.5 shrink-0 ${isDarkMode ? 'text-cyan-300' : 'text-cyan-700'}`} aria-hidden="true" />
               <span className="shrink-0 font-semibold">开源地址</span>
-              <span className="ml-auto truncate font-mono text-[10px] text-slate-500">github.com/mosheng20205/lingbuilder</span>
+              <span className="ml-auto truncate font-mono text-[10px] text-app-text-muted">github.com/mosheng20205/lingbuilder</span>
             </button>
           </div>
 
-          <div className="flex w-full justify-between text-[9.5px] text-slate-500">
+          <div className="flex w-full justify-between text-[9.5px] text-app-text-muted">
             <span>© 2026 LingBuilder Dev Group</span>
             <span>All Rights Reserved</span>
           </div>
         </div>
 
-        <footer className="flex justify-end border-t border-[#2d2d34] bg-[#18181c] px-4 py-2.5">
+        <footer className="flex justify-end border-t border-app-border-soft bg-app-overlay-header px-4 py-2.5">
           <button
             type="button"
             onClick={onClose}

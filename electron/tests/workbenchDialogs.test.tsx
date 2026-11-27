@@ -79,7 +79,9 @@ test('command palette renders an accessible dialog, searchable listbox, command 
   assert.match(markup, /role="combobox"/u);
   assert.match(markup, /role="listbox"/u);
   assert.match(markup, /role="option"/u);
-  assert.match(markup, /保存工作区/u);
+  // 2026-11-21 起命中字符高亮：<mark>保存</mark>工作区，断言允许 mark 分隔。
+  assert.match(markup, /<mark[^>]*>保存<\/mark>工作区/u);
+  assert.match(markup, /text-sky-300/u);
   assert.match(markup, /Ctrl\+S/u);
   assert.match(markup, /aria-disabled="true"/u);
   assert.match(markup, /关闭命令面板/u);
@@ -260,7 +262,9 @@ test('welcome project type dialog exposes Windows UI, DLL and console projects',
   assert.match(markup, /data-project-type="mac-library"[^>]*\sdisabled=""/u);
   assert.match(markup, /data-project-type="mac-console"[^>]*\sdisabled=""/u);
   assert.equal((markup.match(/>规划中</gu) || []).length, 3);
-  assert.match(markup, /当前开放 Windows 界面设计、Windows 平台 DLL 开发和 Windows 控制台程序/u);
+  // 2026-11-21 UI 审核：底部说明从重复可用类型清单改为两步流程引导文案。
+  assert.match(markup, /点击上方任一「当前可用」卡片继续/u);
+  assert.match(markup, /下一步配置项目名称与保存位置/u);
 });
 
 test('closed project type dialog does not leave a hidden interactive surface', () => {

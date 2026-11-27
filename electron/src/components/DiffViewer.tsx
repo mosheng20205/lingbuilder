@@ -37,7 +37,7 @@ function getEditorTabClassName(isActive: boolean, isDarkMode: boolean) {
 /** 模块页浏览态的主区占位：不显示编辑器/设计器，引导在左侧选择模块。 */
 function ModulePageEmptyState({ isDarkMode }: { isDarkMode: boolean }) {
   return (
-    <div className={`flex-1 flex flex-col items-center justify-center gap-3 select-none ${isDarkMode ? 'bg-[#141418] text-slate-500' : 'bg-white text-slate-400'}`}>
+    <div className={`flex-1 flex flex-col items-center justify-center gap-3 select-none ${isDarkMode ? 'bg-[#141418] text-slate-500' : 'bg-white text-slate-500'}`}>
       <Package className="w-10 h-10 opacity-40" aria-hidden="true" />
       <div className="text-sm font-semibold">模块生态</div>
       <div className="max-w-xs text-center text-xs leading-5">

@@ -2,11 +2,16 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Bot,
   CheckCircle2,
   ChevronRight,
+  ClipboardList,
+  Clapperboard,
   Clock3,
   FolderOpen,
   FolderPlus,
+  Github,
+  Heart,
   Keyboard,
   Maximize2,
   Minimize2,
@@ -15,7 +20,8 @@ import {
   RotateCcw,
   Search,
   UserRound,
-  X
+  X,
+  type LucideIcon
 } from 'lucide-react';
 import lingBuilderIcon from '../../../image/lingbuilder-ide-icon-v1.png';
 import {
@@ -56,15 +62,18 @@ export interface WelcomePageProps {
   onOpenCliGuide: () => void;
 }
 
-/** 欢迎页底部官网导航：文案与路径对齐官网导航（cloud/admin/src/websiteNav.ts）；icon 为纯装饰 emoji，不进无障碍名称。 */
-const WELCOME_SITE_LINKS: ReadonlyArray<{ label: string; url: string; icon: string }> = [
-  { label: '使用手册', url: LINGBUILDER_DOCS_URL, icon: '\u{1F4D8}' },
-  { label: '视频教程', url: LINGBUILDER_VIDEO_TUTORIALS_URL, icon: '\u{1F3AC}' },
-  { label: '命令查找', url: LINGBUILDER_COMMANDS_URL, icon: '\u{1F50D}' },
-  { label: 'AI 教程', url: LINGBUILDER_AI_GUIDE_URL, icon: '\u{1F916}' },
-  { label: '更新记录', url: LINGBUILDER_UPDATES_URL, icon: '\u{1F4DD}' },
-  { label: '赞助列表', url: LINGBUILDER_SPONSORS_URL, icon: '\u2764\uFE0F' },
-  { label: 'GitHub 开源地址', url: LINGBUILDER_GITHUB_URL, icon: '\u{1F419}' }
+/**
+ * 欢迎页底部官网导航：文案与路径对齐官网导航（cloud/admin/src/websiteNav.ts）。
+ * 图标为 lucide 线性图标（2026-11-21 审核后替换 emoji，统一工作台图标语言），纯装饰不进无障碍名称。
+ */
+const WELCOME_SITE_LINKS: ReadonlyArray<{ label: string; url: string; icon: LucideIcon }> = [
+  { label: '使用手册', url: LINGBUILDER_DOCS_URL, icon: BookOpen },
+  { label: '视频教程', url: LINGBUILDER_VIDEO_TUTORIALS_URL, icon: Clapperboard },
+  { label: '命令查找', url: LINGBUILDER_COMMANDS_URL, icon: Search },
+  { label: 'AI 教程', url: LINGBUILDER_AI_GUIDE_URL, icon: Bot },
+  { label: '更新记录', url: LINGBUILDER_UPDATES_URL, icon: ClipboardList },
+  { label: '赞助列表', url: LINGBUILDER_SPONSORS_URL, icon: Heart },
+  { label: 'GitHub 开源地址', url: LINGBUILDER_GITHUB_URL, icon: Github }
 ];
 
 export default function WelcomePage({
@@ -101,7 +110,11 @@ export default function WelcomePage({
   const filteredWorkspaces = workspaceKeyword
     ? recentWorkspaces.filter(workspacePath => workspacePath.toLowerCase().includes(workspaceKeyword))
     : recentWorkspaces;
-  const visibleWorkspaces = workspaceKeyword ? filteredWorkspaces : filteredWorkspaces.slice(0, 6);
+  // 去重（2026-11-21 审核）：默认视图下「继续上次工作」卡片已展示最近工作区，
+  // 右侧列表不再重复同一项；用户主动搜索时保留全量匹配结果。列表仍最多展示 6 条。
+  const visibleWorkspaces = workspaceKeyword
+    ? filteredWorkspaces
+    : filteredWorkspaces.filter(workspacePath => workspacePath !== lastWorkspace).slice(0, 6);
 
   return (
     <div className={`flex h-screen w-screen flex-col overflow-hidden font-sans select-none ${surface}`}>
@@ -117,8 +130,8 @@ export default function WelcomePage({
             className="h-5 w-5 shrink-0 rounded-[4px] object-contain"
           />
           <span className="truncate font-bold tracking-wide text-[#007acc]">
-            LingBuilder <span className="font-normal text-cyan-400/80">{LINGBUILDER_DISPLAY_VERSION}</span>
-            <BuildStampLabel />
+            LingBuilder <span className={`font-normal ${isDarkMode ? 'text-cyan-400/80' : 'text-slate-500'}`}>{LINGBUILDER_DISPLAY_VERSION}</span>
+            <BuildStampLabel className={isDarkMode ? 'font-normal text-cyan-400/80' : 'font-normal text-slate-500'} />
           </span>
         </div>
         <div className="window-no-drag flex h-full items-stretch">
@@ -254,9 +267,15 @@ export default function WelcomePage({
                       <ChevronRight className={`h-4 w-4 shrink-0 ${subtle} group-hover:text-blue-400`} />
                     </button>
                   )) : (
-                    <div className={`rounded-md border border-dashed px-4 py-8 text-center text-xs ${isDarkMode ? 'border-[#45454e] text-slate-500' : 'border-slate-300 text-slate-400'}`}>
-                      没有匹配「{workspaceQuery.trim()}」的工作区
-                    </div>
+                    workspaceKeyword ? (
+                      <div className={`rounded-md border border-dashed px-4 py-8 text-center text-xs ${isDarkMode ? 'border-[#45454e] text-slate-500' : 'border-slate-300 text-slate-400'}`}>
+                        没有匹配「{workspaceQuery.trim()}」的工作区
+                      </div>
+                    ) : (
+                      <div className={`rounded-md border border-dashed px-4 py-6 text-center text-xs ${isDarkMode ? 'border-[#45454e] text-slate-500' : 'border-slate-300 text-slate-500'}`}>
+                        最近的工作区已显示在左侧「继续上次工作」。
+                      </div>
+                    )
                   )
                 ) : (
                   <div className={`rounded-md border border-dashed px-4 py-8 text-center text-xs ${isDarkMode ? 'border-[#45454e] text-slate-500' : 'border-slate-300 text-slate-400'}`}>
@@ -280,15 +299,18 @@ export default function WelcomePage({
                 )}
               </div>
 
-              <div className={`grid grid-cols-2 gap-2 border-t pt-4 ${isDarkMode ? 'border-[#35353d]' : 'border-slate-200'}`}>
-                <button type="button" onClick={onOpenHelp} className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-xs transition-colors ${isDarkMode ? 'text-slate-300 hover:bg-[#2b2b34] hover:text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
-                  <BookOpen className="h-3.5 w-3.5" />
-                  帮助文档
-                </button>
-                <button type="button" onClick={onOpenCliGuide} className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-xs transition-colors ${isDarkMode ? 'text-slate-300 hover:bg-[#2b2b34] hover:text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
-                  <Keyboard className="h-3.5 w-3.5" />
-                  快捷键与命令
-                </button>
+              <div className={`border-t pt-4 ${isDarkMode ? 'border-[#35353d]' : 'border-slate-200'}`}>
+                <div className={`mb-1 text-[11px] font-semibold ${subtle}`}>快速上手</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={onOpenHelp} className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-xs transition-colors ${isDarkMode ? 'text-slate-300 hover:bg-[#2b2b34] hover:text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+                    <BookOpen className="h-3.5 w-3.5" />
+                    帮助文档
+                  </button>
+                  <button type="button" onClick={onOpenCliGuide} className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-xs transition-colors ${isDarkMode ? 'text-slate-300 hover:bg-[#2b2b34] hover:text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+                    <Keyboard className="h-3.5 w-3.5" />
+                    快捷键与命令
+                  </button>
+                </div>
               </div>
 
               <div className={`flex items-center gap-2 text-[11px] ${subtle}`}>
@@ -308,7 +330,7 @@ export default function WelcomePage({
                   onClick={() => window.open(link.url, '_blank', 'noopener,noreferrer')}
                   className="flex cursor-pointer items-center gap-1 transition-colors hover:text-blue-400 hover:underline focus:outline-none focus-visible:text-blue-400 focus-visible:underline"
                 >
-                  <span aria-hidden="true">{link.icon}</span>
+                  <link.icon className="h-3.5 w-3.5" aria-hidden="true" />
                   {link.label}
                 </button>
               ))}

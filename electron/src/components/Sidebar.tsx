@@ -1111,6 +1111,16 @@ export default function Sidebar({
     return () => window.removeEventListener('lingbuilder-open-git-changes', openGitChanges);
   }, [setShowLeftSidebar]);
 
+  // 设计器空画布引导的「打开控件工具箱」入口（WpfDesigner 派发）：等价于点击活动栏「控件」。
+  useEffect(() => {
+    const openToolbox = () => {
+      setActiveTab('properties');
+      if (setShowLeftSidebar) setShowLeftSidebar(true);
+    };
+    window.addEventListener('lingbuilder-open-designer-toolbox', openToolbox);
+    return () => window.removeEventListener('lingbuilder-open-designer-toolbox', openToolbox);
+  }, [setShowLeftSidebar]);
+
   const renderWindowRow = (projectId: string, windowModel: LingWindowModel) => {
     const sourceName = getLingWindowSourceFileName(windowModel.fileName, windowModel.className);
     const isActive = activeFile.name === sourceName;

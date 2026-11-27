@@ -23,6 +23,11 @@ interface ProjectNameDialogProps {
   locationPlaceholder?: string;
   locationHint?: string;
   /**
+   * 可选：解析后的完整创建路径实时预览（项目名与位置变化时由调用方重算）。
+   * 提供且项目名非空时显示在创建位置下方，消除「填完不知道项目落在哪里」的焦虑。
+   */
+  locationPreview?: string;
+  /**
    * 可选：创建位置「浏览…」回调（桌面版调起系统目录选择对话框）。
    * 不提供时按钮整体隐藏，保持纯手输的旧行为（网页原型）。
    */
@@ -57,6 +62,7 @@ export default function ProjectNameDialog({
   onLocationChange,
   locationPlaceholder,
   locationHint,
+  locationPreview,
   onBrowseLocation,
   onChange,
   onConfirm,
@@ -191,6 +197,14 @@ export default function ProjectNameDialog({
                 )}
               </div>
               {locationHint && <p className={hintClassName}>{locationHint}</p>}
+              {locationPreview && value.trim() && (
+                <p
+                  className={`mt-1 break-all font-mono text-[11px] leading-4 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}
+                  data-testid="create-project-location-preview"
+                >
+                  将创建到：{locationPreview}
+                </p>
+              )}
             </div>
           )}
         </div>

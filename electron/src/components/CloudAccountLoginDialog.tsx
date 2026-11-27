@@ -1,5 +1,5 @@
 import React, { KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import type { CloudAccountLoginResult } from '../services/workbench/cloudAccountLoginService';
 import { applyCloudAccountSignedIn } from '../services/workbench/cloudAccountSessionStore';
 
@@ -238,7 +238,19 @@ export default function CloudAccountLoginDialog({
         }`}
       >
         <div className={`border-b px-4 py-3 ${isDarkMode ? 'border-[#35353c]' : 'border-slate-200'}`}>
-          <h2 id="cloud-account-login-dialog-title" className="text-sm font-semibold">{heading}</h2>
+          <div className="flex items-start justify-between gap-2">
+            <h2 id="cloud-account-login-dialog-title" className="text-sm font-semibold">{heading}</h2>
+            <button
+              type="button"
+              onClick={cancel}
+              disabled={isBusy}
+              className={`shrink-0 rounded-md p-1 transition-colors disabled:opacity-40 ${isDarkMode ? 'text-slate-400 hover:bg-[#303038] hover:text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'}`}
+              title="关闭"
+              aria-label="关闭账号对话框"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
           {description && !isResetMode && (
             <p className={`mt-1 text-[11px] leading-5 whitespace-pre-line ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               {description}
@@ -276,8 +288,13 @@ export default function CloudAccountLoginDialog({
                 value={password}
                 onChange={event => setPassword(event.target.value)}
                 className={inputClass}
-                placeholder={mode === 'register' ? '10 至 128 位，包含字母和数字' : '登录密码'}
+                placeholder={mode === 'register' ? '请输入密码' : '登录密码'}
               />
+              {mode === 'register' && (
+                <p className={`mt-1 text-[11px] leading-4 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  需要不少于 10 至 128 位，并同时包含字母和数字。
+                </p>
+              )}
             </div>
           )}
           {mode === 'reset-token' && (
@@ -303,8 +320,11 @@ export default function CloudAccountLoginDialog({
                   value={newPassword}
                   onChange={event => setNewPassword(event.target.value)}
                   className={inputClass}
-                  placeholder="10 至 128 位，包含字母和数字"
+                  placeholder="请输入新密码"
                 />
+                <p className={`mt-1 text-[11px] leading-4 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  需要不少于 10 至 128 位，并同时包含字母和数字。
+                </p>
               </div>
             </>
           )}

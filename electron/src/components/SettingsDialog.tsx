@@ -1107,18 +1107,19 @@ function SettingRow({
     : target === 'workspace' ? '工作区覆盖' : '用户覆盖';
 
   return (
-    <section className={`rounded border p-4 ${isDarkMode ? 'border-[#3c3c3c] bg-[#202020]' : 'border-slate-200 bg-white'}`}>
+    <section className={`rounded border p-3.5 ${isDarkMode ? 'border-[#3c3c3c] bg-[#202020]' : 'border-slate-200 bg-white'}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <label htmlFor={inputId} className="text-xs font-semibold">{item.metadata.title}</label>
           <p className={`mt-1 text-[11px] leading-5 ${mutedClass}`}>{item.metadata.description}</p>
-          <p className={`mt-1 font-mono text-[10px] ${mutedClass}`}>{item.metadata.key} · {sourceLabel}</p>
+          {/* 配置 ID 对新手是噪音：弱化为低对比小字，需要时仍可读可复制。 */}
+          <p className={`mt-1 font-mono text-[10px] opacity-60 ${mutedClass}`}>{item.metadata.key} · {sourceLabel}</p>
         </div>
         <button type="button" onClick={onReset} disabled={busy || inherited} className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-40 ${isDarkMode ? 'hover:bg-[#333]' : 'hover:bg-slate-100'}`}>
           <RotateCcw className="h-3 w-3" aria-hidden="true" />恢复默认
         </button>
       </div>
-      <div className="mt-3 max-w-sm">
+      <div className="mt-2.5 max-w-sm">
         {typeof item.inspection.defaultValue === 'boolean' ? (
           <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-xs">
             <input id={inputId} type="checkbox" checked={Boolean(value)} disabled={busy} onChange={event => onSave(event.target.checked)} className="h-4 w-4 accent-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500" />

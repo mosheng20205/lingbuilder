@@ -1,5 +1,51 @@
 @import "tailwindcss";
 
+/* 项目用 class 切换主题（.theme-dark / .theme-light 挂在 .workbench-shell 与 body 上），
+ * 把 Tailwind 的 dark: 变体接到 class 策略上，供语义令牌覆盖不到的状态色使用。 */
+@custom-variant dark (&:where(.theme-dark, .theme-dark *));
+
+/*
+ * LingBuilder 语义设计令牌（2026-11-21 UI 审核落地）。
+ * 暗色值是默认值；.theme-light（挂在 .workbench-shell 与 body 上）整组覆盖。
+ * Tailwind v4 会为 --color-app-* 生成 bg-app-* / text-app-* / border-app-* 工具类。
+ * 新代码一律消费令牌类，不再新增裸 hex 颜色；存量 hex 在触碰对应文件时逐步迁移。
+ */
+@theme {
+  --color-app-bg: #1e1e1e; /* 工作台顶层背景 */
+  --color-app-panel: #252526; /* 工具栏/侧栏等固定面板 */
+  --color-app-surface: #1e1e1f; /* 分组容器/卡片表面 */
+  --color-app-raised: #2d2d30; /* 悬停与次级表面 */
+  --color-app-overlay: #1e1e24; /* 弹窗面板 */
+  --color-app-overlay-header: #18181c; /* 弹窗标题/底栏 */
+  --color-app-border: #3d3d44; /* 弹窗/卡片外边框 */
+  --color-app-border-soft: #2d2d34; /* 分组内边框 */
+  --color-app-divider: #35353c; /* 区块分隔线 */
+  --color-app-text: #d4d4d4; /* 正文 */
+  --color-app-text-strong: #f1f1f1; /* 强调正文 */
+  --color-app-text-secondary: #b4b4bc; /* 次要说明 */
+  --color-app-text-muted: #9a9aa4; /* 弱化说明（保持 ≥4.5:1） */
+  --color-app-accent: #007acc; /* 品牌强调 */
+  --color-app-accent-hover: #168ad4;
+}
+
+.theme-light {
+  --color-app-bg: #f3f4f6;
+  --color-app-panel: #ffffff;
+  --color-app-surface: #ffffff;
+  --color-app-raised: #eef1f5;
+  --color-app-overlay: #ffffff;
+  --color-app-overlay-header: #f3f4f6;
+  --color-app-border: #d4d8de;
+  --color-app-border-soft: #e2e5ea;
+  --color-app-divider: #e5e7eb;
+  --color-app-text: #1f2937;
+  --color-app-text-strong: #0f172a;
+  --color-app-text-secondary: #475569;
+  --color-app-text-muted: #64748b;
+  --color-app-accent: #007acc;
+  --color-app-accent-hover: #168ad4;
+}
+
 :root {
   --lingbuilder-ui-font: "Microsoft YaHei UI", "Segoe UI Variable Text", "Segoe UI", sans-serif;
   font-family: var(--lingbuilder-ui-font);
@@ -15,7 +61,7 @@ body,
   margin: 0;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #1e1e1e;
+  background: var(--color-app-bg, #1e1e1e);
 }
 
 body {
@@ -73,16 +119,25 @@ textarea {
   scrollbar-gutter: stable both-edges;
 }
 
-/* 主要工作台区域不再使用 8–10px 的正文。Windows 100% 缩放下，这些字号的
- * 中文笔画容易在不同 fallback 字体间呈现一清一糊。徽标保持紧凑，正文至少 11px。 */
+/* 主要工作台区域不再使用 8–11px 的正文（2026-11-21 审核后下限提到 12px）。
+ * Windows 100% 缩放下，这些字号的中文笔画容易在不同 fallback 字体间呈现一清一糊；
+ * 150% 缩放下 9~11px 物理仅 13~16px，长时间阅读疲劳。徽标/元信息也统一抬到 12px。
+ * 例外：Monaco 编辑器内容、画布内部像素级标注不受该补丁影响（不经过 Tailwind 类）。 */
 :is(#ide-top-toolbar, #vs-dockable-sidebar, #vs-bottom-tabs, #ai-assistant-panel, #diff-window-host)
-  :is(.text-\[8px\], .text-\[9px\]) {
-  font-size: 10px;
+  :is(.text-\[8px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) {
+  font-size: 12px;
 }
 
-:is(#ide-top-toolbar, #vs-dockable-sidebar, #vs-bottom-tabs, #ai-assistant-panel, #diff-window-host)
-  .text-\[10px\] {
-  font-size: 11px;
+/* 尊重系统「减少动态效果」偏好：过渡与动画时长压缩到近似瞬时，保留状态切换本身。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Electron 无边框窗口的自定义标题栏拖动区域。交互控件必须排除在拖动区域之外。 */

@@ -38,7 +38,7 @@ const projectTypes = [
   {
     id: 'windows-console',
     title: 'Windows 控制台程序',
-    description: '以“公开 启动()”子程序为主体创建命令行程序。',
+    description: '创建在命令行终端运行的程序，从「启动」子程序开始执行。',
     status: '当前可用',
     enabled: true,
     icon: SquareTerminal
@@ -62,7 +62,7 @@ const projectTypes = [
   {
     id: 'mac-console',
     title: 'Mac 控制台程序',
-    description: '复用同一控制台入口形态，构建 macOS 命令行程序。',
+    description: '构建 macOS 命令行程序，入口形态与 Windows 控制台一致。',
     status: '规划中',
     enabled: false,
     icon: SquareTerminal
@@ -109,7 +109,7 @@ export default function ProjectTypeDialog({
           <div>
             <h2 id="project-type-dialog-title" className="text-base font-semibold">选择项目类型</h2>
             <p id="project-type-dialog-description" className={`mt-1 text-xs leading-5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              选择要创建的项目。尚未开放的类型会保留在这里展示开发计划。
+              选择要创建的项目类型，下一步配置项目名称与保存位置。尚未开放的类型会保留在这里展示开发计划。
             </p>
           </div>
           <button
@@ -203,7 +203,7 @@ export default function ProjectTypeDialog({
 
         <div className={`flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3 ${isDarkMode ? 'border-[#35353c] bg-[#1b1b20]' : 'border-slate-200 bg-slate-50'}`}>
           <p className={`text-[11px] ${isDarkMode ? 'text-slate-500' : 'text-slate-500'}`}>
-            当前开放 Windows 界面设计、Windows 平台 DLL 开发和 Windows 控制台程序。
+            点击上方任一「当前可用」卡片继续；卡片亦可键盘 Tab 聚焦后回车选择。
           </p>
           <button
             type="button"

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   Terminal,
   AlertTriangle,
@@ -25,7 +25,7 @@ import TestExplorer from './TestExplorer';
 import FindResultsPanel from './FindResultsPanel';
 import type { BeginnerFindResultEntry } from '../services/lingCpp/beginnerFind';
 import type { FindResultsData } from '../services/lingCpp/beginnerFindEvents';
-import { countErrorListProblems, formatProblemsForClipboard } from '../services/problems/problemClipboard';
+import { formatErrorListCount, formatProblemsForClipboard, summarizeErrorListProblems } from '../services/problems/problemClipboard';
 
 type LogContextMenuTab = 'problems' | 'output' | 'debug_logs';
 
@@ -193,7 +193,11 @@ export default function BottomPanel({
     if (filterType === 'all') return true;
     return s.type === filterType;
   });
-  const errorListProblemCount = countErrorListProblems(problems);
+  const { errorCount: errorListErrorCount, warningCount: errorListWarningCount } = useMemo(
+    () => summarizeErrorListProblems(problems),
+    [problems]
+  );
+  const errorListCountText = formatErrorListCount({ errorCount: errorListErrorCount, warningCount: errorListWarningCount });
 
   const handleStartEdit = (s: ExtractedString) => {
     setEditingId(s.id);
@@ -315,8 +319,21 @@ export default function BottomPanel({
                   : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/40 bg-transparent border-transparent'
             }`}
           >
-            <AlertTriangle className={`w-3.5 h-3.5 ${errorListProblemCount > 0 ? 'text-rose-500 animate-pulse' : 'text-slate-500'}`} />
-            <span>错误列表 ({errorListProblemCount})</span>
+            <AlertTriangle className={`w-3.5 h-3.5 ${
+              errorListErrorCount > 0
+                ? 'text-rose-500 animate-pulse'
+                : errorListWarningCount > 0
+                  ? 'text-amber-500'
+                  : 'text-slate-500'
+            }`} />
+            <span>
+              错误列表
+              {errorListCountText && (
+                <span className={errorListErrorCount > 0 ? (isDarkMode ? 'text-rose-400' : 'text-rose-600') : (isDarkMode ? 'text-amber-400' : 'text-amber-600')}>
+                  ({errorListCountText})
+                </span>
+              )}
+            </span>
           </button>
 
           <button

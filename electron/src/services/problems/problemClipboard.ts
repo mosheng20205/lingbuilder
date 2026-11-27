@@ -6,8 +6,28 @@ const PROBLEM_LEVEL_LABELS: Record<ProblemItem['level'], string> = {
   info: '辅助信息 (Info)'
 };
 
-export function countErrorListProblems(problems: ProblemItem[]): number {
-  return problems.filter(problem => problem.level !== 'info').length;
+export interface ErrorListProblemSummary {
+  errorCount: number;
+  warningCount: number;
+}
+
+/** 错误列表页签计数按严重级别分开：错误与警告混计会让「错误列表 (24)」点进去全是警告，构成误导。 */
+export function summarizeErrorListProblems(problems: ProblemItem[]): ErrorListProblemSummary {
+  let errorCount = 0;
+  let warningCount = 0;
+  for (const problem of problems) {
+    if (problem.level === 'error') errorCount += 1;
+    else if (problem.level === 'warning') warningCount += 1;
+  }
+  return { errorCount, warningCount };
+}
+
+/** 页签计数文案：有错误先报错误数；纯警告必须明确标注「警告」，空列表不显示计数。 */
+export function formatErrorListCount({ errorCount, warningCount }: ErrorListProblemSummary): string {
+  if (errorCount > 0) {
+    return warningCount > 0 ? `${errorCount} 错误，${warningCount} 警告` : `${errorCount} 错误`;
+  }
+  return warningCount > 0 ? `${warningCount} 警告` : '';
 }
 
 export function formatProblemsForClipboard(problems: ProblemItem[]): string {

@@ -91,7 +91,7 @@ test('login dialog renders accessible email/password form with both buttons', ()
   assert.match(markup, /账号邮箱/u);
   assert.match(markup, /注册新账号/u);
   assert.match(markup, /忘记密码？/u);
-  assert.equal((markup.match(/<button/gu) || []).length, 4, '登录框应有注册新账号/忘记密码/取消/登录四个按钮');
+  assert.equal((markup.match(/<button/gu) || []).length, 5, '登录框应有注册新账号/忘记密码/取消/登录/右上关闭五个按钮');
 });
 
 test('register mode renders the same dialog and keeps the email when switching back to login', () => {

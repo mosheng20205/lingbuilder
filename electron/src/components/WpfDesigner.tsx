@@ -31,6 +31,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Shapes,
   SquareDot,
   Terminal,
   Trash2,
@@ -3796,6 +3797,33 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
               contain: 'layout paint size'
             }}
           >
+            {/* 空画布引导（2026-11-21 审核新增）：窗口没有任何控件时给出明确的下一步，
+             * 消除「画布空白是不是坏了」的困惑。挂在包装层而非被缩放的画布内，
+             * 文案不随适应缩放变小；除按钮外不拦截画布事件。 */}
+            {activeWindow.controls.length === 0 && (
+              <div
+                data-designer-empty-state
+                className="pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 p-6 text-center"
+              >
+                <Shapes className={`h-8 w-8 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`} aria-hidden="true" />
+                <div className={`text-sm font-semibold ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>画布还是空的</div>
+                <div className={`max-w-[85%] text-xs leading-5 ${isDarkMode ? 'text-slate-500' : 'text-slate-500'}`}>
+                  从左侧「控件」工具箱点击控件开始设计窗口，之后可拖拽移动、调整尺寸并绑定中文事件。
+                </div>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('lingbuilder-open-designer-toolbox'))}
+                  className={`pointer-events-auto mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400/60 ${
+                    isDarkMode
+                      ? 'border-blue-400/50 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20'
+                      : 'border-blue-400 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                  }`}
+                >
+                  <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                  打开控件工具箱
+                </button>
+              </div>
+            )}
             <div
               ref={canvasRef}
               id="wpf-design-canvas"
@@ -3815,8 +3843,8 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
                 backgroundImage: useNewEmojiDesigner
                   ? `radial-gradient(circle at 1px 1px, ${newEmojiThemePreview.mode === 'dark' ? 'rgba(148,163,184,0.18)' : 'rgba(71,85,105,0.16)'} 0.8px, transparent 0.9px)`
                   : isDarkMode
-                    ? 'radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.34) 0.85px, transparent 0.95px)'
-                    : 'radial-gradient(circle at 1px 1px, rgba(71, 85, 105, 0.24) 0.85px, transparent 0.95px)',
+                    ? 'radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.42) 0.85px, transparent 0.95px)'
+                    : 'radial-gradient(circle at 1px 1px, rgba(71, 85, 105, 0.32) 0.85px, transparent 0.95px)',
                 backgroundSize: '12px 12px',
                 backgroundPosition: '0 0',
                 // 圆角半径取窗口框架配置真值（与生成器 NE_设置窗口圆角 同源），不再写死 4/8px。
