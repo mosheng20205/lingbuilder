@@ -53,7 +53,7 @@ export default function NumberFieldInput({ ariaLabel, value, min, max, className
           event.currentTarget.select();
         }
       }}
-      className={className}
+      className={className ?? 'w-full rounded border border-app-border/70 bg-app-surface/90 px-2 py-0.5 text-xs text-app-text outline-none transition-colors focus:border-app-accent focus:ring-1 focus:ring-app-accent/40'}
     />
   );
 }

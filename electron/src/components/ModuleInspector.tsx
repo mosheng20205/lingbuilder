@@ -179,16 +179,16 @@ export default function ModuleInspector({ projectId, onAddLog, isDarkMode = true
   useEffect(() => subscribeModuleFavorites(() => setFavoriteIds(getModuleFavoriteIds())), []);
 
   const cardClass = isDarkMode
-    ? 'bg-[#252526] border-white/10 text-slate-200'
+    ? 'bg-app-surface border-app-border/70 text-app-text'
     : 'bg-white border-slate-200 text-slate-800';
-  const subtleClass = isDarkMode ? 'text-slate-400' : 'text-slate-500';
+  const subtleClass = isDarkMode ? 'text-app-text-secondary' : 'text-slate-500';
   const inputClass = isDarkMode
-    ? 'bg-[#1e1e1e] border-white/10 text-slate-100 placeholder:text-slate-500'
+    ? 'bg-app-surface/90 border-app-border/80 text-app-text-strong placeholder:text-app-text-muted focus:border-app-accent focus:ring-1 focus:ring-app-accent/40'
     : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400';
   const actionButtonClass = 'cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50';
-  const divideClass = isDarkMode ? 'divide-white/10' : 'divide-slate-200';
-  const borderSubtleClass = isDarkMode ? 'border-white/10' : 'border-slate-200';
-  const iconHoverClass = isDarkMode ? 'hover:bg-white/10 hover:text-white' : 'hover:bg-slate-200 hover:text-slate-900';
+  const divideClass = isDarkMode ? 'divide-app-divider/80' : 'divide-slate-200';
+  const borderSubtleClass = isDarkMode ? 'border-app-border/70' : 'border-slate-200';
+  const iconHoverClass = isDarkMode ? 'hover:bg-app-raised hover:text-app-text-strong' : 'hover:bg-slate-200 hover:text-slate-900';
   const fieldIdPrefix = useId();
 
   /** 刷新模块索引；返回最新模块列表供动作事件处理器在索引过期时取用。 */
@@ -1111,11 +1111,11 @@ export default function ModuleInspector({ projectId, onAddLog, isDarkMode = true
 
   return (
     <div
-      className={`h-full min-w-0 flex flex-col overflow-hidden ${isDarkMode ? 'bg-[#1e1e1e] text-slate-200' : 'bg-slate-50 text-slate-900'}`}
+      className={`h-full min-w-0 flex flex-col overflow-hidden ${isDarkMode ? 'bg-app-bg text-app-text' : 'bg-slate-50 text-slate-900'}`}
       onDragOver={event => event.preventDefault()}
       onDrop={event => { event.stopPropagation(); void onDropPackage(event); }}
     >
-      <div className={`min-w-0 border-b px-3 py-3 ${isDarkMode ? 'border-white/10 bg-[#252526]' : 'border-slate-200 bg-white'}`}>
+      <div className={`min-w-0 border-b px-3 py-3 ${isDarkMode ? 'border-app-border/70 bg-app-panel' : 'border-slate-200 bg-white'}`}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Layers size={18} className="text-sky-400 shrink-0" />
@@ -1771,10 +1771,10 @@ function ModuleListSection({
   isDarkMode?: boolean;
   children: React.ReactNode;
 }) {
-  const dividerClass = isDarkMode ? 'border-white/10' : 'border-slate-200';
-  const hoverClass = isDarkMode ? 'hover:bg-white/5' : 'hover:bg-slate-500/5';
+  const dividerClass = isDarkMode ? 'border-app-divider/80' : 'border-slate-200';
+  const hoverClass = isDarkMode ? 'hover:bg-app-raised/60' : 'hover:bg-slate-500/5';
   return (
-    <section className={`min-w-0 rounded-md border ${isDarkMode ? 'border-white/10 bg-[#252526] text-slate-200' : 'border-slate-200 bg-white text-slate-800'}`}>
+    <section className={`min-w-0 rounded-lg border ${isDarkMode ? 'border-app-border/70 bg-app-surface text-app-text' : 'border-slate-200 bg-white text-slate-800'}`}>
       <button
         type="button"
         onClick={onToggle}
@@ -1810,10 +1810,10 @@ function SubViewShell({
   isDarkMode?: boolean;
   children: React.ReactNode;
 }) {
-  const borderClass = isDarkMode ? 'border-white/10' : 'border-slate-200';
-  const hoverClass = isDarkMode ? 'hover:bg-white/10 hover:text-white' : 'hover:bg-slate-200 hover:text-slate-900';
+  const borderClass = isDarkMode ? 'border-app-border/70' : 'border-slate-200';
+  const hoverClass = isDarkMode ? 'hover:bg-app-raised hover:text-app-text-strong' : 'hover:bg-slate-200 hover:text-slate-900';
   return (
-    <section className={`min-w-0 rounded-md border ${isDarkMode ? 'border-white/10 bg-[#252526] text-slate-200' : 'border-slate-200 bg-white text-slate-800'}`}>
+    <section className={`min-w-0 rounded-lg border ${isDarkMode ? 'border-app-border/70 bg-app-surface text-app-text' : 'border-slate-200 bg-white text-slate-800'}`}>
       <div className={`flex items-start gap-2 border-b p-3 ${borderClass}`}>
         <button
           type="button"

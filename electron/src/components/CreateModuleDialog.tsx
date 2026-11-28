@@ -290,7 +290,7 @@ export default function CreateModuleDialog({ open, isDarkMode, onClose }: Create
                 type="button"
                 onClick={() => { void submit(); }}
                 disabled={submitting}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-[#007acc] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#168ad4] focus:outline-none focus:ring-2 focus:ring-blue-400/60 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-app-accent px-3 text-xs font-semibold text-white transition-colors hover:bg-app-accent-hover focus:outline-none focus:ring-2 focus:ring-app-accent/60 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <Package className="h-3.5 w-3.5" />

@@ -15,16 +15,16 @@ export function PropertyGroup({
   return (
     <details
       open={defaultOpen}
-      className={`overflow-hidden rounded border ${
-        isDarkMode ? 'border-[#30303a] bg-[#18181e]' : 'border-slate-200 bg-white'
+      className={`overflow-hidden rounded-lg border transition-all ${
+        isDarkMode ? 'border-app-border/80 bg-app-surface/90 shadow-sm' : 'border-slate-200 bg-white shadow-sm'
       }`}
     >
-      <summary className={`flex h-7 cursor-pointer select-none items-center px-2 text-[10px] font-bold uppercase tracking-wide ${
-        isDarkMode ? 'bg-[#22222a] text-slate-300 hover:bg-[#292934]' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+      <summary className={`flex h-7.5 cursor-pointer select-none items-center px-2.5 text-[10px] font-bold uppercase tracking-wider transition-colors ${
+        isDarkMode ? 'bg-app-raised/80 text-app-text-strong hover:bg-app-raised' : 'bg-slate-100/90 text-slate-700 hover:bg-slate-200/80'
       }`}>
         {title}
       </summary>
-      <div className={`divide-y ${isDarkMode ? 'divide-[#2b2b34]' : 'divide-slate-200'}`}>
+      <div className={`divide-y ${isDarkMode ? 'divide-app-divider/80' : 'divide-slate-200'}`}>
         {children}
       </div>
     </details>

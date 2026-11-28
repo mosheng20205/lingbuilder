@@ -53,7 +53,7 @@ export default function AboutDialog({ open, isDarkMode = true, onClose }: AboutD
         </header>
 
         <div className="flex flex-col items-center space-y-4 p-5 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#007ACC]/30 bg-[#007ACC]/10 shadow-inner">
+          <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-app-accent/30 bg-app-accent-soft shadow-inner">
             <img src={lingBuilderIcon} alt="" draggable={false} className="h-10 w-10 object-contain" />
           </div>
           <div className="space-y-1">
@@ -73,7 +73,7 @@ export default function AboutDialog({ open, isDarkMode = true, onClose }: AboutD
             <button
               type="button"
               onClick={() => window.open(LINGBUILDER_OFFICIAL_SITE_URL, '_blank', 'noopener,noreferrer')}
-              className="flex w-full cursor-pointer items-center gap-2 rounded border border-app-border-soft bg-app-surface px-3 py-2 text-left text-[11px] text-app-text transition-colors hover:border-[#007ACC]/50 hover:text-app-text-strong"
+              className="flex w-full cursor-pointer items-center gap-2 rounded border border-app-border-soft bg-app-surface px-3 py-2 text-left text-[11px] text-app-text transition-colors hover:border-app-accent/50 hover:text-app-text-strong"
               title={`打开官方网站 ${LINGBUILDER_OFFICIAL_SITE_URL}`}
             >
               <Globe className={`h-3.5 w-3.5 shrink-0 ${isDarkMode ? 'text-cyan-300' : 'text-cyan-700'}`} aria-hidden="true" />
@@ -83,7 +83,7 @@ export default function AboutDialog({ open, isDarkMode = true, onClose }: AboutD
             <button
               type="button"
               onClick={() => window.open(LINGBUILDER_GITHUB_URL, '_blank', 'noopener,noreferrer')}
-              className="flex w-full cursor-pointer items-center gap-2 rounded border border-app-border-soft bg-app-surface px-3 py-2 text-left text-[11px] text-app-text transition-colors hover:border-[#007ACC]/50 hover:text-app-text-strong"
+              className="flex w-full cursor-pointer items-center gap-2 rounded border border-app-border-soft bg-app-surface px-3 py-2 text-left text-[11px] text-app-text transition-colors hover:border-app-accent/50 hover:text-app-text-strong"
               title={`打开 GitHub 开源仓库 ${LINGBUILDER_GITHUB_URL}`}
             >
               <Github className={`h-3.5 w-3.5 shrink-0 ${isDarkMode ? 'text-cyan-300' : 'text-cyan-700'}`} aria-hidden="true" />

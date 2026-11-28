@@ -3515,27 +3515,27 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
   const isFrameBorderStyle = activeWindow.borderStyle === 'frame-resizable' || activeWindow.borderStyle === 'frame-fixed';
 
   return (
-    <div className={`flex-1 flex flex-col overflow-hidden font-sans ${isDarkMode ? 'bg-[#141418]' : 'bg-white'}`}>
+    <div className={`flex-1 flex flex-col overflow-hidden font-sans ${isDarkMode ? 'bg-app-bg text-app-text' : 'bg-app-bg text-app-text'}`}>
       <div
         className={`flex items-center justify-between gap-3 px-4 py-2 shrink-0 select-none border-b ${
-          isDarkMode ? 'bg-[#1a1a22] border-[#2d2d34]' : 'bg-slate-100 border-slate-200'
+          isDarkMode ? 'bg-app-panel/90 border-app-border/70 backdrop-blur-md' : 'bg-slate-100/90 border-slate-200 backdrop-blur-md'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <LayoutGrid className="w-4 h-4 text-amber-500 shrink-0" />
+          <LayoutGrid className="w-4 h-4 text-app-accent shrink-0" />
           <div className="min-w-0">
-            <div className={`text-xs font-bold truncate ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+            <div className={`text-xs font-bold truncate ${isDarkMode ? 'text-app-text-strong' : 'text-slate-800'}`}>
               多窗口可视化界面设计器
             </div>
-            <div className="text-[10px] text-slate-500 truncate">
+            <div className="text-[10px] text-app-text-muted truncate">
               {project.name} / {project.windows.length} 个窗口 / 当前：{activeWindow.fileName}
             </div>
           </div>
         </div>
 
         <div
-          className={`flex items-center gap-1 p-0.5 rounded border overflow-x-auto max-w-[58vw] ${
-            isDarkMode ? 'bg-[#25252b] border-slate-700/40' : 'bg-white border-slate-300'
+          className={`flex items-center gap-1 p-0.5 rounded-lg border overflow-x-auto max-w-[58vw] ${
+            isDarkMode ? 'bg-app-surface/90 border-app-border/80 shadow-inner' : 'bg-white border-slate-300 shadow-sm'
           }`}
         >
           {project.windows.map(window => {
@@ -3545,11 +3545,11 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
               <button
                 key={window.id}
                 onClick={() => handleSelectWindow(window.id)}
-                className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer transition-all whitespace-nowrap ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer transition-all whitespace-nowrap ${
                   isActive
-                    ? 'bg-amber-600/90 text-white shadow-sm'
+                    ? 'bg-app-accent text-white shadow-sm'
                     : isDarkMode
-                      ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                      ? 'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
                 title={window.description}
@@ -3572,9 +3572,9 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={() => { void handleAddWindow(); }}
-            className={`p-1.5 rounded border cursor-pointer transition-colors ${
+            className={`p-1.5 rounded-md border cursor-pointer transition-colors ${
               isDarkMode
-                ? 'bg-[#25252b] border-slate-700/40 text-emerald-400 hover:bg-[#30303a]'
+                ? 'bg-app-surface/90 border-app-border/80 text-emerald-400 hover:bg-app-raised hover:border-emerald-500/50'
                 : 'bg-white border-slate-300 text-emerald-600 hover:bg-slate-100'
             }`}
             title="新建窗口"
@@ -3584,9 +3584,9 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
           </button>
           <button
             onClick={handleDuplicateWindow}
-            className={`p-1.5 rounded border cursor-pointer transition-colors ${
+            className={`p-1.5 rounded-md border cursor-pointer transition-colors ${
               isDarkMode
-                ? 'bg-[#25252b] border-slate-700/40 text-sky-400 hover:bg-[#30303a]'
+                ? 'bg-app-surface/90 border-app-border/80 text-sky-400 hover:bg-app-raised hover:border-sky-500/50'
                 : 'bg-white border-slate-300 text-sky-600 hover:bg-slate-100'
             }`}
             title="复制当前窗口"
@@ -3596,9 +3596,9 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
           </button>
           <button
             onClick={handleDeleteWindow}
-            className={`p-1.5 rounded border cursor-pointer transition-colors ${
+            className={`p-1.5 rounded-md border cursor-pointer transition-colors ${
               isDarkMode
-                ? 'bg-[#25252b] border-red-900/40 text-red-400 hover:bg-red-950/30'
+                ? 'bg-app-surface/90 border-red-900/40 text-red-400 hover:bg-red-950/30 hover:border-red-500/50'
                 : 'bg-white border-red-200 text-red-600 hover:bg-red-50'
             }`}
             title="删除当前窗口"
@@ -3638,50 +3638,50 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
             <div
               role="dialog"
               aria-label="模拟拉伸预览"
-              className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-8"
+              className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-8 backdrop-blur-sm"
               onClick={() => setAnchorStretchPreviewOpen(false)}
             >
               <div
-                className={`flex max-h-full max-w-3xl flex-col gap-3 rounded-lg border p-4 shadow-2xl ${
-                  isDarkMode ? 'border-[#3c3c44] bg-[#1b1b20] text-slate-200' : 'border-slate-300 bg-white text-slate-800'
+                className={`flex max-h-full max-w-3xl flex-col gap-3 rounded-xl border p-5 shadow-2xl ${
+                  isDarkMode ? 'border-app-border bg-app-overlay text-app-text' : 'border-slate-300 bg-white text-slate-800'
                 }`}
                 onClick={event => event.stopPropagation()}
               >
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-sm font-bold">模拟拉伸预览{scaleMode ? '（等比缩放）' : ''}</div>
-                    <div className="mt-0.5 text-[10px] leading-4 text-slate-500">
+                    <div className="text-sm font-bold text-app-text-strong">模拟拉伸预览{scaleMode ? '（等比缩放）' : ''}</div>
+                    <div className="mt-0.5 text-[10px] leading-4 text-app-text-muted">
                       {scaleMode
                         ? '本窗口已开启「内容随窗口等比缩放」：全部控件按 min(宽比, 高比) 整体缩放，控件锚定被忽略。纯展示，不写回控件坐标。'
                         : '演示窗口客户区变大时锚定控件的跟随效果；纯展示，不写回控件坐标。与运行 exe 时 WM_SIZE 重排同规格。'}
                     </div>
                   </div>
-                  <button type="button" onClick={() => setAnchorStretchPreviewOpen(false)} className="rounded px-2 py-1 text-xs hover:bg-slate-500/15" aria-label="关闭模拟拉伸预览">关闭</button>
+                  <button type="button" onClick={() => setAnchorStretchPreviewOpen(false)} className="rounded-md px-2 py-1 text-xs text-app-text-secondary hover:bg-app-raised hover:text-app-text" aria-label="关闭模拟拉伸预览">关闭</button>
                 </div>
-                <div className="flex flex-wrap items-center gap-1 text-[11px]">
-                  <span className="mr-1 text-slate-500">客户区拉伸</span>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="mr-1 text-app-text-muted">客户区拉伸</span>
                   {[0, 10, 25, 50, 100].map(percent => (
                     <button
                       key={percent}
                       type="button"
                       onClick={() => setAnchorStretchPercent(percent)}
                       aria-pressed={anchorStretchPercent === percent}
-                      className={`rounded border px-2 py-0.5 ${
+                      className={`rounded-md border px-2.5 py-0.5 font-medium transition-all ${
                         anchorStretchPercent === percent
-                          ? 'border-amber-500 bg-amber-500/20 text-amber-500'
-                          : isDarkMode ? 'border-[#3c3c44] hover:bg-slate-500/15' : 'border-slate-300 hover:bg-slate-100'
+                          ? 'border-app-accent bg-app-accent-soft text-app-accent shadow-xs'
+                          : isDarkMode ? 'border-app-border-soft bg-app-surface/60 text-app-text-secondary hover:bg-app-raised hover:text-app-text' : 'border-slate-300 bg-white hover:bg-slate-100'
                       }`}
                     >
                       {percent === 0 ? '基线' : `+${percent}%`}
                     </button>
                   ))}
                   {!hasAnchoredControls && (
-                    <span className="ml-2 rounded bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-500">
+                    <span className="ml-2 rounded-md bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 text-[10px] text-amber-500">
                       当前窗口还没有锚定控件：在设计器选中控件后，在属性面板「锚定」九宫格里设置
                     </span>
                   )}
                 </div>
-                <div className={`overflow-auto rounded border p-3 ${isDarkMode ? 'border-[#2b2b34] bg-[#101014]' : 'border-slate-200 bg-slate-50'}`}>
+                <div className={`overflow-auto rounded-lg border p-3 ${isDarkMode ? 'border-app-border/80 bg-app-bg/90' : 'border-slate-200 bg-slate-50'}`}>
                   <div
                     className="relative"
                     style={{
@@ -3734,31 +3734,40 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
         })(), document.body) : null}
 
         <div ref={canvasViewportRef} className={`wpf-designer-canvas-viewport flex-1 p-6 flex flex-col overflow-auto items-center justify-start relative select-none ${
-          isDarkMode ? 'bg-[#101014]' : 'bg-slate-100/50'
-        }`}>
-          <div className="mb-2 flex w-full shrink-0 items-center justify-between gap-3 text-[10px] text-slate-500 select-none">
-            <span className="truncate font-mono uppercase">
+          isDarkMode ? 'bg-app-bg text-app-text' : 'bg-app-bg text-app-text'
+        }`}
+        style={{
+          backgroundImage: isDarkMode
+            ? 'radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.08) 1px, transparent 0)'
+            : 'radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.07) 1px, transparent 0)',
+          backgroundSize: '20px 20px'
+        }}>
+          <div className="mb-3 flex w-full shrink-0 items-center justify-between gap-3 text-[10px] text-app-text-muted select-none">
+            <span className="truncate font-mono uppercase bg-app-surface/80 border border-app-border-soft px-2 py-0.5 rounded-md text-app-text-secondary">
               [{activeWindow.fileName} / {activeWindow.width} x {activeWindow.height}]
             </span>
             <span className="hidden truncate xl:inline">拖拽控件移动，拖动八向控制点调整尺寸</span>
-            <div className={`flex shrink-0 items-center gap-0.5 rounded border p-0.5 ${
-              isDarkMode ? 'border-slate-700 bg-[#25252b]' : 'border-slate-300 bg-white'
+            <div className={`flex shrink-0 items-center gap-0.5 rounded-lg border p-1 shadow-md backdrop-blur-md ${
+              isDarkMode ? 'border-app-border/80 bg-app-surface/90 text-app-text' : 'border-slate-300 bg-white/95 text-slate-700'
             }`}>
-              <button type="button" onClick={undoDesigner} title="撤销设计操作 Ctrl+Z" className="rounded px-1 py-0.5 hover:bg-slate-500/15">撤销</button><button type="button" onClick={redoDesigner} title="重做设计操作 Ctrl+Y" className="rounded px-1 py-0.5 hover:bg-slate-500/15">重做</button>
-              {([['align-left','左齐'],['align-top','顶齐'],['align-right','右齐'],['align-bottom','底齐'],['align-hcenter','水平居中'],['align-vcenter','垂直居中'],['distribute-horizontal','横向分布'],['distribute-vertical','纵向分布'],['same-width','等宽'],['same-height','等高']] as Array<[DesignerLayoutOperation,string]>).map(([operation,label]) => <button key={operation} type="button" disabled={(operation === 'distribute-horizontal' || operation === 'distribute-vertical' ? selectedControlIds.length < 3 : selectedControlIds.length < 2)} title={(operation === 'distribute-horizontal' || operation === 'distribute-vertical') && selectedControlIds.length < 3 ? `${label}至少需要三个控件` : label} onClick={() => applyLayoutOperation(operation)} className="rounded px-1 py-0.5 hover:bg-slate-500/15 disabled:opacity-30">{label}</button>)}
+              <button type="button" onClick={undoDesigner} title="撤销设计操作 Ctrl+Z" className="rounded-md px-1.5 py-0.5 transition-colors hover:bg-app-raised hover:text-app-text-strong disabled:opacity-30">撤销</button><button type="button" onClick={redoDesigner} title="重做设计操作 Ctrl+Y" className="rounded-md px-1.5 py-0.5 transition-colors hover:bg-app-raised hover:text-app-text-strong disabled:opacity-30">重做</button>
+              <div className="mx-0.5 h-3.5 w-px bg-app-divider" />
+              {([['align-left','左齐'],['align-top','顶齐'],['align-right','右齐'],['align-bottom','底齐'],['align-hcenter','水平居中'],['align-vcenter','垂直居中'],['distribute-horizontal','横向分布'],['distribute-vertical','纵向分布'],['same-width','等宽'],['same-height','等高']] as Array<[DesignerLayoutOperation,string]>).map(([operation,label]) => <button key={operation} type="button" disabled={(operation === 'distribute-horizontal' || operation === 'distribute-vertical' ? selectedControlIds.length < 3 : selectedControlIds.length < 2)} title={(operation === 'distribute-horizontal' || operation === 'distribute-vertical') && selectedControlIds.length < 3 ? `${label}至少需要三个控件` : label} onClick={() => applyLayoutOperation(operation)} className="rounded-md px-1.5 py-0.5 transition-colors hover:bg-app-raised hover:text-app-text-strong disabled:cursor-not-allowed disabled:opacity-30">{label}</button>)}
+              <div className="mx-0.5 h-3.5 w-px bg-app-divider" />
               <button
                 type="button"
                 onClick={() => setAnchorStretchPreviewOpen(true)}
                 title="模拟拉伸预览：演示窗口变宽变高时锚定控件的跟随效果（不写回坐标）"
                 aria-label="模拟拉伸预览"
-                className="rounded px-1 py-0.5 hover:bg-slate-500/15"
+                className="rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-app-raised hover:text-app-text-strong"
               >
                 模拟拉伸
               </button>
+              <div className="mx-0.5 h-3.5 w-px bg-app-divider" />
               <button
                 type="button"
                 onClick={() => setCanvasZoom(canvasScale - 0.1)}
-                className="rounded p-1 hover:bg-slate-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-md p-1 transition-colors hover:bg-app-raised hover:text-app-text-strong disabled:cursor-not-allowed disabled:opacity-30"
                 disabled={canvasScale <= 0.25}
                 title="缩小画布"
                 aria-label="缩小画布"
@@ -3768,8 +3777,8 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
               <button
                 type="button"
                 onClick={() => setZoomMode('fit')}
-                className={`min-w-14 rounded px-1.5 py-1 font-sans font-semibold ${
-                  zoomMode === 'fit' ? 'bg-blue-500/15 text-blue-400' : 'hover:bg-slate-500/15'
+                className={`min-w-14 rounded-md px-2 py-0.5 font-sans font-semibold transition-all ${
+                  zoomMode === 'fit' ? 'bg-app-accent-soft text-app-accent shadow-xs' : 'hover:bg-app-raised hover:text-app-text-strong'
                 }`}
                 title="自动缩放并显示完整组件布局"
               >
@@ -3778,7 +3787,7 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
               <button
                 type="button"
                 onClick={() => setCanvasZoom(canvasScale + 0.1)}
-                className="rounded p-1 hover:bg-slate-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-md p-1 transition-colors hover:bg-app-raised hover:text-app-text-strong disabled:cursor-not-allowed disabled:opacity-30"
                 disabled={canvasScale >= 1.5}
                 title="放大画布"
                 aria-label="放大画布"
@@ -3831,7 +3840,7 @@ const WpfDesigner = React.forwardRef<WpfDesignerHandle, WpfDesignerProps>(functi
               title="双击窗口空白处或标题栏：定位本窗口的「创建完毕」事件代码"
               onContextMenu={openCanvasContextMenu}
               onPointerDownCapture={() => activeDesignerCommandTargetService.activate(`${projectId}:${designerInstanceId}`)}
-              className="absolute left-0 top-0 shadow-2xl border-2 border-slate-700/60 overflow-hidden shrink-0 select-none"
+              className="absolute left-0 top-0 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.45)] border border-app-border-soft overflow-hidden shrink-0 select-none ring-1 ring-white/10"
               style={{
                 width: `${displayedWindowSize.width}px`,
                 height: `${displayedWindowSize.height}px`,
@@ -6196,10 +6205,10 @@ function PropertyRow({
 }) {
   return (
     <div className={`grid min-h-8 grid-cols-[40%_60%] items-stretch text-[11px] ${
-      isDarkMode ? 'text-slate-300' : 'text-slate-700'
+      isDarkMode ? 'text-app-text' : 'text-slate-700'
     }`}>
       <span className={`flex items-center border-r px-2 font-medium ${
-        isDarkMode ? 'border-[#2b2b34] bg-[#202026] text-slate-400' : 'border-slate-200 bg-slate-50 text-slate-500'
+        isDarkMode ? 'border-app-divider/60 bg-app-panel/60 text-app-text-secondary' : 'border-slate-200 bg-slate-50 text-slate-500'
       }`}>
         {label}
       </span>
@@ -7604,8 +7613,8 @@ function ControlProperties({
             <select
               value={control.parentId || ''}
               onChange={event => onChange({ parentId: event.target.value || undefined })}
-              className={`w-full rounded border px-2 py-0.5 text-xs focus:outline-none focus:border-amber-500 ${
-                isDarkMode ? 'bg-[#1b1b20] border-[#3c3c44] text-slate-200' : 'bg-white border-slate-300 text-slate-800'
+              className={`w-full rounded border px-2 py-0.5 text-xs focus:outline-none focus:border-app-accent focus:ring-1 focus:ring-app-accent/40 ${
+                isDarkMode ? 'bg-app-surface/90 border-app-border/80 text-app-text-strong' : 'bg-white border-slate-300 text-slate-800'
               }`}
               aria-label="父级容器"
             >
@@ -7665,7 +7674,7 @@ function ControlProperties({
                       placeholder={key === 'row' || key === 'col' ? '自动' : '1'}
                       aria-label={`表格格位${label}`}
                       onChange={event => updateCell(key, event.target.value)}
-                      className={`w-full min-w-0 rounded border px-1 py-0.5 text-[11px] outline-none focus:border-amber-500 ${isDarkMode ? 'border-[#3c3c44] bg-[#1b1b20] text-slate-200' : 'border-slate-300 bg-white text-slate-800'}`}
+                      className={`w-full min-w-0 rounded border px-1 py-0.5 text-[11px] outline-none focus:border-app-accent focus:ring-1 focus:ring-app-accent/40 ${isDarkMode ? 'border-app-border/80 bg-app-surface/90 text-app-text-strong' : 'border-slate-300 bg-white text-slate-800'}`}
                     />
                   </label>
                 ))}
@@ -9112,8 +9121,8 @@ function WindowEvents({
           onChange={event => setSearchText(event.target.value)}
           placeholder="搜索窗口事件…"
           aria-label="搜索窗口事件"
-          className={`mt-2 w-full rounded border px-2.5 py-1.5 text-xs focus:border-amber-500 focus:outline-none ${
-            isDarkMode ? 'border-[#2d2d34] bg-[#1b1b20] text-slate-200' : 'border-slate-300 bg-white text-slate-800'
+          className={`mt-2 w-full rounded border px-2.5 py-1.5 text-xs transition-colors focus:border-app-accent focus:ring-1 focus:ring-app-accent/40 focus:outline-none ${
+            isDarkMode ? 'border-app-border/80 bg-app-surface/90 text-app-text-strong placeholder:text-app-text-muted' : 'border-slate-300 bg-white text-slate-800'
           }`}
         />
         <label className={`mt-2 flex cursor-pointer items-center gap-1.5 text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
@@ -9203,8 +9212,8 @@ function TextField({
         type="text"
         value={value}
         onChange={event => onChange(event.target.value)}
-        className={`w-full rounded border px-2 py-0.5 text-xs focus:outline-none focus:border-amber-500 ${
-          isDarkMode ? 'bg-[#24242b] border-[#3c3c44] text-slate-200' : 'bg-white border-slate-300 text-slate-800'
+        className={`w-full rounded border px-2 py-0.5 text-xs transition-colors focus:outline-none focus:border-app-accent focus:ring-1 focus:ring-app-accent/40 ${
+          isDarkMode ? 'bg-app-surface/90 border-app-border/80 text-app-text-strong placeholder:text-app-text-muted' : 'bg-white border-slate-300 text-slate-800'
         }`}
       />
     </PropertyRow>
@@ -9259,8 +9268,8 @@ function HotKeyField({
             }
           }}
           onKeyUp={event => event.stopPropagation()}
-          className={`w-full cursor-default rounded border px-2 py-0.5 text-xs focus:outline-none focus:border-amber-500 ${
-            isDarkMode ? 'bg-[#24242b] border-[#3c3c44] text-slate-200' : 'bg-white border-slate-300 text-slate-800'
+          className={`w-full cursor-default rounded border px-2 py-0.5 text-xs transition-colors focus:outline-none focus:border-app-accent focus:ring-1 focus:ring-app-accent/40 ${
+            isDarkMode ? 'bg-app-surface/90 border-app-border/80 text-app-text-strong' : 'bg-white border-slate-300 text-slate-800'
           }`}
         />
         <div id={descriptionId} role="status" className="min-h-3 text-[9px] leading-3 text-slate-500">{message}</div>
@@ -9361,8 +9370,8 @@ function NumberField({
             event.currentTarget.blur();
           }
         }}
-        className={`w-full rounded border px-2 py-0.5 text-xs focus:outline-none focus:border-amber-500 ${
-          isDarkMode ? 'bg-[#1b1b20] border-[#3c3c44] text-slate-200' : 'bg-white border-slate-300 text-slate-800'
+        className={`w-full rounded border px-2 py-0.5 text-xs transition-colors focus:outline-none focus:border-app-accent focus:ring-1 focus:ring-app-accent/40 ${
+          isDarkMode ? 'bg-app-surface/90 border-app-border/80 text-app-text-strong' : 'bg-white border-slate-300 text-slate-800'
         }`}
       />
     </PropertyRow>

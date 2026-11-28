@@ -203,7 +203,7 @@ export default function ModuleDetailPage({
 
   if (isLoading && !module) {
     return (
-      <div className={`flex h-full items-center justify-center gap-2 text-sm ${isDarkMode ? 'bg-[#1e1e1e] text-slate-400' : 'bg-white text-slate-500'}`} role="status">
+      <div className={`flex h-full items-center justify-center gap-2 text-sm ${isDarkMode ? 'bg-app-bg text-app-text-muted' : 'bg-white text-slate-500'}`} role="status">
         <Loader2 size={16} className="animate-spin" />
         正在读取模块信息...
       </div>
@@ -211,7 +211,7 @@ export default function ModuleDetailPage({
   }
   if (!module) {
     return (
-      <div className={`flex h-full flex-col items-center justify-center gap-2 text-sm ${isDarkMode ? 'bg-[#1e1e1e] text-slate-400' : 'bg-white text-slate-500'}`}>
+      <div className={`flex h-full flex-col items-center justify-center gap-2 text-sm ${isDarkMode ? 'bg-app-bg text-app-text-muted' : 'bg-white text-slate-500'}`}>
         <Package size={28} className="opacity-40" aria-hidden="true" />
         <span>模块未安装或已被卸载：{moduleId}</span>
         <span className="text-xs opacity-70">可点击侧栏「刷新」重新扫描模块索引。</span>
@@ -223,8 +223,8 @@ export default function ModuleDetailPage({
   const isEnabled = Boolean(module.isEnabledForProject);
   const isBasicModule = manifest.id === 'lingbuilder.win32.basic';
   const hasDiagnostics = module.diagnostics.length > 0;
-  const borderClass = isDarkMode ? 'border-white/10' : 'border-slate-200';
-  const subtleClass = isDarkMode ? 'text-slate-400' : 'text-slate-500';
+  const borderClass = isDarkMode ? 'border-app-border/70' : 'border-slate-200';
+  const subtleClass = isDarkMode ? 'text-app-text-secondary' : 'text-slate-500';
   const actionButtonClass = 'cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50';
 
   const runAction = (type: 'toggle' | 'uninstall' | 'unlink' | 'repair' | 'download' | 'purchase', provider?: 'wechat' | 'alipay') => {
@@ -232,7 +232,7 @@ export default function ModuleDetailPage({
   };
 
   return (
-    <div className={`flex h-full min-w-0 flex-col overflow-hidden ${isDarkMode ? 'bg-[#1e1e1e] text-slate-200' : 'bg-white text-slate-900'}`}>
+    <div className={`flex h-full min-w-0 flex-col overflow-hidden ${isDarkMode ? 'bg-app-bg text-app-text' : 'bg-white text-slate-900'}`}>
       <header className={`shrink-0 border-b px-4 pt-3 ${borderClass}`}>
         <div className="flex min-w-0 items-start gap-3">
           <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border ${isDarkMode ? 'border-violet-400/20 bg-gradient-to-br from-violet-500/20 via-transparent to-sky-500/10' : 'border-violet-200 bg-violet-50'}`}>
@@ -439,11 +439,11 @@ export default function ModuleDetailPage({
           />
         )}
         {activeTab === 'history' && !standalone && (
-          <div className={`h-full overflow-auto p-4 ${isDarkMode ? 'bg-[#1a1a1e]' : 'bg-slate-50'}`}>
+          <div className={`h-full overflow-auto p-4 ${isDarkMode ? 'bg-app-bg' : 'bg-slate-50'}`}>
             {moduleHistory.length === 0 ? (
               <div className={`text-xs ${subtleClass}`}>该模块暂无操作历史。</div>
             ) : (
-              <div className={`divide-y rounded border ${borderClass} ${isDarkMode ? 'divide-white/5 bg-[#222226]' : 'divide-slate-200 bg-white'}`}>
+              <div className={`divide-y rounded-lg border ${borderClass} ${isDarkMode ? 'divide-app-divider/80 bg-app-surface' : 'divide-slate-200 bg-white'}`}>
                 {moduleHistory.map(item => (
                   <div key={item.id} className="p-3">
                     <div className="flex min-w-0 flex-col gap-1">
@@ -488,9 +488,9 @@ function ModuleOverviewTab({
   onToggleFeature: (module: InstalledModule) => void;
 }) {
   const manifest = module.manifest;
-  const borderClass = isDarkMode ? 'border-white/10' : 'border-slate-200';
-  const surfaceClass = isDarkMode ? 'bg-[#222226]' : 'bg-white';
-  const subtleClass = isDarkMode ? 'text-slate-400' : 'text-slate-500';
+  const borderClass = isDarkMode ? 'border-app-border/70' : 'border-slate-200';
+  const surfaceClass = isDarkMode ? 'bg-app-surface' : 'bg-white';
+  const subtleClass = isDarkMode ? 'text-app-text-secondary' : 'text-slate-500';
   const targets = manifest.targets || [];
   return (
     <div className="h-full overflow-y-auto">
@@ -721,8 +721,8 @@ function ModuleInterfaceTab({
     <div className="flex h-full min-h-0 max-md:flex-col">
       <aside className={`flex min-h-0 w-[320px] shrink-0 flex-col border-r max-md:h-[45%] max-md:w-full max-md:border-b max-md:border-r-0 ${borderClass}`}>
         <div className={`border-b p-2.5 ${borderClass}`}>
-          <label className={`flex h-8 min-w-0 items-center gap-2 rounded border px-2 ${borderClass} ${isDarkMode ? 'bg-[#181818]' : 'bg-slate-50'}`}>
-            <Search size={13} className="shrink-0 text-slate-400" />
+          <label className={`flex h-8 min-w-0 items-center gap-2 rounded-lg border px-2.5 transition-colors focus-within:border-app-accent focus-within:ring-1 focus-within:ring-app-accent/40 ${borderClass} ${isDarkMode ? 'bg-app-surface/90' : 'bg-slate-50'}`}>
+            <Search size={13} className="shrink-0 text-app-text-muted" />
             <input
               value={searchText}
               onChange={event => {
@@ -961,14 +961,14 @@ function ModuleDocumentTab({
     );
   }
   return (
-    <div className={`h-full overflow-auto p-4 ${isDarkMode ? 'bg-[#1a1a1e]' : 'bg-slate-50'}`}>
-      <div className="mx-auto grid max-w-4xl gap-2">
+    <div className={`h-full overflow-auto p-4 ${isDarkMode ? 'bg-app-bg' : 'bg-slate-50'}`}>
+      <div className="mx-auto grid max-w-4xl gap-2.5">
         {items.map(item => (
           <button
             key={item.id}
             type="button"
             onClick={() => setSelected(item)}
-            className={`group rounded border p-3 text-left transition-colors hover:border-sky-500/40 hover:bg-sky-500/5 ${borderClass} ${isDarkMode ? 'bg-[#222226]' : 'bg-white'}`}
+            className={`group rounded-lg border p-3.5 text-left transition-all hover:border-app-accent/60 hover:bg-app-raised/80 hover:shadow-md ${borderClass} ${isDarkMode ? 'bg-app-surface' : 'bg-white'}`}
           >
             <div className="flex min-w-0 items-center gap-2">
               {item.demoModuleId
@@ -1222,7 +1222,7 @@ function ModuleFamilyFeaturePanel({
           const aggregateCount = commands.filter(command => command.capabilityKind === 'aggregate').length;
           const commandCount = commands.length;
           return (
-            <div key={feature.moduleId} className={`min-w-0 p-3 ${isDarkMode ? 'bg-[#242424]' : 'bg-white'}`}>
+            <div key={feature.moduleId} className={`min-w-0 rounded-lg border border-app-border-soft/60 p-3.5 transition-all ${isDarkMode ? 'bg-app-surface/90' : 'bg-white shadow-xs'}`}>
               <div className="flex min-w-0 items-center gap-2">
                 <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${enabled ? 'bg-emerald-400' : 'bg-slate-500'}`} aria-hidden="true" />
                 <strong className="min-w-0 flex-1 truncate text-xs">{feature.label}</strong>
@@ -1405,35 +1405,41 @@ function PublicInfoDeclarationDetail({ item, isDarkMode }: { item: PublicInfoIte
     window.setTimeout(() => setCopied(false), 1200);
   };
   return (
-    <section className={`rounded border p-4 ${isDarkMode ? 'border-sky-500/30 bg-sky-500/5' : 'border-sky-200 bg-sky-50'}`}>
+    <section className={`rounded-xl border p-5 shadow-sm transition-all ${isDarkMode ? 'border-app-border bg-app-surface/90' : 'border-sky-200 bg-sky-50/50'}`}>
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1">
-          <span className={`rounded px-2 py-1 text-[11px] ${isDarkMode ? 'bg-sky-500/15 text-sky-200' : 'bg-sky-100 text-sky-800'}`}>
+          <span className={`inline-block rounded-md px-2.5 py-1 text-[11px] font-semibold ${isDarkMode ? 'bg-app-accent-soft text-app-accent' : 'bg-sky-100 text-sky-800'}`}>
             {item.kind}
           </span>
-          <h3 className="mt-3 break-words text-lg font-semibold text-cyan-300">{item.name}</h3>
-          <pre className={`mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded border px-3 py-2 text-xs ${isDarkMode ? 'border-white/10 bg-black/20 text-slate-200' : 'border-slate-200 bg-white text-slate-800'}`}>
+          <h3 className="mt-3 break-words text-lg font-bold text-app-text-strong">{item.name}</h3>
+          <pre className={`mt-2.5 overflow-x-auto whitespace-pre-wrap break-all rounded-lg border px-3.5 py-2.5 font-mono text-xs shadow-inner ${isDarkMode ? 'border-app-border/80 bg-app-bg text-app-text-strong' : 'border-slate-200 bg-white text-slate-800'}`}>
             {item.declaration}
           </pre>
-          <p className={`mt-3 break-words text-sm leading-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+          <p className={`mt-3 break-words text-sm leading-6 ${isDarkMode ? 'text-app-text' : 'text-slate-700'}`}>
             {item.description}
           </p>
         </div>
         <button
           type="button"
           onClick={() => void copy()}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs ${isDarkMode ? 'border-white/10 text-slate-200 hover:bg-white/10' : 'border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all ${
+            copied
+              ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400'
+              : isDarkMode
+                ? 'border-app-border/80 bg-app-surface text-app-text hover:bg-app-raised hover:text-app-text-strong'
+                : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+          }`}
         >
           {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
           {copied ? '已复制' : '复制声明代码'}
         </button>
       </div>
       {item.fields && item.fields.length > 0 && (
-        <dl className={`mt-5 overflow-hidden rounded border text-xs ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
+        <dl className={`mt-5 overflow-hidden rounded-lg border text-xs ${isDarkMode ? 'border-app-border/80' : 'border-slate-200'}`}>
           {item.fields.map(field => (
-            <div key={`${field.label}:${field.value}`} className={`grid grid-cols-[120px_minmax(0,1fr)] border-b last:border-b-0 ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
-              <dt className={`px-3 py-2 font-semibold ${isDarkMode ? 'bg-white/5 text-slate-300' : 'bg-slate-50 text-slate-700'}`}>{field.label}</dt>
-              <dd className="break-all px-3 py-2 font-mono">{field.value}</dd>
+            <div key={`${field.label}:${field.value}`} className={`grid grid-cols-[120px_minmax(0,1fr)] border-b last:border-b-0 ${isDarkMode ? 'border-app-divider/80' : 'border-slate-200'}`}>
+              <dt className={`px-3.5 py-2 font-semibold ${isDarkMode ? 'bg-app-raised/80 text-app-text-secondary' : 'bg-slate-50 text-slate-700'}`}>{field.label}</dt>
+              <dd className="break-all px-3.5 py-2 font-mono text-app-text">{field.value}</dd>
             </div>
           ))}
         </dl>
@@ -1444,17 +1450,17 @@ function PublicInfoDeclarationDetail({ item, isDarkMode }: { item: PublicInfoIte
 
 function PublicInfoTable({ headers, rows, isDarkMode }: { headers: string[]; rows: string[][]; isDarkMode: boolean }) {
   if (rows.length === 0) {
-    return <div className="rounded border border-dashed border-slate-500/30 p-4 text-sm text-slate-500">该模块没有匹配的公开信息。</div>;
+    return <div className="rounded-lg border border-dashed border-app-border/80 p-4 text-sm text-app-text-muted">该模块没有匹配的公开信息。</div>;
   }
   return (
-    <div className={`overflow-x-auto rounded-lg border ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
+    <div className={`overflow-x-auto rounded-lg border shadow-sm ${isDarkMode ? 'border-app-border/80 bg-app-surface' : 'border-slate-200 bg-white'}`}>
       <table className="w-full min-w-[560px] table-fixed border-collapse text-left text-[13px]">
-        <thead className={`sticky top-0 z-10 ${isDarkMode ? 'bg-[#2a2a30] text-slate-200' : 'bg-emerald-50 text-slate-800'}`}>
+        <thead className={`sticky top-0 z-10 ${isDarkMode ? 'bg-app-raised text-app-text-strong' : 'bg-slate-100 text-slate-800'}`}>
           <tr>
             {headers.map((header, index) => (
               <th
                 key={header}
-                className={`border-b px-3.5 py-2 font-semibold ${isDarkMode ? 'border-white/10' : 'border-slate-200'} ${index === 0 ? 'w-[22%]' : index === 1 ? 'w-[36%]' : ''}`}
+                className={`border-b px-3.5 py-2.5 font-semibold ${isDarkMode ? 'border-app-divider/80' : 'border-slate-200'} ${index === 0 ? 'w-[22%]' : index === 1 ? 'w-[36%]' : ''}`}
               >
                 {header}
               </th>
@@ -1463,12 +1469,12 @@ function PublicInfoTable({ headers, rows, isDarkMode }: { headers: string[]; row
         </thead>
         <tbody>
           {rows.map((row, rowIndex) => (
-            <tr key={`${row.join(':')}:${rowIndex}`} className={`transition-colors hover:bg-sky-500/5 ${isDarkMode ? 'odd:bg-[#1f1f1f] even:bg-[#242424]' : 'odd:bg-white even:bg-slate-50'}`}>
+            <tr key={`${row.join(':')}:${rowIndex}`} className={`transition-colors hover:bg-app-accent-soft/30 ${isDarkMode ? 'odd:bg-app-surface even:bg-app-raised/40' : 'odd:bg-white even:bg-slate-50'}`}>
               {row.map((cell, cellIndex) => (
                 <td
                   key={`${rowIndex}:${cellIndex}`}
-                  className={`border-b px-3.5 py-2 align-top leading-5 ${isDarkMode ? 'border-white/5' : 'border-slate-200'} ${
-                    cellIndex === 0 ? 'text-blue-300' : isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                  className={`border-b px-3.5 py-2.5 align-top leading-5 ${isDarkMode ? 'border-app-divider/60' : 'border-slate-200'} ${
+                    cellIndex === 0 ? 'text-app-accent font-medium' : isDarkMode ? 'text-app-text' : 'text-slate-700'
                   }`}
                   title={cell}
                 >

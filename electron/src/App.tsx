@@ -8523,8 +8523,8 @@ void DisplayStatus() {
               onClick={() => void executeWorkbenchCommand('workbench.action.toggleSidebar')}
               className={`p-1 rounded cursor-pointer transition-colors ${
                 showLeftSidebar 
-                  ? isDarkMode ? 'bg-[#1E1E1E] text-white' : 'bg-slate-100 text-slate-900 font-medium' 
-                  : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
+                  ? isDarkMode ? 'bg-app-surface text-app-text-strong' : 'bg-slate-100 text-slate-900 font-medium' 
+                  : isDarkMode ? 'text-app-text-secondary hover:text-app-text-strong' : 'text-slate-500 hover:text-slate-800'
               }`}
               title="切换解决方案管理器"
             >
@@ -8534,8 +8534,8 @@ void DisplayStatus() {
               onClick={() => void executeWorkbenchCommand('workbench.action.togglePanel')}
               className={`p-1 rounded cursor-pointer transition-colors ${
                 showBottomPanel 
-                  ? isDarkMode ? 'bg-[#1E1E1E] text-white' : 'bg-slate-100 text-slate-900 font-medium' 
-                  : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
+                  ? isDarkMode ? 'bg-app-surface text-app-text-strong' : 'bg-slate-100 text-slate-900 font-medium' 
+                  : isDarkMode ? 'text-app-text-secondary hover:text-app-text-strong' : 'text-slate-500 hover:text-slate-800'
               }`}
               title="切换提取列表与终端"
             >
