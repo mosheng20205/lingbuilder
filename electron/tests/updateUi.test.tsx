@@ -92,3 +92,29 @@ test('标题栏更新徽标：静默检查驱动黄色徽标与悬浮更新日�
   // 手动「检查更新」命令与徽标状态同步：已是最新时清除徽标。
   assert.match(appSource, /setUpdateBadgePayload\(result\.hasUpdate \? result : null\);/u);
 });
+
+test('帮助菜单检查更新入口：检查渠道跟随账号身份（Pro 查预览版、普通用户查稳定版）', async () => {
+  const appSource = await fs.readFile(path.resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  // 手动检查（帮助菜单/命令面板共用 checkForUpdates 处理器）渠道按 Pro 会员判定选渠道。
+  assert.match(appSource, /const channel = cloudAccountSession\.pro \? 'preview' : 'stable';/u);
+  assert.match(appSource, /await check\(\{ channel \}\);/u);
+  // 后台静默检查同样跟随账号身份，不再读取体验渠道偏好。
+  assert.match(appSource, /const channel = getCloudAccountSessionState\(\)\.pro \? 'preview' : 'stable';/u);
+  assert.match(appSource, /void check\(\{ channel \}\)\.then/u);
+  // 帮助菜单渲染「检查更新」入口，右侧提示当前账号将检查的渠道。
+  assert.match(appSource, /executeWorkbenchCommand\('workbench\.action\.help\.checkForUpdates'\)/u);
+  assert.match(appSource, /<span>检查更新<\/span>/u);
+  assert.match(appSource, /\{cloudAccountSession\.pro \? '预览版' : '稳定版'\}/u);
+});
+
+test('updates.experienceChannel 偏好已整体退场：配置登记与设置开关不再存在', async () => {
+  const configSource = await fs.readFile(
+    path.resolve(import.meta.dirname, '../src/services/configuration/workbenchConfiguration.ts'),
+    'utf8'
+  );
+  const appSource = await fs.readFile(path.resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  const settingsSource = await fs.readFile(path.resolve(import.meta.dirname, '../src/components/SettingsDialog.tsx'), 'utf8');
+  assert.doesNotMatch(configSource, /updates\.experienceChannel/u);
+  assert.doesNotMatch(appSource, /experienceChannel/u);
+  assert.doesNotMatch(settingsSource, /experienceChannel/u);
+});

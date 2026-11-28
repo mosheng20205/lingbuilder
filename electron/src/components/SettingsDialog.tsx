@@ -457,7 +457,6 @@ function UpdatesSetting({
   const readValue = (key: WorkbenchConfigurationKey): ConfigurationValue | undefined =>
     snapshot?.settings.find(item => item.metadata.key === key)?.inspection.value;
   const autoCheck = typeof readValue('updates.autoCheck') === 'boolean' ? Boolean(readValue('updates.autoCheck')) : true;
-  const experienceChannel = Boolean(readValue('updates.experienceChannel'));
   const skippedVersion = typeof readValue('updates.skippedVersion') === 'string' ? String(readValue('updates.skippedVersion')) : '';
   const betaApi = window.lingBuilder?.betaProgram;
   const [entitlement, setEntitlement] = useState<UpdatesEntitlement | null>(null);
@@ -560,21 +559,6 @@ function UpdatesSetting({
               )}
             </div>
           </div>
-        </div>
-        <div className={`mt-3 border-t pt-3 ${isDarkMode ? 'border-[#3c3c3c]' : 'border-slate-200'}`}>
-          <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={experienceChannel}
-              onChange={event => void onUpdate('updates.experienceChannel', event.target.checked, 'user')}
-              disabled={busy}
-              className="h-4 w-4 accent-sky-600"
-            />
-            接收预览版更新（抢先体验）
-          </label>
-          <p className={`mt-1 text-[11px] leading-5 ${mutedClass}`}>
-            开关只作用于本机：需已加入体验计划并保持登录，云端会校验资格，无资格时自动回落稳定渠道。
-          </p>
         </div>
       </section>
 

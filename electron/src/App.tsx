@@ -59,7 +59,7 @@ import { initialFiles } from './data/templates';
 import { computeDiff } from './utils/diff';
 import { setActiveLingCppTokenColorSettings } from './services/lingCpp/semanticTheme';
 import { applyWorkbenchAppearanceToDocument, isDarkTheme } from './services/ui/workbenchTheme';
-import { MotionConfig } from 'motion/react';
+import { MotionConfig, motion } from 'motion/react';
 import { GlassPopover } from './components/ui/GlassPopover';
 
 // Components
@@ -8780,15 +8780,58 @@ void DisplayStatus() {
                 onFocusCapture={() => activateEditorGroup('secondary')}
                 onMouseDownCapture={() => activateEditorGroup('secondary')}
               >
-                <div className="flex h-8 shrink-0 items-center overflow-x-auto bg-[#18181e]">
+                <div className={`flex h-8 shrink-0 items-center overflow-x-auto border-b px-2 gap-1 ${
+                  isDarkMode ? 'bg-app-panel border-app-border/70' : 'bg-slate-100 border-slate-200'
+                }`}>
                   {group.tabs.map(tabPath => {
                     const file = files.find(item => item.path === tabPath); if (!file) return null;
-                    return <button key={tabPath} onClick={() => setEditorGroupLayout(previous => selectEditorGroupTab(previous, group.id, tabPath))} className={`h-8 px-3 text-[11px] ${tabPath === selected.path ? 'bg-[#25252c] text-white' : 'text-slate-400 hover:text-white'}`}>
-                      {file.isModified ? '● ' : ''}{file.name}
-                      <span onClick={event => { event.stopPropagation(); setEditorGroupLayout(previous => closeEditorGroupTab(previous, group.id, tabPath)); }} className="ml-2 opacity-60 hover:opacity-100">×</span>
-                    </button>;
+                    const isActive = tabPath === selected.path;
+                    const isDirty = Boolean(file.isModified);
+                    return (
+                      <div
+                        key={tabPath}
+                        onClick={() => setEditorGroupLayout(previous => selectEditorGroupTab(previous, group.id, tabPath))}
+                        className={`group relative flex h-7 shrink-0 items-center gap-1.5 px-3 text-[11px] font-semibold rounded-t-md cursor-pointer transition-colors border-t border-x ${
+                          isActive
+                            ? isDarkMode
+                              ? 'bg-app-surface border-app-border/80 text-app-text-strong shadow-sm'
+                              : 'bg-white border-slate-300 text-slate-900 shadow-sm'
+                            : isDarkMode
+                              ? 'bg-transparent border-transparent text-app-text-muted hover:text-app-text hover:bg-app-raised/40'
+                              : 'bg-transparent border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                        }`}
+                      >
+                        {isActive && (
+                          <motion.div
+                            layoutId="secondary-group-active-tab-indicator"
+                            className="absolute bottom-0 left-0 right-0 h-[2px] bg-app-accent shadow-[0_0_8px_rgba(37,137,255,0.6)]"
+                            transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                          />
+                        )}
+                        <span className="truncate max-w-28">{file.name}</span>
+                        <div className="relative w-3.5 h-3.5 shrink-0 flex items-center justify-center">
+                          {isDirty && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.6)] transition-all duration-150 group-hover:opacity-0 group-hover:scale-75 pointer-events-none"
+                              title="未保存"
+                            />
+                          )}
+                          <button
+                            type="button"
+                            onClick={event => { event.stopPropagation(); setEditorGroupLayout(previous => closeEditorGroupTab(previous, group.id, tabPath)); }}
+                            className={`w-3.5 h-3.5 rounded hover:bg-slate-400/20 flex items-center justify-center text-app-text-muted hover:text-rose-400 transition-all duration-150 ${
+                              isDirty
+                                ? 'opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 absolute inset-0'
+                                : 'opacity-40 group-hover:opacity-100'
+                            }`}
+                          >
+                            <span className="leading-none text-xs">×</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
                   })}
-                  <button onClick={() => void moveSecondaryTabToPrimary(selected.path)} className="ml-auto shrink-0 px-2 text-[10px] text-slate-400 hover:text-white">移到第一组</button>
+                  <button onClick={() => void moveSecondaryTabToPrimary(selected.path)} className="ml-auto shrink-0 px-2 py-0.5 rounded text-[10px] text-app-text-muted hover:text-app-text hover:bg-app-raised/60 transition-colors">移到第一组</button>
                 </div>
                 <div className="min-h-0 flex-1">
                   <MonacoCodeEditor
@@ -8807,25 +8850,30 @@ void DisplayStatus() {
 
           {/* BOTTOM DRAG RESIZER & COLLAPSE TOGGLE */}
           <div
-            className={`h-[7px] relative flex items-center justify-center select-none transition-all duration-150 z-20 shrink-0 border-t group ${
+            className={`h-[6px] relative flex items-center justify-center select-none z-20 shrink-0 group ${
               showBottomPanel
                 ? isDarkMode
-                  ? 'bg-[#1c1c22] border-[#2d2d34] cursor-row-resize hover:bg-blue-500/20'
-                  : 'bg-slate-100 border-slate-200 cursor-row-resize hover:bg-blue-500/10'
+                  ? 'cursor-row-resize hover:bg-app-accent/20 active:bg-app-accent/30'
+                  : 'cursor-row-resize hover:bg-app-accent/20 active:bg-app-accent/30'
                 : isDarkMode
-                  ? 'bg-[#16161c] border-[#2d2d34] cursor-pointer hover:bg-amber-500/10'
-                  : 'bg-slate-50 border-slate-200 cursor-pointer hover:bg-amber-500/10'
+                  ? 'bg-[#16161c] border-t border-[#2d2d34] cursor-pointer hover:bg-amber-500/10'
+                  : 'bg-slate-50 border-t border-slate-200 cursor-pointer hover:bg-amber-500/10'
             }`}
             onMouseDown={showBottomPanel ? startResizeBottom : undefined}
             title={showBottomPanel ? "拖拽调整底部面板高度 / 双击重置 / 点击按钮折叠" : "点击展开底部面板"}
             onDoubleClick={showBottomPanel ? () => setBottomHeight(260) : undefined}
             onClick={showBottomPanel ? undefined : toggleBottomPanelVisibility}
           >
-            <div className={`h-[1px] rounded-full transition-all ${
-              showBottomPanel
-                ? 'w-12 bg-slate-700/50 group-hover:bg-blue-400 group-hover:w-20'
-                : 'w-20 bg-amber-500/20 group-hover:bg-amber-500/50'
-            }`}></div>
+            {/* 极简分隔线：常态 1px 细线，hover/active 时点亮为 2px 品牌高光线 */}
+            <div
+              className={`pointer-events-none transition-colors duration-150 ${
+                showBottomPanel
+                  ? 'h-[1px] w-full bg-app-divider group-hover:h-[2px] group-hover:bg-app-accent group-active:h-[2px] group-active:bg-app-accent shadow-[0_0_8px_rgba(37,137,255,0)] group-hover:shadow-[0_0_8px_rgba(37,137,255,0.4)]'
+                  : isDarkMode
+                    ? 'h-[1px] w-20 rounded-full bg-amber-500/20 group-hover:bg-amber-500/50'
+                    : 'h-[1px] w-20 rounded-full bg-amber-500/40 group-hover:bg-amber-500/70'
+              }`}
+            />
 
             <button
               onMouseDown={(e) => e.stopPropagation()}

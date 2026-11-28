@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, useImperativeHandle, startTransition } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import { motion } from 'motion/react';
 import { requestWorkbenchConfirm } from '../services/workbench/workbenchConfirmService';
 import { Sparkles, Undo2, Check, Code, LayoutGrid, FileCode, FileText, X, ListTree, PanelRightClose, Lightbulb, PlayCircle, Pencil, Save, Trash2, Plus, Minus, ChevronDown, ChevronRight, RefreshCw, FolderOpen, Copy, FileInput, ExternalLink, GripHorizontal, ArrowUp, ArrowDown, Scissors, ClipboardPaste, Package } from 'lucide-react';
 
@@ -23,14 +24,14 @@ function FileIcon({ fileName, isDarkMode }: { fileName: string; isDarkMode: bool
 }
 
 function getEditorTabClassName(isActive: boolean, isDarkMode: boolean) {
-  return `group flex h-8 shrink-0 items-center gap-2 px-3 py-1.5 text-[11px] font-semibold rounded-t cursor-pointer transition-all border-t border-x ${
+  return `group relative flex h-8 shrink-0 items-center gap-2 px-3 py-1.5 text-[11px] font-semibold rounded-t-md cursor-pointer transition-colors border-t border-x ${
     isActive
       ? isDarkMode
-        ? 'bg-[#1e1e24] border-[#2d2d34] text-white border-b-transparent'
-        : 'bg-white border-slate-300 text-slate-900 border-b-transparent'
+        ? 'bg-app-surface border-app-border/80 text-app-text-strong shadow-[0_-1px_0_rgba(255,255,255,0.06)]'
+        : 'bg-white border-slate-300 text-slate-900 shadow-sm'
       : isDarkMode
-        ? 'bg-[#141418] border-transparent text-slate-400 hover:text-slate-200'
-        : 'bg-slate-200/50 border-transparent text-slate-600 hover:text-slate-800'
+        ? 'bg-transparent border-transparent text-app-text-muted hover:text-app-text hover:bg-app-raised/40'
+        : 'bg-transparent border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
   }`;
 }
 
@@ -12639,10 +12640,10 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
     }`}>
       {/* File Tabs Bar */}
       {!(modulePageActive && !moduleDetailModuleId) && (
-      <div className={`flex px-2 pt-1 select-none items-center justify-between border-b ${
-        isDarkMode ? 'bg-[#181820] border-[#2d2d34]' : 'bg-slate-100 border-slate-200'
+      <div className={`flex px-2 pt-1.5 select-none items-center justify-between border-b ${
+        isDarkMode ? 'bg-app-panel border-app-border/70' : 'bg-slate-100 border-slate-200'
       }`}>
-        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-none">
+        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-none items-end">
           {designerProject && (
             <div
               role="button"
@@ -12658,6 +12659,13 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
               title={designerTabTooltip}
               aria-label={designerTabTooltip}
             >
+              {viewType === 'designer' && (
+                <motion.div
+                  layoutId="active-editor-tab-indicator"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                />
+              )}
               <LayoutGrid className="w-3.5 h-3.5 text-amber-500" />
               <span className="whitespace-nowrap">{designerTabLabel}</span>
             </div>
@@ -12676,6 +12684,13 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
               aria-label={`模块详情页签：${moduleDetailModuleId}`}
               aria-current={viewType === 'module' ? 'page' : undefined}
             >
+              {viewType === 'module' && (
+                <motion.div
+                  layoutId="active-editor-tab-indicator"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.6)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                />
+              )}
               <Package className="w-3.5 h-3.5 text-violet-400" />
               <span className="whitespace-nowrap">模块详情</span>
               <button
@@ -12685,9 +12700,9 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
                 }}
                 onKeyDown={event => event.stopPropagation()}
                 aria-label="关闭模块详情页签"
-                className="w-3.5 h-3.5 shrink-0 rounded-full hover:bg-slate-400/20 flex items-center justify-center text-slate-500 hover:text-red-500 opacity-60 group-hover:opacity-100"
+                className="w-4 h-4 shrink-0 rounded hover:bg-slate-400/20 flex items-center justify-center text-app-text-muted hover:text-rose-400 opacity-60 group-hover:opacity-100 transition-colors"
               >
-                <X className="w-2 h-2" />
+                <X className="w-2.5 h-2.5" />
               </button>
             </div>
           )}
@@ -12697,6 +12712,7 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
             const isActive = viewType === 'code' && tabPath === activeTabPath;
             const file = allFiles.find(f => f.path === tabPath);
             if (!file) return null;
+            const isDirty = Boolean(file.isModified || file.formatModified);
 
             return (
               <div
@@ -12712,15 +12728,36 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
                 }}
                 className={getEditorTabClassName(isActive, isDarkMode)}
               >
+                {isActive && (
+                  <motion.div
+                    layoutId="active-editor-tab-indicator"
+                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-app-accent shadow-[0_0_8px_rgba(37,137,255,0.6)]"
+                    transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                  />
+                )}
                 <FileIcon fileName={fileName} isDarkMode={isDarkMode} />
                 <span className="max-w-32 truncate whitespace-nowrap" title={fileName}>{fileName}</span>
-                <button
-                  onClick={(e) => onCloseTab(tabPath, e)}
-                  aria-label={`关闭文件标签：${fileName}`}
-                  className="w-3.5 h-3.5 shrink-0 rounded-full hover:bg-slate-400/20 flex items-center justify-center text-slate-500 hover:text-red-500 opacity-60 group-hover:opacity-100"
-                >
-                  <X className="w-2 h-2" />
-                </button>
+                
+                {/* 未保存圆点在 hover 时平滑过渡到关闭按钮 */}
+                <div className="relative w-4 h-4 shrink-0 flex items-center justify-center">
+                  {isDirty && (
+                    <span
+                      className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.6)] transition-all duration-150 group-hover:opacity-0 group-hover:scale-75 pointer-events-none"
+                      title="未保存"
+                    />
+                  )}
+                  <button
+                    onClick={(e) => onCloseTab(tabPath, e)}
+                    aria-label={`关闭文件标签：${fileName}`}
+                    className={`w-4 h-4 rounded hover:bg-slate-400/20 flex items-center justify-center text-app-text-muted hover:text-rose-400 transition-all duration-150 ${
+                      isDirty
+                        ? 'opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 absolute inset-0'
+                        : 'opacity-40 group-hover:opacity-100'
+                    }`}
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -12765,27 +12802,27 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
             viewType === 'designer' ? (
               <button
                 onClick={() => setViewType('code')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-medium transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-medium transition-all shadow-sm ${
                   isDarkMode
-                    ? 'bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 border border-blue-500/30'
+                    ? 'bg-blue-600/15 hover:bg-blue-600/25 text-blue-300 border border-blue-500/40 hover:border-blue-500/60 shadow-[0_0_12px_rgba(59,130,246,0.15)]'
                     : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200'
                 }`}
                 title="查看中文事件代码 (F7)"
               >
-                <Code className="w-3 h-3 text-blue-500" />
+                <Code className="w-3.5 h-3.5 text-blue-400" />
                 <span>查看代码 (Code)</span>
               </button>
             ) : (
               <button
                 onClick={() => { saveBeginnerViewState(); setViewType('designer'); }}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-medium transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-medium transition-all shadow-sm ${
                   isDarkMode
-                    ? 'bg-amber-600/10 hover:bg-amber-600/20 text-amber-400 border border-amber-500/30'
+                    ? 'bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-500/40 hover:border-amber-500/60 shadow-[0_0_12px_rgba(245,158,11,0.15)]'
                     : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200'
                 }`}
                 title="查看可视化设计器 (Shift+F7)"
               >
-                <LayoutGrid className="w-3 h-3 text-amber-500" />
+                <LayoutGrid className="w-3.5 h-3.5 text-amber-400" />
                 <span>查看设计器 (Designer)</span>
               </button>
             )
@@ -12853,47 +12890,84 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
 
               <div className="flex items-center gap-1.5 shrink-0">
                 {activeFile?.language === 'lingcpp' && (
-                  <div className={`flex rounded border p-0.5 ${
-                    isDarkMode ? 'bg-[#25252b] border-[#343442]' : 'bg-slate-50 border-slate-200'
-                  }`}>
+                  <div
+                    role="group"
+                    aria-label="代码编辑模式切换"
+                    className={`relative flex items-center rounded-lg border p-0.5 ${
+                      isDarkMode ? 'bg-app-bg border-app-border/80 shadow-[inset_0_1px_3px_rgba(0,0,0,0.3)]' : 'bg-slate-100 border-slate-300 shadow-inner'
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => onExperienceModeChange?.('beginner')}
                       aria-pressed={editorExperienceMode === 'beginner'}
                       aria-label="切换到新手编辑模式"
-                      className={`px-2 py-0.5 text-[10px] rounded font-semibold ${
+                      className={`relative z-10 px-2.5 py-1 text-[11px] rounded-md font-semibold transition-colors cursor-pointer ${
                         editorExperienceMode === 'beginner'
-                          ? isDarkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
-                          : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
+                          ? isDarkMode ? 'text-emerald-300' : 'text-emerald-700'
+                          : isDarkMode ? 'text-app-text-muted hover:text-app-text' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      新手
+                      {editorExperienceMode === 'beginner' && (
+                        <motion.div
+                          layoutId="mode-segmented-active"
+                          className={`absolute inset-0 rounded-md border ${
+                            isDarkMode
+                              ? 'bg-emerald-500/20 border-emerald-500/40 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
+                              : 'bg-white border-emerald-200 shadow-sm'
+                          }`}
+                          transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                        />
+                      )}
+                      <span className="relative z-10">新手</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onExperienceModeChange?.('professional')}
                       aria-pressed={editorExperienceMode === 'professional'}
                       aria-label="切换到专业编辑模式"
-                      className={`px-2 py-0.5 text-[10px] rounded font-semibold ${
+                      className={`relative z-10 px-2.5 py-1 text-[11px] rounded-md font-semibold transition-colors cursor-pointer ${
                         editorExperienceMode === 'professional'
-                          ? isDarkMode ? 'bg-cyan-500/20 text-cyan-300' : 'bg-cyan-100 text-cyan-700'
-                          : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
+                          ? isDarkMode ? 'text-cyan-300' : 'text-cyan-700'
+                          : isDarkMode ? 'text-app-text-muted hover:text-app-text' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      专业
+                      {editorExperienceMode === 'professional' && (
+                        <motion.div
+                          layoutId="mode-segmented-active"
+                          className={`absolute inset-0 rounded-md border ${
+                            isDarkMode
+                              ? 'bg-cyan-500/20 border-cyan-500/40 shadow-[0_0_10px_rgba(6,182,212,0.2)]'
+                              : 'bg-white border-cyan-200 shadow-sm'
+                          }`}
+                          transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                        />
+                      )}
+                      <span className="relative z-10">专业</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onExperienceModeChange?.('native')}
                       aria-pressed={editorExperienceMode === 'native'}
                       aria-label="切换到原生 C++ 预览模式"
-                      className={`px-2 py-0.5 text-[10px] rounded font-semibold ${
+                      className={`relative z-10 px-2.5 py-1 text-[11px] rounded-md font-semibold transition-colors cursor-pointer ${
                         editorExperienceMode === 'native'
-                          ? isDarkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-100 text-blue-700'
-                          : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
+                          ? isDarkMode ? 'text-blue-300' : 'text-blue-700'
+                          : isDarkMode ? 'text-app-text-muted hover:text-app-text' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      原生
+                      {editorExperienceMode === 'native' && (
+                        <motion.div
+                          layoutId="mode-segmented-active"
+                          className={`absolute inset-0 rounded-md border ${
+                            isDarkMode
+                              ? 'bg-blue-500/20 border-blue-500/40 shadow-[0_0_10px_rgba(59,130,246,0.2)]'
+                              : 'bg-white border-blue-200 shadow-sm'
+                          }`}
+                          transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                        />
+                      )}
+                      <span className="relative z-10">原生</span>
                     </button>
                   </div>
                 )}

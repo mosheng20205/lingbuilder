@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { motion } from 'motion/react';
 import {
   Terminal,
   AlertTriangle,
@@ -261,28 +262,35 @@ export default function BottomPanel({
         </div>
       )}
 
-      {/* Visual Studio Classic Tab Headers with Complete Debugging and Building controllers */}
+      {/* Tab Headers with Bottom Slider Navigation and Refined Action Controls */}
       <div 
-        className={`flex items-center justify-between px-4 shrink-0 h-9 border-b ${
-          isDarkMode ? 'border-[#181818] bg-[#252526]' : 'border-slate-300 bg-[#EEEEEE]'
+        className={`flex items-center justify-between px-3 shrink-0 h-9 border-b ${
+          isDarkMode ? 'border-app-border/70 bg-app-panel' : 'border-slate-300 bg-slate-100'
         }`}
       >
         
-        {/* Left Side: Standard VS Panels Tabs */}
+        {/* Left Side: Modern Slider Navigation Tabs */}
         <div className="flex min-w-0 flex-1 gap-1 h-full items-end overflow-x-auto scrollbar-none flex-nowrap">
           {showCodeMapping && (
             <button
               onClick={() => onActiveTabChange('extracted')}
-              className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors border-t border-x whitespace-nowrap shrink-0 ${
+              className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 rounded-t-md ${
                 activeTab === 'extracted'
                   ? isDarkMode
-                    ? 'text-white bg-[#1E1E1E] border-[#2d2d30] border-b-transparent z-10'
-                    : 'text-slate-900 bg-white border-slate-300 border-b-transparent z-10'
+                    ? 'text-app-text-strong bg-app-surface/60'
+                    : 'text-slate-900 bg-white/70'
                   : isDarkMode
-                    ? 'text-slate-400 hover:text-slate-200 bg-transparent border-transparent'
-                    : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/40 bg-transparent border-transparent'
+                    ? 'text-app-text-muted hover:text-app-text hover:bg-app-raised/40'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
               }`}
             >
+              {activeTab === 'extracted' && (
+                <motion.div
+                  layoutId="bottom-panel-active-tab-indicator"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-app-accent shadow-[0_0_8px_rgba(37,137,255,0.6)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                />
+              )}
               <ListCollapse className="w-3.5 h-3.5 text-blue-500" />
               <span>中文代码映射表 ({strings.length})</span>
             </button>
@@ -291,34 +299,48 @@ export default function BottomPanel({
           <button
             type="button"
             onClick={() => onActiveTabChange('module_hint')}
-            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors border-t border-x whitespace-nowrap shrink-0 ${
+            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 rounded-t-md ${
               activeTab === 'module_hint'
                 ? isDarkMode
-                  ? 'text-white bg-[#1E1E1E] border-[#2d2d30] border-b-transparent z-10'
-                  : 'text-slate-900 bg-white border-slate-300 border-b-transparent z-10'
+                  ? 'text-app-text-strong bg-app-surface/60'
+                  : 'text-slate-900 bg-white/70'
                 : isDarkMode
-                  ? 'text-slate-400 hover:text-slate-200 bg-transparent border-transparent'
-                  : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/40 bg-transparent border-transparent'
+                  ? 'text-app-text-muted hover:text-app-text hover:bg-app-raised/40'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
             aria-label="提示"
             title={commandHint?.signature || (moduleHint ? `${moduleHint.kind} · ${moduleHint.title}` : '查看命令和模块提示')}
           >
+            {activeTab === 'module_hint' && (
+              <motion.div
+                layoutId="bottom-panel-active-tab-indicator"
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.6)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+              />
+            )}
             <Info className="w-3.5 h-3.5 text-sky-500" />
             <span>提示</span>
           </button>
 
           <button
             onClick={() => onActiveTabChange('problems')}
-            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors border-t border-x whitespace-nowrap shrink-0 ${
+            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 rounded-t-md ${
               activeTab === 'problems' 
                 ? isDarkMode
-                  ? 'text-white bg-[#1E1E1E] border-[#2d2d30] border-b-transparent z-10' 
-                  : 'text-slate-900 bg-white border-slate-300 border-b-transparent z-10'
+                  ? 'text-app-text-strong bg-app-surface/60' 
+                  : 'text-slate-900 bg-white/70'
                 : isDarkMode
-                  ? 'text-slate-400 hover:text-slate-200 bg-transparent border-transparent'
-                  : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/40 bg-transparent border-transparent'
+                  ? 'text-app-text-muted hover:text-app-text hover:bg-app-raised/40'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
+            {activeTab === 'problems' && (
+              <motion.div
+                layoutId="bottom-panel-active-tab-indicator"
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+              />
+            )}
             <AlertTriangle className={`w-3.5 h-3.5 ${
               errorListErrorCount > 0
                 ? 'text-rose-500 animate-pulse'
@@ -326,145 +348,206 @@ export default function BottomPanel({
                   ? 'text-amber-500'
                   : 'text-slate-500'
             }`} />
-            <span>
-              错误列表
-              {errorListCountText && (
-                <span className={errorListErrorCount > 0 ? (isDarkMode ? 'text-rose-400' : 'text-rose-600') : (isDarkMode ? 'text-amber-400' : 'text-amber-600')}>
-                  ({errorListCountText})
-                </span>
-              )}
-            </span>
+            <span>错误列表</span>
+            {(errorListErrorCount > 0 || errorListWarningCount > 0) && (
+              <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold leading-none ${
+                errorListErrorCount > 0
+                  ? isDarkMode ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30 shadow-[0_0_6px_rgba(244,63,94,0.3)]' : 'bg-rose-100 text-rose-700 border border-rose-200'
+                  : isDarkMode ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-amber-100 text-amber-700 border border-amber-200'
+              }`}>
+                {errorListCountText}
+              </span>
+            )}
           </button>
 
           <button
             onClick={() => onActiveTabChange('output')}
-            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors border-t border-x whitespace-nowrap shrink-0 ${
+            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 rounded-t-md ${
               activeTab === 'output' 
                 ? isDarkMode
-                  ? 'text-white bg-[#1E1E1E] border-[#2d2d30] border-b-transparent z-10' 
-                  : 'text-slate-900 bg-white border-slate-300 border-b-transparent z-10'
+                  ? 'text-app-text-strong bg-app-surface/60' 
+                  : 'text-slate-900 bg-white/70'
                 : isDarkMode
-                  ? 'text-slate-400 hover:text-slate-200 bg-transparent border-transparent'
-                  : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/40 bg-transparent border-transparent'
+                  ? 'text-app-text-muted hover:text-app-text hover:bg-app-raised/40'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
+            {activeTab === 'output' && (
+              <motion.div
+                layoutId="bottom-panel-active-tab-indicator"
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+              />
+            )}
             <Terminal className="w-3.5 h-3.5 text-emerald-500" />
             <span>输出窗口 (Output) - 编译与生成</span>
           </button>
 
           <button
             onClick={() => onActiveTabChange('terminal')}
-            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors border-t border-x whitespace-nowrap shrink-0 ${activeTab === 'terminal' ? isDarkMode ? 'text-white bg-[#1E1E1E] border-[#2d2d30]' : 'text-slate-900 bg-white border-slate-300' : isDarkMode ? 'text-slate-400 hover:text-slate-200 border-transparent' : 'text-slate-600 hover:text-slate-800 border-transparent'}`}
+            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 rounded-t-md ${
+              activeTab === 'terminal'
+                ? isDarkMode ? 'text-app-text-strong bg-app-surface/60' : 'text-slate-900 bg-white/70'
+                : isDarkMode ? 'text-app-text-muted hover:text-app-text hover:bg-app-raised/40' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+            }`}
           >
-            <Terminal className="w-3.5 h-3.5 text-sky-500" /><span>终端</span>
+            {activeTab === 'terminal' && (
+              <motion.div
+                layoutId="bottom-panel-active-tab-indicator"
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.6)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+              />
+            )}
+            <Terminal className="w-3.5 h-3.5 text-sky-500" />
+            <span>终端</span>
           </button>
 
-          <button onClick={() => onActiveTabChange('tests')} className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors border-t border-x whitespace-nowrap shrink-0 ${activeTab === 'tests' ? isDarkMode ? 'text-white bg-[#1E1E1E] border-[#2d2d30]' : 'text-slate-900 bg-white border-slate-300' : isDarkMode ? 'text-slate-400 hover:text-slate-200 border-transparent' : 'text-slate-600 hover:text-slate-800 border-transparent'}`}><CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /><span>测试</span></button>
+          <button
+            onClick={() => onActiveTabChange('tests')}
+            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 rounded-t-md ${
+              activeTab === 'tests'
+                ? isDarkMode ? 'text-app-text-strong bg-app-surface/60' : 'text-slate-900 bg-white/70'
+                : isDarkMode ? 'text-app-text-muted hover:text-app-text hover:bg-app-raised/40' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+            }`}
+          >
+            {activeTab === 'tests' && (
+              <motion.div
+                layoutId="bottom-panel-active-tab-indicator"
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+              />
+            )}
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+            <span>测试</span>
+          </button>
 
           <button
             onClick={() => onActiveTabChange('find_results')}
-            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors border-t border-x whitespace-nowrap shrink-0 ${
+            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 rounded-t-md ${
               activeTab === 'find_results'
                 ? isDarkMode
-                  ? 'text-white bg-[#1E1E1E] border-[#2d2d30] border-b-transparent z-10'
-                  : 'text-slate-900 bg-white border-slate-300 border-b-transparent z-10'
+                  ? 'text-app-text-strong bg-app-surface/60'
+                  : 'text-slate-900 bg-white/70'
                 : isDarkMode
-                  ? 'text-slate-400 hover:text-slate-200 bg-transparent border-transparent'
-                  : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/40 bg-transparent border-transparent'
+                  ? 'text-app-text-muted hover:text-app-text hover:bg-app-raised/40'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
+            {activeTab === 'find_results' && (
+              <motion.div
+                layoutId="bottom-panel-active-tab-indicator"
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.6)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+              />
+            )}
             <Search className="w-3.5 h-3.5 text-violet-400" />
             <span>查找结果{findResults?.query ? `（${findResults.results.length}）` : ''}</span>
           </button>
 
           <button
             onClick={() => onActiveTabChange('debug_logs')}
-            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors border-t border-x whitespace-nowrap shrink-0 ${
+            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 rounded-t-md ${
               activeTab === 'debug_logs' 
                 ? isDarkMode
-                  ? 'text-white bg-[#1E1E1E] border-[#2d2d30] border-b-transparent z-10' 
-                  : 'text-slate-900 bg-white border-slate-300 border-b-transparent z-10'
+                  ? 'text-app-text-strong bg-app-surface/60' 
+                  : 'text-slate-900 bg-white/70'
                 : isDarkMode
-                  ? 'text-slate-400 hover:text-slate-200 bg-transparent border-transparent'
-                  : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/40 bg-transparent border-transparent'
+                  ? 'text-app-text-muted hover:text-app-text hover:bg-app-raised/40'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
+            {activeTab === 'debug_logs' && (
+              <motion.div
+                layoutId="bottom-panel-active-tab-indicator"
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+              />
+            )}
             <Bug className="w-3.5 h-3.5 text-amber-500" />
             <span>调试日志</span>
           </button>
 
           <button
             onClick={() => onActiveTabChange('debug_locals')}
-            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors border-t border-x whitespace-nowrap shrink-0 ${
+            className={`h-8 px-3 text-[11px] font-semibold relative cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 rounded-t-md ${
               activeTab === 'debug_locals' 
                 ? isDarkMode
-                  ? 'text-white bg-[#1E1E1E] border-[#2d2d30] border-b-transparent z-10' 
-                  : 'text-slate-900 bg-white border-slate-300 border-b-transparent z-10'
+                  ? 'text-app-text-strong bg-app-surface/60' 
+                  : 'text-slate-900 bg-white/70'
                 : isDarkMode
-                  ? 'text-slate-400 hover:text-slate-200 bg-transparent border-transparent'
-                  : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/40 bg-transparent border-transparent'
+                  ? 'text-app-text-muted hover:text-app-text hover:bg-app-raised/40'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
+            {activeTab === 'debug_locals' && (
+              <motion.div
+                layoutId="bottom-panel-active-tab-indicator"
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+              />
+            )}
             <Bug className="w-3.5 h-3.5 text-amber-500" />
             <span>局部变量 / 监视 / 调用栈</span>
           </button>
         </div>
 
-        {/* Copy Logs button when logs or output or debug logs is selected */}
-        {(activeTab === 'problems' || activeTab === 'output' || activeTab === 'debug_logs') && (
-          <button
-            onClick={() => {
-              copyLogsToClipboard(activeTab);
-            }}
-            className={`flex shrink-0 items-center gap-1 px-2.5 py-1 text-[10px] font-bold rounded border cursor-pointer transition-all ${
-              isDarkMode 
-                ? 'bg-emerald-950/25 border-emerald-500/30 text-emerald-400 hover:bg-emerald-900/30' 
-                : 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
-            }`}
-          >
-            <Copy className="w-3 h-3" />
-            <span>{activeTab === 'problems' ? '复制全部诊断' : '复制全部日志'}</span>
-          </button>
-        )}
+        {/* Right Side: Copy Logs and Tools */}
+        <div className="flex shrink-0 items-center gap-2">
+          {(activeTab === 'problems' || activeTab === 'output' || activeTab === 'debug_logs') && (
+            <button
+              onClick={() => {
+                copyLogsToClipboard(activeTab);
+              }}
+              className={`flex shrink-0 items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-md border cursor-pointer transition-all shadow-sm ${
+                isDarkMode 
+                  ? 'bg-app-surface border-app-border/80 text-app-text hover:text-white hover:bg-app-raised hover:border-app-accent/50 shadow-black/20' 
+                  : 'bg-white border-slate-300 text-slate-700 hover:text-slate-900 hover:bg-slate-50 shadow-slate-200/50'
+              }`}
+            >
+              <Copy className="w-3.5 h-3.5 text-app-accent" />
+              <span>{activeTab === 'problems' ? '复制全部诊断' : '复制全部日志'}</span>
+            </button>
+          )}
 
-        {/* Quick Filter inside Mapping Table */}
-        {showCodeMapping && activeTab === 'extracted' && (
-          <div className={`flex shrink-0 items-center gap-1 text-[10px] border-l pl-3 ${isDarkMode ? 'border-slate-700/60' : 'border-slate-300'}`}>
-            <span className="text-slate-400 font-medium">过滤:</span>
-            <div className={`flex rounded p-0.5 border ${isDarkMode ? 'bg-[#37373D] border-[#181818]' : 'bg-[#E3E3E3] border-slate-300'}`}>
-              <button
-                onClick={() => setFilterType('all')}
-                className={`px-1.5 py-0.5 rounded cursor-pointer text-[9px] transition-colors ${
-                  filterType === 'all'
-                    ? isDarkMode ? 'bg-[#1E1E1E] text-white font-bold' : 'bg-white text-slate-900 shadow-sm font-bold border border-slate-300/40'
-                    : 'text-slate-500'
-                }`}
-              >
-                全部
-              </button>
-              <button
-                onClick={() => setFilterType('string')}
-                className={`px-1.5 py-0.5 rounded cursor-pointer text-[9px] transition-colors ${
-                  filterType === 'string'
-                    ? isDarkMode ? 'bg-[#1E1E1E] text-white font-bold' : 'bg-white text-slate-900 shadow-sm font-bold border border-slate-300/40'
-                    : 'text-slate-500'
-                }`}
-              >
-                字符
-              </button>
-              <button
-                onClick={() => setFilterType('comment')}
-                className={`px-1.5 py-0.5 rounded cursor-pointer text-[9px] transition-colors ${
-                  filterType === 'comment'
-                    ? isDarkMode ? 'bg-[#1E1E1E] text-white font-bold' : 'bg-white text-slate-900 shadow-sm font-bold border border-slate-300/40'
-                    : 'text-slate-500'
-                }`}
-              >
-                注释
-              </button>
+          {/* Quick Filter inside Mapping Table */}
+          {showCodeMapping && activeTab === 'extracted' && (
+            <div className={`flex shrink-0 items-center gap-1 text-[10px] border-l pl-3 ${isDarkMode ? 'border-app-border/60' : 'border-slate-300'}`}>
+              <span className="text-app-text-muted font-medium">过滤:</span>
+              <div className={`flex rounded p-0.5 border ${isDarkMode ? 'bg-app-bg border-app-border/60' : 'bg-slate-200 border-slate-300'}`}>
+                <button
+                  onClick={() => setFilterType('all')}
+                  className={`px-1.5 py-0.5 rounded cursor-pointer text-[9px] transition-colors ${
+                    filterType === 'all'
+                      ? isDarkMode ? 'bg-app-surface text-app-text-strong font-bold shadow-sm' : 'bg-white text-slate-900 shadow-sm font-bold'
+                      : 'text-app-text-muted hover:text-app-text'
+                  }`}
+                >
+                  全部
+                </button>
+                <button
+                  onClick={() => setFilterType('string')}
+                  className={`px-1.5 py-0.5 rounded cursor-pointer text-[9px] transition-colors ${
+                    filterType === 'string'
+                      ? isDarkMode ? 'bg-app-surface text-app-text-strong font-bold shadow-sm' : 'bg-white text-slate-900 shadow-sm font-bold'
+                      : 'text-app-text-muted hover:text-app-text'
+                  }`}
+                >
+                  字符
+                </button>
+                <button
+                  onClick={() => setFilterType('comment')}
+                  className={`px-1.5 py-0.5 rounded cursor-pointer text-[9px] transition-colors ${
+                    filterType === 'comment'
+                      ? isDarkMode ? 'bg-app-surface text-app-text-strong font-bold shadow-sm' : 'bg-white text-slate-900 shadow-sm font-bold'
+                      : 'text-app-text-muted hover:text-app-text'
+                  }`}
+                >
+                  注释
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
       </div>
 

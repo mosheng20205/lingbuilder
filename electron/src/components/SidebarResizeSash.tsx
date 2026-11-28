@@ -48,32 +48,30 @@ interface SidebarResizeSashProps {
 export default function SidebarResizeSash({ visible, isDarkMode = true, onResizeStart, onResetWidth, onToggleVisibility }: SidebarResizeSashProps) {
   return (
     <div
-      className={`w-[6px] relative flex items-center justify-center select-none transition-all duration-150 z-20 shrink-0 border-r group ${
-        isDarkMode ? 'border-[#2d2d34]' : 'border-slate-200'
-      } ${
+      className={`w-[6px] relative flex items-center justify-center select-none z-20 shrink-0 group ${
         visible
           ? isDarkMode
-            ? 'bg-[#1c1c22] cursor-col-resize hover:bg-blue-500/20'
-            : 'bg-slate-100 cursor-col-resize hover:bg-blue-500/25'
+            ? 'cursor-col-resize hover:bg-app-accent/20 active:bg-app-accent/30'
+            : 'cursor-col-resize hover:bg-app-accent/20 active:bg-app-accent/30'
           : isDarkMode
-            ? 'bg-[#16161c] cursor-pointer hover:bg-amber-500/10'
-            : 'bg-slate-200/70 cursor-pointer hover:bg-amber-500/15'
+            ? 'bg-[#16161c] cursor-pointer hover:bg-amber-500/10 border-r border-[#2d2d34]'
+            : 'bg-slate-200/70 cursor-pointer hover:bg-amber-500/15 border-r border-slate-200'
       }`}
       onMouseDown={visible ? onResizeStart : undefined}
       title={visible ? '拖拽调整宽度 / 双击重置' : '点击展开左侧解决方案资源管理器'}
       onDoubleClick={visible ? onResetWidth : undefined}
       onClick={visible ? undefined : onToggleVisibility}
     >
-      {/* Thin line indicator */}
-      <div className={`w-[1px] rounded-full transition-all ${
-        visible
-          ? isDarkMode
-            ? 'h-8 bg-slate-700/50 group-hover:bg-blue-400 group-hover:h-12'
-            : 'h-8 bg-slate-400/70 group-hover:bg-blue-500 group-hover:h-12'
-          : isDarkMode
-            ? 'h-12 bg-amber-500/20 group-hover:bg-amber-500/50'
-            : 'h-12 bg-amber-500/40 group-hover:bg-amber-500/70'
-      }`}></div>
+      {/* 极简分隔线：常态 1px 细线，hover/active 时点亮为 2px 品牌高光线 */}
+      <div
+        className={`pointer-events-none transition-colors duration-150 ${
+          visible
+            ? 'w-[1px] h-full bg-app-divider group-hover:w-[2px] group-hover:bg-app-accent group-active:w-[2px] group-active:bg-app-accent shadow-[0_0_8px_rgba(37,137,255,0)] group-hover:shadow-[0_0_8px_rgba(37,137,255,0.4)]'
+            : isDarkMode
+              ? 'w-[1px] h-12 rounded-full bg-amber-500/20 group-hover:bg-amber-500/50'
+              : 'w-[1px] h-12 rounded-full bg-amber-500/40 group-hover:bg-amber-500/70'
+        }`}
+      />
 
       {!visible && (
         <button
