@@ -7679,6 +7679,7 @@ void DisplayStatus() {
           onMinimize={handleWindowMinimize}
           onToggleMaximize={handleWindowToggleMaximize}
           onClose={handleWindowCloseConfirmed}
+          onToggleTheme={() => { void toggleWorkbenchTheme(); }}
           onCreateProject={projectType => {
             // 欢迎页路径：名称/解决方案/位置确认并创建成功后才进入工作台（见 submitCreateSolutionProject）。
             openCreateSolutionProjectDialog(projectType, 'welcome');
