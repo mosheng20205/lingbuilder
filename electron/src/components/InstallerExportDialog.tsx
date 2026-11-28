@@ -1,4 +1,5 @@
 import React, { FormEvent, useEffect, useRef, useState } from 'react';
+import { ModalShell } from './ui/ModalShell';
 
 export type InstallerInstallModeOption = 'auto' | 'perMachine' | 'perUser';
 
@@ -95,20 +96,24 @@ export default function InstallerExportDialog({
   const builtAtLabel = preflight.builtAt ? new Date(preflight.builtAt).toLocaleString() : '';
 
   return (
-    <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/55 p-4 font-sans"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="installer-export-dialog-title"
-      onKeyDown={event => {
-        if (event.key === 'Escape' && !busy) onClose();
-      }}
+    <ModalShell
+      open={open}
+      onClose={() => { if (!busy) onClose(); }}
+      titleId="installer-export-dialog-title"
+      zIndex={10000}
+      className={`w-full max-w-lg font-sans ${
+        isDarkMode ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200' : 'border-slate-200 bg-white text-slate-800'
+      }`}
     >
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="installer-export-dialog-title"
         onSubmit={submit}
-        className={`w-full max-w-lg rounded-lg border shadow-2xl ${
-          isDarkMode ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200' : 'border-slate-200 bg-white text-slate-800'
-        }`}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        onKeyDown={event => {
+          if (event.key === 'Escape' && !busy) onClose();
+        }}
       >
         <div className={`border-b px-4 py-3 ${isDarkMode ? 'border-[#35353c]' : 'border-slate-200'}`}>
           <h2 id="installer-export-dialog-title" className="text-sm font-semibold">导出安装包</h2>
@@ -219,6 +224,6 @@ export default function InstallerExportDialog({
           </button>
         </div>
       </form>
-    </div>
+    </ModalShell>
   );
 }

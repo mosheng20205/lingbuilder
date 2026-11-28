@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, LoaderCircle } from 'lucide-react';
+import { ModalShell } from './ui/ModalShell';
 
 const OFFICIAL_SITE_URL = 'https://lingbuilder.com';
 
@@ -139,8 +140,14 @@ export default function UpdateDialog({ open, info, currentVersionLabel, isDarkMo
     : '检查更新失败';
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className={`w-[26rem] max-w-full rounded-lg border p-5 shadow-2xl ${surface}`}>
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      titleId={titleId}
+      zIndex={70}
+      className={`w-[26rem] max-w-full p-5 shadow-2xl ${surface}`}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId} className="text-sm font-semibold">{title}</h2>
         {formatUpdateDate(info.publishedAt) && <p className={`mt-1 text-[11px] ${muted}`}>{formatUpdateDate(info.publishedAt)}</p>}
 
@@ -262,7 +269,7 @@ export default function UpdateDialog({ open, info, currentVersionLabel, isDarkMo
           </div>
         )}
       </div>
-    </div>
+    </ModalShell>
   );
 }
 

@@ -1,4 +1,5 @@
 import React, { KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { ModalShell } from './ui/ModalShell';
 
 export type WorkbenchConfirmDialogKind = 'confirm' | 'alert' | 'prompt';
 
@@ -25,6 +26,7 @@ export interface WorkbenchConfirmDialogProps {
  * 用于替代异步流程中的 window.confirm/alert/prompt：
  * 原生对话框会同步阻塞渲染进程主线程，导致工作台全部输入
  * （包括其他已打开的 React 对话框）在等待用户期间失去响应。
+ * 接入 ModalShell 统一视觉与弹性动效。
  */
 export default function WorkbenchConfirmDialog({
   open,
@@ -74,31 +76,25 @@ export default function WorkbenchConfirmDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/55 p-4 font-sans"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="workbench-confirm-dialog-title"
-      onKeyDown={handleKeyDown}
+    <ModalShell
+      open={open}
+      onClose={() => onResult(kind === 'prompt' ? null : false)}
+      titleId="workbench-confirm-dialog-title"
+      zIndex={10001}
+      className={`w-full max-w-md ${isDarkMode ? 'bg-[#1e1e24] text-slate-200 border-[#3d3d44]' : 'bg-white text-slate-800 border-slate-200'}`}
     >
-      <div
-        className={`w-full max-w-md rounded-lg border shadow-2xl ${
-          isDarkMode
-            ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200'
-            : 'border-slate-200 bg-white text-slate-800'
-        }`}
-      >
-        <div className={`border-b px-4 py-3 ${isDarkMode ? 'border-[#35353c]' : 'border-slate-200'}`}>
-          <h2 id="workbench-confirm-dialog-title" className="text-sm font-semibold">{title}</h2>
+      <div onKeyDown={handleKeyDown}>
+        <div className={`border-b px-5 py-4 ${isDarkMode ? 'border-[#35353c] bg-white/[0.02]' : 'border-slate-200 bg-slate-50/50'}`}>
+          <h2 id="workbench-confirm-dialog-title" className="text-sm font-semibold tracking-wide text-app-text-strong">{title}</h2>
           {description && (
-            <p className={`mt-1 text-[11px] leading-5 whitespace-pre-line ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+            <p className={`mt-1.5 text-xs leading-relaxed whitespace-pre-line ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
               {description}
             </p>
           )}
         </div>
         {kind === 'prompt' && (
-          <div className="px-4 pt-3">
-            <label htmlFor="workbench-confirm-dialog-input" className="mb-1.5 block text-xs font-medium">
+          <div className="px-5 pt-4">
+            <label htmlFor="workbench-confirm-dialog-input" className="mb-1.5 block text-xs font-medium text-app-text-secondary">
               {inputLabel || title}
             </label>
             <input
@@ -108,23 +104,23 @@ export default function WorkbenchConfirmDialog({
               value={draftValue}
               placeholder={inputPlaceholder}
               onChange={event => setDraftValue(event.target.value)}
-              className={`w-full rounded border px-3 py-2 text-xs outline-none focus:border-blue-500 ${
+              className={`w-full rounded-md border px-3 py-2 text-xs outline-none transition-colors focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 ${
                 isDarkMode
-                  ? 'border-[#414149] bg-[#25252c] text-slate-100'
-                  : 'border-slate-300 bg-white text-slate-900'
+                  ? 'border-[#414149] bg-[#25252c] text-slate-100 placeholder:text-slate-500'
+                  : 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-400'
               }`}
             />
           </div>
         )}
-        <div className="flex justify-end gap-2 px-4 py-3">
+        <div className={`flex justify-end gap-2.5 px-5 py-3.5 border-t ${isDarkMode ? 'border-[#35353c] bg-black/10' : 'border-slate-200 bg-slate-50/50'}`}>
           {kind !== 'alert' && (
             <button
               type="button"
               ref={cancelRef}
               onClick={() => onResult(kind === 'prompt' ? null : false)}
-              className={`cursor-pointer rounded border px-3 py-1.5 text-xs transition-colors ${
+              className={`cursor-pointer rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                 isDarkMode
-                  ? 'border-[#484850] text-slate-300 hover:bg-[#303038] hover:text-white'
+                  ? 'border-[#484850] bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
               }`}
             >
@@ -136,12 +132,12 @@ export default function WorkbenchConfirmDialog({
             ref={kind === 'alert' ? cancelRef : undefined}
             autoFocus={kind === 'alert'}
             onClick={() => (kind === 'prompt' ? submitPrompt() : onResult(true))}
-            className="cursor-pointer rounded bg-blue-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-blue-500"
+            className="cursor-pointer rounded-md bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-500 active:scale-95"
           >
             {confirmLabel}
           </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }

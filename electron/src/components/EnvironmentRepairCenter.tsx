@@ -10,6 +10,7 @@ import {
   Wrench,
   X
 } from 'lucide-react';
+import { ModalShell } from './ui/ModalShell';
 
 import type {
   EnvironmentRepairSnapshot,
@@ -172,16 +173,22 @@ export default function EnvironmentRepairCenter({
   const card = isDarkMode ? 'border-[#35353d] bg-[#24242b]' : 'border-slate-200 bg-slate-50';
 
   return (
-    <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-3 sm:p-5"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onKeyDown={event => {
-        if (event.key === 'Escape') onClose();
-      }}
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      titleId={titleId}
+      zIndex={10000}
+      className={`flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden ${surface}`}
     >
-      <section className={`flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border shadow-2xl ${surface}`}>
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        onKeyDown={event => {
+          if (event.key === 'Escape') onClose();
+        }}
+      >
         <header className={`flex items-start justify-between gap-4 border-b px-4 py-3 ${isDarkMode ? 'border-[#35353d]' : 'border-slate-200'}`}>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -318,7 +325,7 @@ export default function EnvironmentRepairCenter({
           </div>
         </footer>
       </section>
-    </div>
+    </ModalShell>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, Package, X } from 'lucide-react';
+import { ModalShell } from './ui/ModalShell';
 
 interface CreateModuleDialogProps {
   open: boolean;
@@ -103,16 +104,22 @@ export default function CreateModuleDialog({ open, isDarkMode, onClose }: Create
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4 font-sans"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="create-module-dialog-title"
-      onKeyDown={event => {
-        if (event.key === 'Escape' && !submitting) onClose();
-      }}
+    <ModalShell
+      open={open}
+      onClose={() => { if (!submitting) onClose(); }}
+      titleId="create-module-dialog-title"
+      zIndex={10000}
+      className={`flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col font-sans ${panelClass}`}
     >
-      <div className={`flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg border shadow-2xl ${panelClass}`}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-module-dialog-title"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        onKeyDown={event => {
+          if (event.key === 'Escape' && !submitting) onClose();
+        }}
+      >
         <div className={`flex items-start justify-between gap-4 border-b px-5 py-4 ${borderClass}`}>
           <div>
             <h2 id="create-module-dialog-title" className="text-base font-semibold">新建模块</h2>
@@ -293,6 +300,6 @@ export default function CreateModuleDialog({ open, isDarkMode, onClose }: Create
           </div>
         )}
       </div>
-    </div>
+    </ModalShell>
   );
 }

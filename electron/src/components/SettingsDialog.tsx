@@ -1,6 +1,37 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Crown, Eye, EyeOff, KeyRound, Keyboard, Palette, RefreshCw, RotateCcw, Search, Settings, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
+import { motion } from 'motion/react';
+import {
+  Check,
+  Code2,
+  Crown,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Keyboard,
+  LayoutGrid,
+  Monitor,
+  Palette,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  UserRound,
+  X
+} from 'lucide-react';
 import QRCode from 'qrcode';
+import { ModalShell } from './ui/ModalShell';
+import {
+  WORKBENCH_THEME_PRESETS,
+  WORKBENCH_ACCENT_COLORS,
+  WORKBENCH_MOTION_PREFERENCES,
+  applyWorkbenchAppearanceToDocument,
+  type WorkbenchThemePreset,
+  type WorkbenchAccentColor,
+  type WorkbenchMotionPreference
+} from '../services/ui/workbenchTheme';
 import { requestWorkbenchConfirm } from '../services/workbench/workbenchConfirmService';
 import { requestCloudAccountLogin } from '../services/workbench/cloudAccountLoginService';
 import {
@@ -215,14 +246,20 @@ export default function SettingsDialog({
     : 'border-slate-300 bg-white text-slate-900 focus:border-sky-600';
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4" onMouseDown={event => { if (event.target === event.currentTarget) requestClose(); }}>
+    <ModalShell
+      open={open}
+      onClose={requestClose}
+      className={`!max-w-[min(940px,calc(100vw-32px))] !h-[min(740px,calc(100vh-32px))] flex flex-col p-0 border border-white/10 shadow-2xl backdrop-blur-xl ${surface}`}
+      closeOnEsc={false}
+      closeOnOutsideClick={false}
+    >
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={handleKeyDown}
-        className={`flex h-[min(720px,calc(100vh-32px))] w-[min(900px,calc(100vw-32px))] flex-col overflow-hidden rounded-lg border shadow-2xl ${surface}`}
+        className="flex h-full w-full flex-col overflow-hidden"
       >
         <header className={`flex items-center gap-3 border-b px-4 py-3 ${secondarySurface}`}>
           <Settings className="h-5 w-5 text-sky-500" aria-hidden="true" />
@@ -278,19 +315,51 @@ export default function SettingsDialog({
         </div>
 
         <div className="flex min-h-0 flex-1">
-          <nav aria-label="设置分类" className={`hidden w-44 shrink-0 border-r p-2 sm:block ${secondarySurface}`}>
-            {CATEGORIES.map(item => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setCategory(item)}
-                aria-current={category === item ? 'page' : undefined}
-                className={`mb-1 flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${category === item ? isDarkMode ? 'bg-[#094771] text-white' : 'bg-sky-100 text-sky-950' : isDarkMode ? 'hover:bg-[#303030]' : 'hover:bg-slate-200'}`}
-              >
-                {item === '编辑器颜色' ? <Palette className="h-4 w-4" aria-hidden="true" /> : item === '键盘快捷键' ? <Keyboard className="h-4 w-4" aria-hidden="true" /> : item === '浏览器凭据' ? <KeyRound className="h-4 w-4" aria-hidden="true" /> : item === '更新' ? <RefreshCw className="h-4 w-4" aria-hidden="true" /> : item === '账号' ? <UserRound className="h-4 w-4" aria-hidden="true" /> : <Settings className="h-4 w-4" aria-hidden="true" />}
-                {item}
-              </button>
-            ))}
+          <nav aria-label="设置分类" className={`hidden w-48 shrink-0 border-r p-2 sm:block ${secondarySurface}`}>
+            {CATEGORIES.map(item => {
+              const isActive = category === item;
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setCategory(item)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative mb-1 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                    isActive
+                      ? isDarkMode
+                        ? 'bg-sky-600/20 text-sky-300 font-medium border border-sky-500/30'
+                        : 'bg-sky-100 text-sky-950 font-medium border border-sky-200'
+                      : isDarkMode
+                        ? 'hover:bg-[#303030] text-slate-300 border border-transparent'
+                        : 'hover:bg-slate-200 text-slate-700 border border-transparent'
+                  }`}
+                >
+                  {item === '编辑器' ? (
+                    <Code2 className={`h-4 w-4 ${isActive ? 'text-sky-400' : 'text-slate-400'}`} aria-hidden="true" />
+                  ) : item === '编辑器颜色' ? (
+                    <Palette className={`h-4 w-4 ${isActive ? 'text-sky-400' : 'text-slate-400'}`} aria-hidden="true" />
+                  ) : item === '工作台' ? (
+                    <Monitor className={`h-4 w-4 ${isActive ? 'text-sky-400' : 'text-slate-400'}`} aria-hidden="true" />
+                  ) : item === '账号' ? (
+                    <UserRound className={`h-4 w-4 ${isActive ? 'text-sky-400' : 'text-slate-400'}`} aria-hidden="true" />
+                  ) : item === '更新' ? (
+                    <RefreshCw className={`h-4 w-4 ${isActive ? 'text-sky-400' : 'text-slate-400'}`} aria-hidden="true" />
+                  ) : item === '浏览器凭据' ? (
+                    <KeyRound className={`h-4 w-4 ${isActive ? 'text-sky-400' : 'text-slate-400'}`} aria-hidden="true" />
+                  ) : (
+                    <Keyboard className={`h-4 w-4 ${isActive ? 'text-sky-400' : 'text-slate-400'}`} aria-hidden="true" />
+                  )}
+                  <span className="truncate">{item}</span>
+                  {isActive && (
+                    <motion.div
+                      layoutId="activeCategoryPill"
+                      className="absolute right-2 h-1.5 w-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.8)]"
+                      transition={{ type: 'spring', stiffness: 350, damping: 25 }}
+                    />
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
           <section aria-label="设置内容" className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-5">
@@ -306,6 +375,17 @@ export default function SettingsDialog({
                 {diagnostic.message}
               </div>
             ))}
+
+            {!loading && category === '工作台' && !normalizedQuery && (
+              <WorkbenchAppearancePanel
+                snapshot={snapshot}
+                target={target}
+                isDarkMode={isDarkMode}
+                fieldClass={field}
+                mutedClass={muted}
+                onSaveSetting={(key, val) => void saveSetting(key, val)}
+              />
+            )}
 
             {!loading && category !== '键盘快捷键' && category !== '浏览器凭据' && category !== '更新' && category !== '账号' && category !== '编辑器颜色' && (
               <div className="space-y-3">
@@ -411,7 +491,200 @@ export default function SettingsDialog({
           <button type="button" onClick={requestClose} className="rounded bg-sky-700 px-4 py-1.5 font-medium text-white hover:bg-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">关闭</button>
         </footer>
       </div>
-    </div>
+    </ModalShell>
+  );
+}
+
+/** 工作台外观与特效可视化面板：主题缩略卡、强调色选择器、动效偏好开关 */
+function WorkbenchAppearancePanel({
+  snapshot,
+  target,
+  isDarkMode,
+  fieldClass,
+  mutedClass,
+  onSaveSetting
+}: {
+  snapshot: WorkbenchConfigurationSnapshot | null;
+  target: ConfigurationTarget;
+  isDarkMode: boolean;
+  fieldClass: string;
+  mutedClass: string;
+  onSaveSetting: (key: WorkbenchConfigurationKey, value: ConfigurationValue) => void;
+}) {
+  const readValue = (key: WorkbenchConfigurationKey): ConfigurationValue | undefined =>
+    snapshot?.settings.find(item => item.metadata.key === key)?.inspection.value;
+
+  const currentTheme = (readValue('workbench.colorTheme') as WorkbenchThemePreset) || 'dark';
+  const currentAccent = (readValue('workbench.accentColor') as WorkbenchAccentColor) || 'cobalt';
+  const currentMotion = (readValue('workbench.ui.motion') as WorkbenchMotionPreference) || 'full';
+
+  const handleThemeChange = (newTheme: WorkbenchThemePreset) => {
+    onSaveSetting('workbench.colorTheme', newTheme);
+    applyWorkbenchAppearanceToDocument({ theme: newTheme, accent: currentAccent, motion: currentMotion });
+  };
+
+  const handleAccentChange = (newAccent: WorkbenchAccentColor) => {
+    onSaveSetting('workbench.accentColor', newAccent);
+    applyWorkbenchAppearanceToDocument({ theme: currentTheme, accent: newAccent, motion: currentMotion });
+  };
+
+  const handleMotionChange = (newMotion: WorkbenchMotionPreference) => {
+    onSaveSetting('workbench.ui.motion', newMotion);
+    applyWorkbenchAppearanceToDocument({ theme: currentTheme, accent: currentAccent, motion: newMotion });
+  };
+
+  return (
+    <section aria-label="外观与特效" className={`mb-6 rounded-xl border p-4 shadow-sm backdrop-blur-md ${isDarkMode ? 'border-white/10 bg-white/[0.03]' : 'border-slate-200 bg-white'}`}>
+      <div className="flex items-center gap-2 mb-4">
+        <Sparkles className="h-4 w-4 text-sky-400" aria-hidden="true" />
+        <h3 className="text-xs font-semibold">外观与特效</h3>
+        <span className={`text-[11px] ${mutedClass}`}>（商业化现代设计系统）</span>
+      </div>
+
+      {/* 4 套主题迷你预览缩略卡 */}
+      <div className="mb-5">
+        <label className="block text-xs font-medium mb-2">商业皮肤预设</label>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {WORKBENCH_THEME_PRESETS.map(preset => {
+            const isSelected = currentTheme === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleThemeChange(preset.id)}
+                className={`group relative flex flex-col items-start rounded-lg border p-2.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  isSelected
+                    ? 'border-sky-500 bg-sky-500/10 shadow-sm ring-1 ring-sky-500/40'
+                    : isDarkMode
+                      ? 'border-white/10 bg-[#1e1e24] hover:border-white/20 hover:bg-[#25252d]'
+                      : 'border-slate-200 bg-slate-50 hover:border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                {/* 皮肤微型缩略图 */}
+                <div
+                  className={`relative mb-2 h-14 w-full overflow-hidden rounded border transition-transform group-hover:scale-[1.02] ${
+                    preset.id === 'dark'
+                      ? 'border-neutral-800 bg-[#121214]'
+                      : preset.id === 'midnight'
+                        ? 'border-[#262c4a] bg-[#0c1021]'
+                        : preset.id === 'graphite'
+                          ? 'border-[#333333] bg-[#222222]'
+                          : 'border-slate-200 bg-[#f8fafc]'
+                  }`}
+                >
+                  {/* 顶栏 */}
+                  <div
+                    className={`h-2.5 w-full border-b flex items-center px-1 gap-0.5 ${
+                      preset.id === 'light'
+                        ? 'bg-slate-200/80 border-slate-300'
+                        : preset.id === 'midnight'
+                          ? 'bg-[#181f3d] border-[#2d3763]'
+                          : 'bg-white/10 border-white/5'
+                    }`}
+                  >
+                    <div className="h-1 w-1 rounded-full bg-rose-500/70" />
+                    <div className="h-1 w-1 rounded-full bg-amber-500/70" />
+                    <div className="h-1 w-1 rounded-full bg-emerald-500/70" />
+                  </div>
+                  {/* 侧栏与主区 */}
+                  <div className="flex h-full w-full">
+                    <div
+                      className={`h-full w-1/4 border-r ${
+                        preset.id === 'light'
+                          ? 'bg-slate-100 border-slate-200'
+                          : preset.id === 'midnight'
+                            ? 'bg-[#11172f] border-[#222a4f]'
+                            : 'bg-black/30 border-white/5'
+                      }`}
+                    />
+                    <div className="flex-1 p-1">
+                      <div className={`h-1.5 w-3/4 rounded ${preset.id === 'light' ? 'bg-slate-300' : 'bg-white/20'}`} />
+                      <div className={`mt-1 h-1 w-1/2 rounded ${preset.id === 'light' ? 'bg-slate-200' : 'bg-white/10'}`} />
+                    </div>
+                  </div>
+                  {isSelected && (
+                    <div className="absolute right-1 bottom-1 flex h-4 w-4 items-center justify-center rounded-full bg-sky-500 text-white shadow">
+                      <Check className="h-2.5 w-2.5" />
+                    </div>
+                  )}
+                </div>
+                <div className="flex w-full items-center justify-between">
+                  <span className="text-xs font-medium">{preset.label}</span>
+                  <span className={`text-[10px] ${mutedClass}`}>{preset.englishLabel}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 4 色强调色圆点选择器 */}
+      <div className="mb-5 border-t pt-4 border-inherit">
+        <label className="block text-xs font-medium mb-2">品牌强调色</label>
+        <div className="flex flex-wrap items-center gap-4">
+          {WORKBENCH_ACCENT_COLORS.map(accent => {
+            const isSelected = currentAccent === accent.id;
+            return (
+              <button
+                key={accent.id}
+                type="button"
+                onClick={() => handleAccentChange(accent.id)}
+                className={`group flex items-center gap-2 rounded-full py-1 pl-1.5 pr-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  isSelected
+                    ? isDarkMode
+                      ? 'bg-white/10 font-medium text-white ring-1 ring-white/20'
+                      : 'bg-slate-200 font-medium text-slate-900 ring-1 ring-slate-300'
+                    : isDarkMode
+                      ? 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-800'
+                }`}
+              >
+                <span
+                  className="relative flex h-5 w-5 items-center justify-center rounded-full shadow-sm"
+                  style={{ backgroundColor: accent.hex }}
+                >
+                  {isSelected && <Check className="h-3 w-3 text-white stroke-[2.5]" />}
+                </span>
+                <span>{accent.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 3 档动效开关 */}
+      <div className="border-t pt-4 border-inherit">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <label className="block text-xs font-medium">界面动效等级</label>
+            <p className={`mt-0.5 text-[11px] ${mutedClass}`}>调整全局过渡平滑度与弹簧物理效果反馈</p>
+          </div>
+          <div className={`inline-flex rounded-lg border p-1 ${isDarkMode ? 'border-white/10 bg-black/30' : 'border-slate-200 bg-slate-100'}`}>
+            {WORKBENCH_MOTION_PREFERENCES.map(pref => {
+              const isSelected = currentMotion === pref.id;
+              return (
+                <button
+                  key={pref.id}
+                  type="button"
+                  onClick={() => handleMotionChange(pref.id)}
+                  className={`rounded-md px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                    isSelected
+                      ? isDarkMode
+                        ? 'bg-sky-600 text-white font-medium shadow-sm'
+                        : 'bg-white text-slate-900 font-medium shadow-sm'
+                      : isDarkMode
+                        ? 'text-slate-400 hover:text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {pref.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 

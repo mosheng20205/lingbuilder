@@ -96,6 +96,7 @@ import ProjectTypeDialog from './components/ProjectTypeDialog';
 import RecentWorkspacesDialog from './components/RecentWorkspacesDialog';
 import WorkbenchConfirmDialog from './components/WorkbenchConfirmDialog';
 import CloudAccountLoginDialog from './components/CloudAccountLoginDialog';
+import { ModalShell } from './components/ui/ModalShell';
 import {
   cancelCloudAccountLoginDialog,
   getActiveCloudAccountLoginDialog,
@@ -9139,80 +9140,88 @@ void DisplayStatus() {
       />
 
       {/* Load Custom Code Modal */}
-      {showCustomModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in select-text text-slate-300">
-          <div className="bg-app-overlay rounded-lg border border-app-border-soft shadow-2xl max-w-2xl w-full flex flex-col h-[520px] overflow-hidden">
-            {/* Modal Header */}
-            <div className="p-4 border-b border-app-border-soft bg-app-overlay-header flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileUp className="w-5 h-5 text-indigo-400" />
-                <span className="text-sm font-bold text-app-text">导入自定义 C++ 源代码</span>
-              </div>
-              <button
-                onClick={() => setShowCustomModal(false)}
-                className="p-1 rounded-md hover:bg-app-raised text-app-text-secondary hover:text-app-text-strong transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <ModalShell
+        open={showCustomModal}
+        onClose={() => setShowCustomModal(false)}
+        zIndex={50}
+        className="max-w-2xl w-full flex flex-col h-[520px] overflow-hidden bg-app-overlay border border-app-border-soft shadow-2xl select-text text-slate-300"
+      >
+        <div className="flex flex-col h-full overflow-hidden">
+          {/* Modal Header */}
+          <div className="p-4 border-b border-app-border-soft bg-app-overlay-header flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <FileUp className="w-5 h-5 text-indigo-400" />
+              <span className="text-sm font-bold text-app-text">导入自定义 C++ 源代码</span>
+            </div>
+            <button
+              onClick={() => setShowCustomModal(false)}
+              className="p-1 rounded-md hover:bg-app-raised text-app-text-secondary hover:text-app-text-strong transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Modal Body */}
+          <div className="p-4 flex-1 flex flex-col overflow-y-auto space-y-4">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[11px] font-semibold text-app-text-secondary uppercase tracking-wider">保存的文件名称 (C++/头文件)</label>
+              <input
+                type="text"
+                placeholder="例如 math_helper.cpp, game_state.h"
+                value={customFilename}
+                onChange={e => setCustomFilename(e.target.value)}
+                className="bg-app-raised border border-app-border-soft rounded px-3 py-1.5 text-xs text-app-text focus:outline-none focus:border-blue-500 font-mono w-full"
+              />
             </div>
 
-            {/* Modal Body */}
-            <div className="p-4 flex-1 flex flex-col overflow-y-auto space-y-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-semibold text-app-text-secondary uppercase tracking-wider">保存的文件名称 (C++/头文件)</label>
-                <input
-                  type="text"
-                  placeholder="例如 math_helper.cpp, game_state.h"
-                  value={customFilename}
-                  onChange={e => setCustomFilename(e.target.value)}
-                  className="bg-app-raised border border-app-border-soft rounded px-3 py-1.5 text-xs text-app-text focus:outline-none focus:border-blue-500 font-mono w-full"
-                />
-              </div>
-
-              <div className="flex-1 flex flex-col gap-1.5">
-                <label className="text-[11px] font-semibold text-app-text-secondary uppercase tracking-wider">C++ 源码内容 (复制粘贴到下方)</label>
-                <textarea
-                  placeholder="在此处贴入您的 C++ 源代码..."
-                  value={customCode}
-                  onChange={e => setCustomCode(e.target.value)}
-                  className="flex-1 bg-app-surface border border-app-border-soft rounded p-3 text-xs text-app-text focus:outline-none focus:border-blue-500 font-mono resize-none h-full"
-                />
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-app-border-soft bg-app-overlay-header flex justify-end gap-3 shrink-0 select-none">
-              <button
-                onClick={() => setShowCustomModal(false)}
-                className="px-4 py-1.5 rounded-md bg-app-raised hover:bg-app-border text-xs font-semibold text-app-text transition-colors cursor-pointer border border-app-border-soft"
-              >
-                取消
-              </button>
-              <button
-                onClick={handleExtractCustomCode}
-                disabled={isExtracting || !customCode.trim() || !customFilename.trim()}
-                className="flex items-center gap-1.5 px-5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {isExtracting ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>智能分析提取中...</span>
-                  </>
-                ) : (
-                  <>
-                    <Cpu className="w-3.5 h-3.5" />
-                    <span>智能分析并一键导入</span>
-                  </>
-                )}
-              </button>
+            <div className="flex-1 flex flex-col gap-1.5">
+              <label className="text-[11px] font-semibold text-app-text-secondary uppercase tracking-wider">C++ 源码内容 (复制粘贴到下方)</label>
+              <textarea
+                placeholder="在此处贴入您的 C++ 源代码..."
+                value={customCode}
+                onChange={e => setCustomCode(e.target.value)}
+                className="flex-1 bg-app-surface border border-app-border-soft rounded p-3 text-xs text-app-text focus:outline-none focus:border-blue-500 font-mono resize-none h-full"
+              />
             </div>
           </div>
-        </div>
-      )}
 
-      {pendingDesignerEventEdit && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in p-4 select-none">
-          <div className="w-full max-w-xl bg-app-overlay border border-app-border-soft rounded-lg shadow-2xl flex flex-col text-app-text overflow-hidden">
+          {/* Modal Footer */}
+          <div className="p-4 border-t border-app-border-soft bg-app-overlay-header flex justify-end gap-3 shrink-0 select-none">
+            <button
+              onClick={() => setShowCustomModal(false)}
+              className="px-4 py-1.5 rounded-md bg-app-raised hover:bg-app-border text-xs font-semibold text-app-text transition-colors cursor-pointer border border-app-border-soft"
+            >
+              取消
+            </button>
+            <button
+              onClick={handleExtractCustomCode}
+              disabled={isExtracting || !customCode.trim() || !customFilename.trim()}
+              className="flex items-center gap-1.5 px-5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isExtracting ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>智能分析提取中...</span>
+                </>
+              ) : (
+                <>
+                  <Cpu className="w-3.5 h-3.5" />
+                  <span>智能分析并一键导入</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </ModalShell>
+
+      <ModalShell
+        open={Boolean(pendingDesignerEventEdit)}
+        onClose={handleCancelDesignerEventEdit}
+        zIndex={50}
+        className="w-full max-w-xl bg-app-overlay border border-app-border-soft rounded-lg shadow-2xl flex flex-col text-app-text overflow-hidden select-none"
+      >
+        {pendingDesignerEventEdit && (
+          <div className="flex flex-col overflow-hidden">
             <div className="px-4 py-3 bg-app-overlay-header border-b border-app-border-soft flex items-center justify-between">
               <div className="flex min-w-0 items-center gap-2">
                 <div className="h-7 w-7 rounded bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center shrink-0">
@@ -9291,70 +9300,73 @@ void DisplayStatus() {
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
 
-      {showCloseConfirmModal && (
-        <div className="fixed inset-0 bg-black/65 backdrop-blur-xs flex items-center justify-center z-50 animate-fade-in p-4 select-none">
-          <div className="w-full max-w-sm bg-app-overlay border border-app-border-soft rounded-lg shadow-2xl flex flex-col text-app-text overflow-hidden">
-            {/* Header */}
-            <div className="px-4 py-3 bg-app-overlay-header border-b border-app-border-soft flex items-center justify-between">
-              <span className="text-xs font-bold text-app-text">退出确认</span>
-              <button
-                onClick={() => setShowCloseConfirmModal(false)}
-                className="p-1 rounded-md hover:bg-app-raised text-app-text-secondary hover:text-app-text-strong transition-colors cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+      <ModalShell
+        open={showCloseConfirmModal}
+        onClose={() => setShowCloseConfirmModal(false)}
+        zIndex={50}
+        className="w-full max-w-sm bg-app-overlay border border-app-border-soft rounded-lg shadow-2xl flex flex-col text-app-text overflow-hidden select-none"
+      >
+        <div className="flex flex-col overflow-hidden">
+          {/* Header */}
+          <div className="px-4 py-3 bg-app-overlay-header border-b border-app-border-soft flex items-center justify-between">
+            <span className="text-xs font-bold text-app-text">退出确认</span>
+            <button
+              onClick={() => setShowCloseConfirmModal(false)}
+              className="p-1 rounded-md hover:bg-app-raised text-app-text-secondary hover:text-app-text-strong transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Content */}
+          <div className="p-5 flex flex-col gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0 border border-amber-500/20">
+                <HelpCircle className="w-5 h-5 text-amber-500" />
+              </div>
+              <div className="space-y-1">
+                <h4 className="text-xs font-bold text-app-text-strong">确定要关闭 LingBuilder 吗？</h4>
+                <p className="text-[10.5px] text-app-text-secondary leading-relaxed">
+                  退出后，内存中临时加载的 C++ 编译进程缓冲区和一键智能分析沙盒将被释放销毁。
+                </p>
+              </div>
             </div>
 
-            {/* Content */}
-            <div className="p-5 flex flex-col gap-3">
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0 border border-amber-500/20">
-                  <HelpCircle className="w-5 h-5 text-amber-500" />
-                </div>
-                <div className="space-y-1">
-                  <h4 className="text-xs font-bold text-app-text-strong">确定要关闭 LingBuilder 吗？</h4>
-                  <p className="text-[10.5px] text-app-text-secondary leading-relaxed">
-                    退出后，内存中临时加载的 C++ 编译进程缓冲区和一键智能分析沙盒将被释放销毁。
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-app-surface p-2 rounded text-[9.5px] font-mono text-amber-600 border border-amber-500/10">
-                // 提示：退出前建议进行“保存项目 (Ctrl+S)”操作，以便于在下次启动时自动恢复所有的翻译对照快照。
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="px-4 py-2.5 bg-app-overlay-header border-t border-app-border-soft flex justify-end gap-2.5">
-              <button
-                onClick={() => setShowCloseConfirmModal(false)}
-                className="px-3 py-1 bg-app-raised hover:bg-app-border text-app-text-secondary rounded text-[11px] font-semibold transition-colors cursor-pointer border border-app-border-soft"
-              >
-                取消
-              </button>
-              <button
-                onClick={handleWindowCloseConfirmed}
-                className="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] font-semibold transition-colors cursor-pointer"
-              >
-                直接退出
-              </button>
-              <button
-                onClick={async () => {
-                  const saved = await handleSaveWorkspace('退出前保存');
-                  if (saved) await handleWindowCloseConfirmed();
-                }}
-                disabled={isSaving || isBuilding}
-                className="px-3 py-1 bg-blue-600 hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 text-white rounded text-[11px] font-semibold transition-colors cursor-pointer"
-              >
-                {isSaving ? '正在保存…' : '保存并退出'}
-              </button>
+            <div className="bg-app-surface p-2 rounded text-[9.5px] font-mono text-amber-600 border border-amber-500/10">
+              // 提示：退出前建议进行“保存项目 (Ctrl+S)”操作，以便于在下次启动时自动恢复所有的翻译对照快照。
             </div>
           </div>
+
+          {/* Footer */}
+          <div className="px-4 py-2.5 bg-app-overlay-header border-t border-app-border-soft flex justify-end gap-2.5">
+            <button
+              onClick={() => setShowCloseConfirmModal(false)}
+              className="px-3 py-1 bg-app-raised hover:bg-app-border text-app-text-secondary rounded text-[11px] font-semibold transition-colors cursor-pointer border border-app-border-soft"
+            >
+              取消
+            </button>
+            <button
+              onClick={handleWindowCloseConfirmed}
+              className="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] font-semibold transition-colors cursor-pointer"
+            >
+              直接退出
+            </button>
+            <button
+              onClick={async () => {
+                const saved = await handleSaveWorkspace('退出前保存');
+                if (saved) await handleWindowCloseConfirmed();
+              }}
+              disabled={isSaving || isBuilding}
+              className="px-3 py-1 bg-blue-600 hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 text-white rounded text-[11px] font-semibold transition-colors cursor-pointer"
+            >
+              {isSaving ? '正在保存…' : '保存并退出'}
+            </button>
+          </div>
         </div>
-      )}
+      </ModalShell>
 
       {/* Status Bar */}
       <div

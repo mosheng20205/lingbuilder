@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { BookOpen, CalendarDays, Sparkles, X } from 'lucide-react';
+import { ModalShell } from './ui/ModalShell';
 import {
   LINGBUILDER_DISPLAY_VERSION,
   LINGBUILDER_RELEASE_NOTES
@@ -24,18 +25,14 @@ export default function HelpCenterDialog({ open, isDarkMode = true, onClose }: H
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs animate-fade-in select-none"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      titleId="lingbuilder-help-center-title"
+      zIndex={50}
+      className="flex max-h-[78vh] w-full max-w-2xl flex-col overflow-hidden border border-app-border bg-app-overlay text-app-text shadow-2xl select-none"
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="lingbuilder-help-center-title"
-        className="flex max-h-[78vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-app-border bg-app-overlay text-app-text shadow-2xl"
-      >
+      <section role="dialog" aria-modal="true" aria-labelledby="lingbuilder-help-center-title" className="contents">
         <header className="flex items-center justify-between border-b border-app-border-soft bg-app-overlay-header px-4 py-3">
           <div className="flex items-center gap-2">
             <BookOpen className={`h-4 w-4 ${isDarkMode ? 'text-cyan-400' : 'text-cyan-700'}`} />
@@ -120,6 +117,6 @@ export default function HelpCenterDialog({ open, isDarkMode = true, onClose }: H
           </button>
         </footer>
       </section>
-    </div>
+    </ModalShell>
   );
 }

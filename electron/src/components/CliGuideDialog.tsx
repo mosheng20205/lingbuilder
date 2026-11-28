@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { requestWorkbenchConfirm } from '../services/workbench/workbenchConfirmService';
+import { ModalShell } from './ui/ModalShell';
 import {
   Activity,
   AlertTriangle,
@@ -393,10 +394,16 @@ export default function CliGuideDialog({ open, isDarkMode, onClose }: CliGuideDi
 
   if (!desktopApi) {
     return (
-      <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-2 sm:p-5">
+      <ModalShell
+        open={true}
+        onClose={onClose}
+        titleId={titleId}
+        zIndex={10000}
+        className={`flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden sm:max-h-[92vh] ${surface}`}
+      >
         <section
           ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
-          className={`flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg border shadow-2xl sm:max-h-[92vh] ${surface}`}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
           onKeyDown={event => { if (event.key === 'Escape') onClose(); if (event.key === 'Tab') trapFocus(event, dialogRef.current); }}
         >
           <header className={`flex items-start justify-between gap-4 border-b px-4 py-3 ${isDarkMode ? 'border-[#35353d]' : 'border-slate-200'}`}>
@@ -422,7 +429,7 @@ export default function CliGuideDialog({ open, isDarkMode, onClose }: CliGuideDi
             <button type="button" onClick={onClose} className="min-h-11 rounded border border-current/20 px-4 text-[11px] font-medium hover:bg-slate-500/10 focus:outline-none focus:ring-2 focus:ring-cyan-500">关闭</button>
           </footer>
         </section>
-      </div>
+      </ModalShell>
     );
   }
 
@@ -440,10 +447,16 @@ export default function CliGuideDialog({ open, isDarkMode, onClose }: CliGuideDi
     : `正常情况下 Bridge 会随 LingBuilder 启动自动运行；当前配置：${PERMISSION_LABELS[permission]}（${permission}）权限 · 端口 ${port}。`;
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-2 sm:p-5">
+    <ModalShell
+      open={true}
+      onClose={onClose}
+      titleId={titleId}
+      zIndex={10000}
+      className={`flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden sm:max-h-[92vh] ${surface}`}
+    >
       <section
         ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
-        className={`flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border shadow-2xl sm:max-h-[92vh] ${surface}`}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
         onKeyDown={event => { if (event.key === 'Escape' && !busyAction) onClose(); if (event.key === 'Tab') trapFocus(event, dialogRef.current); }}
       >
         <header className={`flex items-start justify-between gap-4 border-b px-4 py-3 ${isDarkMode ? 'border-[#35353d]' : 'border-slate-200'}`}>
@@ -558,7 +571,7 @@ export default function CliGuideDialog({ open, isDarkMode, onClose }: CliGuideDi
           <button type="button" onClick={onClose} className="min-h-11 rounded border border-current/20 px-4 text-[11px] font-medium hover:bg-slate-500/10 focus:outline-none focus:ring-2 focus:ring-cyan-500">关闭</button>
         </footer>
       </section>
-    </div>
+    </ModalShell>
   );
 }
 

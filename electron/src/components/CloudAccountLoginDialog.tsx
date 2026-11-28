@@ -1,5 +1,6 @@
 import React, { KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
+import { ModalShell } from './ui/ModalShell';
 import type { CloudAccountLoginResult } from '../services/workbench/cloudAccountLoginService';
 import { applyCloudAccountSignedIn } from '../services/workbench/cloudAccountSessionStore';
 
@@ -223,19 +224,20 @@ export default function CloudAccountLoginDialog({
       : '重置 LingBuilder 密码';
 
   return (
-    <div
-      className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/55 p-4 font-sans"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cloud-account-login-dialog-title"
-      onKeyDown={handleKeyDown}
+    <ModalShell
+      open={open}
+      onClose={cancel}
+      titleId="cloud-account-login-dialog-title"
+      zIndex={10001}
+      className={`w-full max-w-sm ${
+        isDarkMode ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200' : 'border-slate-200 bg-white text-slate-800'
+      }`}
     >
       <div
-        className={`w-full max-w-sm rounded-lg border shadow-2xl ${
-          isDarkMode
-            ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200'
-            : 'border-slate-200 bg-white text-slate-800'
-        }`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cloud-account-login-dialog-title"
+        onKeyDown={handleKeyDown}
       >
         <div className={`border-b px-4 py-3 ${isDarkMode ? 'border-[#35353c]' : 'border-slate-200'}`}>
           <div className="flex items-start justify-between gap-2">
@@ -385,6 +387,6 @@ export default function CloudAccountLoginDialog({
           </div>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }

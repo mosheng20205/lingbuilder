@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderOpen, Search, X } from 'lucide-react';
+import { ModalShell } from './ui/ModalShell';
 
 export interface RecentWorkspacesDialogProps {
   open: boolean;
@@ -56,31 +57,35 @@ export default function RecentWorkspacesDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4 font-sans"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="recent-workspaces-dialog-title"
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          onClose();
-        } else if (event.key === 'ArrowDown') {
-          event.preventDefault();
-          setActiveIndex(index => Math.min(index + 1, filtered.length - 1));
-        } else if (event.key === 'ArrowUp') {
-          event.preventDefault();
-          setActiveIndex(index => Math.max(index - 1, 0));
-        } else if (event.key === 'Enter') {
-          event.preventDefault();
-          openActive();
-        }
-      }}
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      titleId="recent-workspaces-dialog-title"
+      zIndex={10000}
+      className={`flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col font-sans ${
+        isDarkMode ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200' : 'border-slate-200 bg-white text-slate-800'
+      }`}
     >
       <div
-        className={`flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg border shadow-2xl ${
-          isDarkMode ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200' : 'border-slate-200 bg-white text-slate-800'
-        }`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="recent-workspaces-dialog-title"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            onClose();
+          } else if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            setActiveIndex(index => Math.min(index + 1, filtered.length - 1));
+          } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setActiveIndex(index => Math.max(index - 1, 0));
+          } else if (event.key === 'Enter') {
+            event.preventDefault();
+            openActive();
+          }
+        }}
       >
         <div className={`border-b px-5 py-4 ${isDarkMode ? 'border-[#35353c]' : 'border-slate-200'}`}>
           <div className="flex items-start justify-between gap-4">
@@ -185,6 +190,6 @@ export default function RecentWorkspacesDialog({
           共 {recentWorkspaces.length} 个工作区{query.trim() ? `，匹配 ${filtered.length} 个` : ''}；悬停或方向键选中后可用右侧按钮从列表移除。
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }

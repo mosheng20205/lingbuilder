@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
+import { motion } from 'motion/react';
+import { EASE_MICRO } from './ui/motionPresets';
 import type { ResolvedMenuCommandItem, ResolvedMenuItem, ResolvedSubmenuItem } from '../services/menus';
 
 interface WorkbenchContextMenuProps {
@@ -91,11 +93,16 @@ function MenuLevel({
   };
 
   return (
-    <div
+    <motion.div
       role="menu"
       aria-label={ariaLabel}
-      className={`min-w-52 max-w-80 overflow-visible rounded-md border py-1 text-xs shadow-2xl ${
-        isDarkMode ? 'border-[#45454f] bg-[#252526] text-slate-200' : 'border-slate-200 bg-white text-slate-800'
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={EASE_MICRO}
+      className={`min-w-56 max-w-80 overflow-visible rounded-xl border p-1 text-xs backdrop-blur-xl shadow-2xl ${
+        isDarkMode
+          ? 'border-white/10 bg-[#1e1e24]/92 text-slate-200 shadow-[0_16px_36px_rgba(0,0,0,0.6)]'
+          : 'border-slate-200/90 bg-white/92 text-slate-800 shadow-[0_12px_32px_rgba(0,0,0,0.14)]'
       }`}
       onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
@@ -108,7 +115,7 @@ function MenuLevel({
     >
       {items.map((item, index) => {
         if (item.kind === 'separator') return (
-          <div key={item.id} role="separator" className={isDarkMode ? 'my-1 border-t border-[#3c3c44]' : 'my-1 border-t border-slate-200'} />
+          <div key={item.id} role="separator" className={isDarkMode ? 'my-1 border-t border-white/10' : 'my-1 border-t border-slate-200/80'} />
         );
         if (item.kind === 'submenu') return (
           <SubmenuRow
@@ -132,18 +139,26 @@ function MenuLevel({
             role="menuitem"
             disabled={!item.command.enabled}
             title={!item.command.enabled ? '命令在当前上下文中不可用' : item.command.description}
-            className={`flex w-full items-center gap-3 px-3 py-1.5 text-left outline-none ${
-              isDarkMode ? 'focus:bg-[#094771] hover:bg-[#094771]' : 'focus:bg-blue-50 hover:bg-blue-50'
+            className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left outline-none transition-colors ${
+              isDarkMode
+                ? 'focus:bg-sky-600/25 hover:bg-white/10 focus:text-white'
+                : 'focus:bg-sky-50 hover:bg-slate-100 focus:text-sky-900'
             } disabled:cursor-not-allowed disabled:opacity-40`}
             onFocus={() => { setActiveIndex(index); setOpenSubmenuIndex(null); }}
             onClick={() => { if (item.command.enabled) void onExecute(item); }}
           >
-            <span className="min-w-0 flex-1 truncate">{item.command.title}</span>
-            {item.command.keybindings[0] && <span className="shrink-0 text-[10px] opacity-55">{item.command.keybindings[0]}</span>}
+            <span className="min-w-0 flex-1 truncate font-medium">{item.command.title}</span>
+            {item.command.keybindings[0] && (
+              <kbd className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                isDarkMode ? 'border-white/10 bg-white/5 text-slate-400' : 'border-slate-200 bg-slate-50 text-slate-500'
+              }`}>
+                {item.command.keybindings[0]}
+              </kbd>
+            )}
           </button>
         );
       })}
-    </div>
+    </motion.div>
   );
 }
 
@@ -226,8 +241,10 @@ function SubmenuRow({ item, index, buttonRef, active, isDarkMode, onOpen, onClos
         role="menuitem"
         aria-haspopup="menu"
         aria-expanded={active}
-        className={`flex w-full items-center gap-3 px-3 py-1.5 text-left outline-none ${
-          isDarkMode ? 'focus:bg-[#094771] hover:bg-[#094771]' : 'focus:bg-blue-50 hover:bg-blue-50'
+        className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left outline-none transition-colors ${
+          isDarkMode
+            ? 'focus:bg-sky-600/25 hover:bg-white/10 focus:text-white'
+            : 'focus:bg-sky-50 hover:bg-slate-100 focus:text-sky-900'
         }`}
         onFocus={onOpen}
         onClick={onOpen}
@@ -238,7 +255,7 @@ function SubmenuRow({ item, index, buttonRef, active, isDarkMode, onOpen, onClos
           }
         }}
       >
-        <span className="min-w-0 flex-1 truncate">{item.title}</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{item.title}</span>
         <ChevronRight className="h-3.5 w-3.5 opacity-60" />
       </button>
       {active && (

@@ -10,6 +10,7 @@ import {
   Search,
   X
 } from 'lucide-react';
+import { ModalShell } from './ui/ModalShell';
 
 import type {
   WorkspaceReplaceApplyRequest,
@@ -466,7 +467,16 @@ export default function WorkspaceSearchDialog({
   const primaryButton = 'min-h-11 rounded-md bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-9';
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center overflow-hidden bg-black/55 p-2 sm:p-6" role="presentation">
+    <ModalShell
+      open={open}
+      onClose={requestClose}
+      titleId={titleId}
+      ariaDescribedBy={descriptionId}
+      zIndex={1000}
+      className={`flex max-h-[calc(100dvh-1rem)] w-full max-w-5xl min-w-0 flex-col overflow-hidden sm:max-h-[calc(100dvh-3rem)] ${
+        isDarkMode ? 'border-slate-700 bg-[#18181d] text-slate-100' : 'border-slate-300 bg-slate-50 text-slate-900'
+      }`}
+    >
       <div
         ref={dialogRef}
         role="dialog"
@@ -475,9 +485,7 @@ export default function WorkspaceSearchDialog({
         aria-describedby={descriptionId}
         aria-busy={isBusy}
         onKeyDown={handleKeyDown}
-        className={`flex max-h-[calc(100dvh-1rem)] w-full max-w-5xl min-w-0 flex-col overflow-hidden rounded-lg border shadow-2xl sm:max-h-[calc(100dvh-3rem)] ${
-          isDarkMode ? 'border-slate-700 bg-[#18181d] text-slate-100' : 'border-slate-300 bg-slate-50 text-slate-900'
-        }`}
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
         <header className={`flex shrink-0 items-start justify-between gap-3 border-b px-3 py-3 sm:px-5 ${isDarkMode ? 'border-slate-700' : 'border-slate-200'}`}>
           <div className="min-w-0">
@@ -869,7 +877,7 @@ export default function WorkspaceSearchDialog({
 
         <div className="sr-only" aria-live="polite" aria-atomic="true">{liveMessage}</div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
