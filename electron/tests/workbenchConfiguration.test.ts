@@ -214,6 +214,14 @@ test('workbench schema enforces font and sidebar bounds, experience modes, theme
     (error: unknown) => assertValidationError(error, 'workbench.colorTheme')
   );
   await assert.rejects(
+    () => service.update('workbench.accentColor', 'pink', 'user'),
+    (error: unknown) => assertValidationError(error, 'workbench.accentColor')
+  );
+  await assert.rejects(
+    () => service.update('workbench.ui.motion', 'turbo', 'user'),
+    (error: unknown) => assertValidationError(error, 'workbench.ui.motion')
+  );
+  await assert.rejects(
     () => service.update('workbench.sidebar.visible', 'yes', 'workspace'),
     (error: unknown) => assertValidationError(error, 'workbench.sidebar.visible')
   );
@@ -221,11 +229,15 @@ test('workbench schema enforces font and sidebar bounds, experience modes, theme
   await service.update('editor.fontSize', 24, 'workspace');
   await service.update('workbench.sidebar.width', 540, 'user');
   await service.update('editor.experienceMode', 'native', 'workspace');
-  await service.update('workbench.colorTheme', 'light', 'workspace');
+  await service.update('workbench.colorTheme', 'midnight', 'workspace');
+  await service.update('workbench.accentColor', 'emerald', 'user');
+  await service.update('workbench.ui.motion', 'reduced', 'workspace');
   assert.equal(service.get('editor.fontSize'), 24);
   assert.equal(service.get('workbench.sidebar.width'), 540);
   assert.equal(service.get('editor.experienceMode'), 'native');
-  assert.equal(service.get('workbench.colorTheme'), 'light');
+  assert.equal(service.get('workbench.colorTheme'), 'midnight');
+  assert.equal(service.get('workbench.accentColor'), 'emerald');
+  assert.equal(service.get('workbench.ui.motion'), 'reduced');
 });
 
 test('sidebar and panel font sizes default to 13/12, enforce 10-20 bounds and persist with the user scope', async () => {

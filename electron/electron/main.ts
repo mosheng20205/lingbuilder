@@ -799,7 +799,7 @@ async function createMainWindow(): Promise<void> {
     minWidth: 1024,
     minHeight: 680,
     title: 'LingBuilder',
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#0d0f14',
     frame: false,
     autoHideMenuBar: true,
     show: false,

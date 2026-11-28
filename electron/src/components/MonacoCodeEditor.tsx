@@ -1622,11 +1622,13 @@ function defineLingCppMonacoThemes(monaco: any): void {
       rule('constant', paletteDark.constant.slice(1))
     ],
     colors: {
-      'editor.background': '#1e1e24',
+      'editor.background': '#0d0f14',
+      'editorGutter.background': '#0d0f14',
+      'editorWidget.background': '#171b24',
+      'editor.lineHighlightBackground': '#171b24',
       'editor.foreground': paletteDark.identifier.slice(1),
-      'editorLineNumber.foreground': '#5a5a6a',
-      'editorLineNumber.activeForeground': '#007acc',
-      'editor.lineHighlightBackground': '#2d2d34'
+      'editorLineNumber.foreground': '#4f5b72',
+      'editorLineNumber.activeForeground': '#2589ff'
     }
   });
 
@@ -1649,10 +1651,12 @@ function defineLingCppMonacoThemes(monaco: any): void {
     ],
     colors: {
       'editor.background': '#ffffff',
+      'editorGutter.background': '#ffffff',
+      'editorWidget.background': '#f5f6f9',
+      'editor.lineHighlightBackground': '#f0f2f7',
       'editor.foreground': paletteLight.identifier.slice(1),
-      'editorLineNumber.foreground': '#a5a5a5',
-      'editorLineNumber.activeForeground': '#007acc',
-      'editor.lineHighlightBackground': '#f2f2f2'
+      'editorLineNumber.foreground': '#9aa4b8',
+      'editorLineNumber.activeForeground': '#2589ff'
     }
   });
 }

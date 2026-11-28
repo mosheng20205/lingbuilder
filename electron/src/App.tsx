@@ -56,6 +56,7 @@ import {
 import { initialFiles } from './data/templates';
 import { computeDiff } from './utils/diff';
 import { setActiveLingCppTokenColorSettings } from './services/lingCpp/semanticTheme';
+import { applyWorkbenchAppearanceToDocument, isDarkTheme } from './services/ui/workbenchTheme';
 
 // Components
 import Sidebar from './components/Sidebar';
@@ -1326,12 +1327,18 @@ export default function App() {
     [compilerProblems, problems, qualityProblems]
   );
   const [isDarkMode, setIsDarkMode] = useState(true);
-  // 主题令牌跟随：index.css 的 .theme-light 变量组挂在 workbench-shell 之外，
-  // body 也要带上同名类，body/#root 背景等 shell 外元素才能跟着亮色切换。
+  const [workbenchThemePreset, setWorkbenchThemePreset] = useState('dark');
+  const [workbenchAccentColor, setWorkbenchAccentColor] = useState('cobalt');
+  const [workbenchUiMotion, setWorkbenchUiMotion] = useState('full');
+
+  // 主题与外观同步：在 body 与根节点同步商业化皮肤、强调色、动效级别与暗色类名。
   useEffect(() => {
-    document.body.classList.toggle('theme-light', !isDarkMode);
-    document.body.classList.toggle('theme-dark', isDarkMode);
-  }, [isDarkMode]);
+    applyWorkbenchAppearanceToDocument({
+      theme: workbenchThemePreset,
+      accent: workbenchAccentColor,
+      motion: workbenchUiMotion
+    });
+  }, [workbenchThemePreset, workbenchAccentColor, workbenchUiMotion]);
   const [activeDropdown, setActiveDropdown] = useState<'file' | 'edit' | 'view' | 'project' | 'tools' | 'help' | null>(null);
   const [showRecentWorkspacesDialog, setShowRecentWorkspacesDialog] = useState(false);
   const [isMinimizedApp, setIsMinimizedApp] = useState(false);
@@ -1361,11 +1368,10 @@ export default function App() {
   const [updateBadgePayload, setUpdateBadgePayload] = useState<UpdateCheckPayload | null>(null);
   const [showUpdateBadgePanel, setShowUpdateBadgePanel] = useState(false);
   const [updatesAutoCheck, setUpdatesAutoCheck] = useState(true);
-  const [updatesExperienceChannel, setUpdatesExperienceChannel] = useState(false);
   const [updatesSkippedVersion, setUpdatesSkippedVersion] = useState('');
   // 更新检查定时器只注册一次：偏好值经 ref 读取，避免定时器随设置变化反复重建。
-  const updatesPreferenceRef = useRef({ autoCheck: true, experienceChannel: false, skippedVersion: '' });
-  updatesPreferenceRef.current = { autoCheck: updatesAutoCheck, experienceChannel: updatesExperienceChannel, skippedVersion: updatesSkippedVersion };
+  const updatesPreferenceRef = useRef({ autoCheck: true, skippedVersion: '' });
+  updatesPreferenceRef.current = { autoCheck: updatesAutoCheck, skippedVersion: updatesSkippedVersion };
   useEffect(() => {
     let disposed = false;
     const runSilentUpdateCheck = (announceOnDiscover: boolean) => {
@@ -1373,7 +1379,10 @@ export default function App() {
       if (!check) return;
       const preference = updatesPreferenceRef.current;
       if (!preference.autoCheck) return;
-      void check({ channel: preference.experienceChannel ? 'preview' : 'stable' }).then(result => {
+      // 检查渠道跟随账号身份：Pro 会员检查预览版，普通用户（含未登录）检查稳定版；
+      // 云端对 preview 渠道按 Pro 会员资格做可选鉴权，资格不符时静默回落 stable，不会弹错误。
+      const channel = getCloudAccountSessionState().pro ? 'preview' : 'stable';
+      void check({ channel }).then(result => {
         if (disposed || !result?.ok) return;
         setUpdateBadgePayload(result.hasUpdate ? result : null);
         // 用户跳过的稳定版只保留徽标提示，不再自动弹窗；预览版不适用跳过。
@@ -1967,6 +1976,8 @@ export default function App() {
     const nextAutoSaveMode = readValue('files.autoSave');
     const nextAutoSaveDelay = readValue('files.autoSaveDelay');
     const colorTheme = readValue('workbench.colorTheme');
+    const accentColor = readValue('workbench.accentColor');
+    const uiMotion = readValue('workbench.ui.motion');
     const sidebarVisible = readValue('workbench.sidebar.visible');
     const sidebarWidth = readValue('workbench.sidebar.width');
     const sidebarFontSize = readValue('workbench.sidebar.fontSize');
@@ -1974,7 +1985,6 @@ export default function App() {
     const panelFontSize = readValue('workbench.panel.fontSize');
     const shortcuts = readValue('keyboard.shortcuts');
     const autoCheck = readValue('updates.autoCheck');
-    const experienceChannel = readValue('updates.experienceChannel');
     const skippedVersion = readValue('updates.skippedVersion');
     // 令牌配色服务是模块级单一出口：新手/专业编辑器与 Diff 视图都从这里取色，
     // 保存设置后经此写入，Monaco 订阅者即时重定义主题。
@@ -1989,7 +1999,12 @@ export default function App() {
     }
     if (nextAutoSaveMode === 'off' || nextAutoSaveMode === 'afterDelay') setAutoSaveMode(nextAutoSaveMode);
     if (typeof nextAutoSaveDelay === 'number') setAutoSaveDelay(nextAutoSaveDelay);
-    if (colorTheme === 'dark' || colorTheme === 'light') setIsDarkMode(colorTheme === 'dark');
+    if (typeof colorTheme === 'string') {
+      setIsDarkMode(isDarkTheme(colorTheme));
+      setWorkbenchThemePreset(colorTheme);
+    }
+    if (typeof accentColor === 'string') setWorkbenchAccentColor(accentColor);
+    if (typeof uiMotion === 'string') setWorkbenchUiMotion(uiMotion);
     if (typeof sidebarVisible === 'boolean') setShowLeftSidebar(sidebarVisible);
     if (typeof sidebarWidth === 'number') setLeftWidth(clampLeftSidebarWidth(sidebarWidth));
     if (typeof sidebarFontSize === 'number') setSidebarFontSize(clampChromeFontSize(sidebarFontSize));
@@ -1997,7 +2012,6 @@ export default function App() {
     if (typeof panelFontSize === 'number') setPanelFontSize(clampChromeFontSize(panelFontSize));
     setShortcutOverrides(isStringRecord(shortcuts) ? shortcuts : {});
     if (typeof autoCheck === 'boolean') setUpdatesAutoCheck(autoCheck);
-    if (typeof experienceChannel === 'boolean') setUpdatesExperienceChannel(experienceChannel);
     if (typeof skippedVersion === 'string') setUpdatesSkippedVersion(skippedVersion);
   }, []);
 
@@ -6242,7 +6256,10 @@ void DisplayStatus() {
       if (!check) { setUpdateCheckState({ status: 'error', error: '当前环境不支持在线检查更新。' }); return true; }
       try {
         // 手动检查不受「跳过此版本」与自动检查开关限制：用户主动发起就给出明确结果。
-        const result = await check({ channel: updatesPreferenceRef.current.experienceChannel ? 'preview' : 'stable' });
+        // 检查渠道跟随账号身份：Pro 会员检查预览版，普通用户（含未登录）检查稳定版；
+        // 云端对 preview 渠道按 Pro 会员资格做可选鉴权，资格不符时静默回落 stable，不会弹错误。
+        const channel = cloudAccountSession.pro ? 'preview' : 'stable';
+        const result = await check({ channel });
         if (!result.ok) { setUpdateCheckState({ status: 'error', error: result.error || '检查更新失败。' }); return true; }
         setUpdateBadgePayload(result.hasUpdate ? result : null);
         setShowUpdateBadgePanel(false);
@@ -7041,7 +7058,7 @@ void DisplayStatus() {
         title: '帮助：检查更新',
         aliases: ['Check for Updates', 'Update Check'],
         category: '帮助',
-        description: '联网检查 LingBuilder 是否有新版本；发现新版本后可直接在 IDE 内下载并安装更新，也可前往官网手动下载。',
+        description: '联网检查 LingBuilder 是否有新版本：Pro 会员检查预览版，普通用户检查稳定版；发现新版本后可直接在 IDE 内下载并安装更新，也可前往官网手动下载。',
         when: '!workbench.modalOpen',
         order: 37,
         handler: () => workbenchCommandHandlersRef.current.checkForUpdates()
@@ -8117,6 +8134,10 @@ void DisplayStatus() {
                     <span className="shrink-0 opacity-50 text-[10px]">国外</span>
                   </button>
                   <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.checkForUpdates'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                    <span>检查更新</span>
+                    <span className="opacity-50 text-[10px]">{cloudAccountSession.pro ? '预览版' : '稳定版'}</span>
+                  </button>
                   <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openAbout'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
                     <span>关于 LingBuilder IDE...</span>
                     <span className="opacity-50 text-[10px]">{LINGBUILDER_DISPLAY_VERSION}</span>

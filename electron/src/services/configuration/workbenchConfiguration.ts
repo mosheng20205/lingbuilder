@@ -25,9 +25,10 @@ export const WORKBENCH_CONFIGURATION_KEYS = [
   'files.autoSave',
   'files.autoSaveDelay',
   'updates.autoCheck',
-  'updates.experienceChannel',
   'updates.skippedVersion',
   'workbench.colorTheme',
+  'workbench.accentColor',
+  'workbench.ui.motion',
   'workbench.sidebar.visible',
   'workbench.sidebar.width',
   'workbench.sidebar.fontSize',
@@ -98,11 +99,7 @@ export const WORKBENCH_CONFIGURATION_SCHEMA: ConfigurationSchema = {
   },
   'updates.autoCheck': {
     type: 'boolean', default: true,
-    description: '启动及运行期间自动联网检查稳定版更新；关闭后仍可在帮助菜单手动检查。'
-  },
-  'updates.experienceChannel': {
-    type: 'boolean', default: false,
-    description: '接收预览渠道更新（抢先体验）。需要登录并已加入体验计划，云端会校验资格，无资格时自动回落稳定渠道。'
+    description: '启动及运行期间自动联网检查更新；关闭后仍可在帮助菜单手动检查。'
   },
   'updates.skippedVersion': {
     type: 'string', default: '', maxLength: 40,
@@ -111,8 +108,20 @@ export const WORKBENCH_CONFIGURATION_SCHEMA: ConfigurationSchema = {
   'workbench.colorTheme': {
     type: 'string',
     default: 'dark',
-    enum: ['dark', 'light'],
-    description: '工作台当前使用的颜色主题。'
+    enum: ['dark', 'midnight', 'graphite', 'light'],
+    description: '工作台当前使用的颜色主题（曜石深空、极光午夜、石墨经典、瓷白极简）。'
+  },
+  'workbench.accentColor': {
+    type: 'string',
+    default: 'cobalt',
+    enum: ['cobalt', 'indigo', 'emerald', 'amber'],
+    description: '工作台主强调色预设（科技钴蓝、星云靛紫、翡翠矩阵、流金琥珀）。'
+  },
+  'workbench.ui.motion': {
+    type: 'string',
+    default: 'full',
+    enum: ['full', 'subtle', 'reduced'],
+    description: '工作台界面动效偏好（完整动效、微弱动效、减少动态）。'
   },
   'workbench.sidebar.visible': {
     type: 'boolean',
@@ -216,12 +225,7 @@ export const WORKBENCH_CONFIGURATION_METADATA: readonly WorkbenchConfigurationMe
   },
   {
     key: 'updates.autoCheck', category: '更新', title: '自动检查更新',
-    description: '启动及运行期间自动联网检查稳定版更新；关闭后可在「帮助 → 检查更新」手动检查。',
-    targets: USER_ONLY_TARGETS
-  },
-  {
-    key: 'updates.experienceChannel', category: '更新', title: '接收预览版更新（抢先体验）',
-    description: '加入体验计划后可开启；预览版发布频繁，可能不稳定，建议先备份项目。云端校验资格，无资格时自动回落稳定渠道。',
+    description: '启动及运行期间自动联网检查更新；关闭后可在「帮助 → 检查更新」手动检查。',
     targets: USER_ONLY_TARGETS
   },
   {
@@ -233,11 +237,38 @@ export const WORKBENCH_CONFIGURATION_METADATA: readonly WorkbenchConfigurationMe
     key: 'workbench.colorTheme',
     category: '工作台',
     title: '颜色主题',
-    description: '切换工作台暗色或亮色主题。',
+    description: '选择工作台外观皮肤：曜石深空（默认）、极光午夜、石墨经典或瓷白极简。',
     targets: USER_AND_WORKSPACE_TARGETS,
     enumOptions: [
-      { value: 'dark', label: '暗色', description: '使用暗色工作台配色。' },
-      { value: 'light', label: '亮色', description: '使用亮色工作台配色。' }
+      { value: 'dark', label: '曜石深空', description: '深邃高对比的曜石黑底色，现代科技感主视觉（默认）。' },
+      { value: 'midnight', label: '极光午夜', description: '深蓝灰与暗夜极光色调，柔和防疲劳。' },
+      { value: 'graphite', label: '石墨经典', description: '中性深石墨灰阶，沉稳内敛。' },
+      { value: 'light', label: '瓷白极简', description: '纯净透亮的明亮界面，高清晰度办公体验。' }
+    ]
+  },
+  {
+    key: 'workbench.accentColor',
+    category: '工作台',
+    title: '强调色',
+    description: '选择工作台按钮、选中态与光标的强调色预设。',
+    targets: USER_AND_WORKSPACE_TARGETS,
+    enumOptions: [
+      { value: 'cobalt', label: '科技钴蓝', description: '经典专业科技蓝，冷静清晰（默认）。' },
+      { value: 'indigo', label: '星云靛紫', description: '优雅深邃的靛紫色，富有创造力。' },
+      { value: 'emerald', label: '翡翠矩阵', description: '清新现代的生机绿，专注舒适。' },
+      { value: 'amber', label: '流金琥珀', description: '温暖活力的琥珀金色，醒目雅致。' }
+    ]
+  },
+  {
+    key: 'workbench.ui.motion',
+    category: '工作台',
+    title: '动效偏好',
+    description: '控制界面弹窗、下拉与切换的动画强度。',
+    targets: USER_AND_WORKSPACE_TARGETS,
+    enumOptions: [
+      { value: 'full', label: '完整动效', description: '流畅的弹簧物理动效与平滑过渡（默认）。' },
+      { value: 'subtle', label: '微弱动效', description: '缩短过渡时长，保留轻量反馈。' },
+      { value: 'reduced', label: '减少动态', description: '最小化视觉跳动与位移，适合高专注或辅助功能需求。' }
     ]
   },
   {
