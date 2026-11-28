@@ -13,10 +13,10 @@ export default function AccountTitleBarEntry({ onOpenAccountSettings, isDarkMode
 
   useEffect(() => subscribeCloudAccountSession(() => setSession(getCloudAccountSessionState())), []);
 
-  const pillClass = `window-no-drag flex shrink-0 items-center gap-1 rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 ring-1 transition-colors ${
+  const pillClass = `window-no-drag flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium leading-4 border transition-all duration-150 backdrop-blur-sm ${
     isDarkMode
-      ? 'bg-slate-400/10 text-slate-300 ring-slate-400/30 hover:bg-slate-400/25'
-      : 'bg-slate-500/10 text-slate-600 ring-slate-500/30 hover:bg-slate-500/20'
+      ? 'bg-app-raised/80 text-app-text border-app-border-soft hover:bg-app-raised hover:text-app-text-strong hover:border-app-border'
+      : 'bg-white/80 text-app-text border-app-border-soft hover:bg-white hover:text-app-text-strong hover:border-app-border shadow-xs'
   }`;
 
   if (!session.authenticated) {

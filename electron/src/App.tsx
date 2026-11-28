@@ -39,7 +39,9 @@ import {
   Bug,
   Columns2,
   Rows2,
-  MoveRight
+  MoveRight,
+  AlertCircle,
+  AlertTriangle
 } from 'lucide-react';
 
 import {
@@ -57,6 +59,8 @@ import { initialFiles } from './data/templates';
 import { computeDiff } from './utils/diff';
 import { setActiveLingCppTokenColorSettings } from './services/lingCpp/semanticTheme';
 import { applyWorkbenchAppearanceToDocument, isDarkTheme } from './services/ui/workbenchTheme';
+import { MotionConfig } from 'motion/react';
+import { GlassPopover } from './components/ui/GlassPopover';
 
 // Components
 import Sidebar from './components/Sidebar';
@@ -7493,7 +7497,7 @@ void DisplayStatus() {
           </div>
           
           <div className="space-y-2">
-            <h1 className="text-lg font-bold text-slate-100">C++ LocMaster (LingBuilder) 已安全退出</h1>
+            <h1 className="text-lg font-bold text-slate-100">LingBuilder 已安全退出</h1>
             <p className="text-xs text-slate-400 leading-relaxed">
               后台 C++ 编译进程、动态翻译沙盒、本地化映射缓存及 LING C++ Runtime 容器引擎已经安全注销。所有正在运行的任务和沙盒实例已被终止并清理。
             </p>
@@ -7510,7 +7514,7 @@ void DisplayStatus() {
           <button
             onClick={() => {
               setIsAppClosed(false);
-              setBuildLogs(prev => [...prev, `> [${new Date().toLocaleTimeString()}] 🚀 C++ LocMaster (LingBuilder) 集成开发环境已重新启动加载，所有模块运行就绪。`]);
+              setBuildLogs(prev => [...prev, `> [${new Date().toLocaleTimeString()}] 🚀 LingBuilder 集成开发环境已重新启动加载，所有模块运行就绪。`]);
             }}
             className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-md transition-colors cursor-pointer shadow-lg active:scale-98"
           >
@@ -7574,7 +7578,7 @@ void DisplayStatus() {
               title="点击恢复窗口"
             >
               <FolderCode className="w-3.5 h-3.5 text-blue-400 animate-pulse" />
-              <span>C++ LocMaster - LingBuilder (已最小化)</span>
+              <span>LingBuilder (已最小化)</span>
             </div>
           </div>
 
@@ -7720,16 +7724,26 @@ void DisplayStatus() {
     );
   }
 
+  const statusErrorCount = workbenchProblems.filter(problem => problem.level === 'error').length;
+  const statusWarningCount = workbenchProblems.filter(problem => problem.level === 'warning').length;
+  const isNativeDebugging = Boolean(nativeDebugSession && !['terminated', 'error'].includes(nativeDebugSession.state));
+  const statusDotClassName = isBuilding
+    ? 'bg-app-accent'
+    : isNativeDebugging
+      ? 'bg-amber-400'
+      : projectFilesReady
+        ? 'bg-emerald-400'
+        : projectFilesLoading
+          ? 'bg-sky-400'
+          : 'bg-rose-400';
+
   return (
-    <div className={`workbench-shell ${isDarkMode ? 'theme-dark' : 'theme-light'} h-screen flex flex-col overflow-hidden font-sans select-none ${isDarkMode ? 'bg-[#1E1E1E] text-[#D4D4D4]' : 'bg-slate-50 text-slate-800'}`}>
+    <MotionConfig reducedMotion={workbenchUiMotion === 'reduced' ? 'always' : workbenchUiMotion === 'subtle' ? 'user' : 'never'}>
+      <div className={`workbench-shell ${isDarkMode ? 'theme-dark' : 'theme-light'} h-screen flex flex-col overflow-hidden font-sans select-none ${isDarkMode ? 'bg-app-bg text-app-text' : 'bg-app-bg text-app-text'}`}>
       {/* Title Bar */}
       <div
         onDoubleClick={handleWindowToggleMaximize}
-        className={`window-drag-region h-8 flex items-center justify-between pl-3 pr-0 border-b text-[12px] shrink-0 select-none cursor-default ${
-          isDarkMode 
-            ? 'bg-[#323233] text-slate-200 border-[#2B2B2B]' 
-            : 'bg-[#F3F3F3] text-slate-800 border-slate-200'
-        }`}
+        className="window-drag-region h-9 flex items-center justify-between gap-3 pl-3 pr-0 border-b border-app-border/60 bg-app-titlebar text-app-text text-[12px] shrink-0 select-none cursor-default backdrop-blur-md"
       >
         <div className="flex min-w-0 items-center gap-4">
           <div className="flex min-w-0 items-center gap-2">
@@ -7739,8 +7753,8 @@ void DisplayStatus() {
               draggable={false}
               className="h-5 w-5 shrink-0 rounded-[4px] object-contain"
             />
-            <div className="truncate text-[#007ACC] font-bold tracking-wide">
-              C++ LocMaster (LingBuilder) <span className={isDarkMode ? 'text-cyan-400/80' : 'text-slate-500'}>{LINGBUILDER_DISPLAY_VERSION}</span>
+            <div className="truncate text-app-accent font-bold tracking-wide">
+              LingBuilder <span className={isDarkMode ? 'text-cyan-400/80' : 'text-slate-500'}>{LINGBUILDER_DISPLAY_VERSION}</span>
               <BuildStampLabel className={isDarkMode ? 'font-normal text-cyan-400/80' : 'font-normal text-slate-500'} />
             </div>
             <AccountTitleBarEntry
@@ -7789,9 +7803,7 @@ void DisplayStatus() {
                     // 鼠标移入时渲染层收不到鼠标事件、外层 onMouseLeave 立即触发把面板关掉。
                     className="window-no-drag absolute left-0 top-full z-[90] pt-1.5"
                   >
-                    <div className={`w-80 max-w-[min(20rem,90vw)] rounded-md border p-3 text-left shadow-2xl ${
-                      isDarkMode ? 'border-[#3b3b43] bg-[#1e1e24] text-slate-200' : 'border-slate-200 bg-white text-slate-800'
-                    }`}>
+                    <div className="w-80 max-w-[min(20rem,90vw)] rounded-lg border border-app-glass-border bg-app-overlay/95 p-3 text-left text-app-text shadow-2xl backdrop-blur-md">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-xs font-semibold">v{updateBadgePayload.latestVersion ?? ''} 更新日志{updateBadgePayload.channel === 'preview' ? '（预览版）' : ''}</span>
                         <span className={isDarkMode ? 'text-[10px] text-slate-400' : 'text-[10px] text-slate-500'}>当前 {LINGBUILDER_DISPLAY_VERSION}</span>
@@ -7818,111 +7830,108 @@ void DisplayStatus() {
           </div>
           <div
             onDoubleClick={e => e.stopPropagation()}
-            className={`window-no-drag hidden md:flex gap-4 ${isDarkMode ? 'text-[#CCCCCC]' : 'text-slate-600'} z-50`}
+            className="window-no-drag hidden md:flex items-center gap-0.5 text-app-text-secondary z-50"
           >
             {/* 文件(F) */}
             <div className="relative">
               <span 
                 onClick={(e) => { e.stopPropagation(); setActiveDropdown(activeDropdown === 'file' ? null : 'file'); }}
-                className={`cursor-pointer transition-all px-1.5 py-0.5 rounded ${activeDropdown === 'file' ? (isDarkMode ? 'bg-[#4e4e50] text-white' : 'bg-slate-200 text-slate-900') : (isDarkMode ? 'hover:text-white hover:bg-[#3e3e40]' : 'hover:text-slate-900 hover:bg-slate-200')}`}
+                className={`cursor-pointer transition-all px-2 py-0.5 rounded-md ${activeDropdown === 'file' ? 'bg-app-raised text-app-text-strong' : 'hover:text-app-text-strong hover:bg-app-raised/70'}`}
               >
                 文件(F)
               </span>
-              {activeDropdown === 'file' && (
-                <div className={`absolute left-0 top-6 w-48 shadow-2xl border rounded-md py-1 flex flex-col z-50 ${isDarkMode ? 'bg-[#252526] border-[#3c3c3c] text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
-                  <button onClick={() => { setShowProjectTypeDialog(true); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+              <GlassPopover open={activeDropdown === 'file'} onClose={() => setActiveDropdown(null)} closeOnOutsideClick={false} ariaLabel="文件菜单" zIndex={90} className="top-full w-48 py-1 flex flex-col">
+                  <button onClick={() => { setShowProjectTypeDialog(true); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>新建项目</span>
                   </button>
-                  <button onClick={() => { void handleToolbarAction('open'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleToolbarAction('open'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>打开项目</span>
                     <span className="opacity-50 text-[10px]">Ctrl+O</span>
                   </button>
-                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.files.openLcppSourcePackage'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.files.openLcppSourcePackage'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors text-[11px] hover:bg-app-accent hover:text-white`}>
                     打开 LCPP 源码包…
                   </button>
-                  <button disabled={isSaving || isBuilding || projectFilesLoading} onClick={() => { void executeWorkbenchCommand('workbench.action.project.exportLcppSourcePackage', activeProjectId); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left text-[11px] disabled:cursor-not-allowed disabled:opacity-50 ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button disabled={isSaving || isBuilding || projectFilesLoading} onClick={() => { void executeWorkbenchCommand('workbench.action.project.exportLcppSourcePackage', activeProjectId); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors text-[11px] disabled:cursor-not-allowed disabled:opacity-50 hover:bg-app-accent hover:text-white`}>
                     一键导出当前项目源码包…
                   </button>
-                  <button onClick={() => { void handleImportExternalProject(); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleImportExternalProject(); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors text-[11px] hover:bg-app-accent hover:text-white`}>
                     导入 MSBuild/CMake 工程…
                   </button>
-                  <button onClick={() => { void handleImportSourceDirectory(); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleImportSourceDirectory(); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors text-[11px] hover:bg-app-accent hover:text-white`}>
                     导入 C++ 源码目录（生成 CMake 工程）…
                   </button>
-                  <button onClick={() => { void handleOpenWorkspaceInNewWindow(); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleOpenWorkspaceInNewWindow(); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors text-[11px] hover:bg-app-accent hover:text-white`}>
                     在新窗口打开工作区…
                   </button>
-                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.files.closeSolution'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.files.closeSolution'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors text-[11px] hover:bg-app-accent hover:text-white`}>
                     关闭当前解决方案
                   </button>
                   {recentWorkspaces.length > 0 && <>
-                    <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
+                    <div className="h-px my-1 mx-2 bg-app-divider"></div>
                     <div className="px-3 py-1 text-[10px] opacity-55">最近工作区</div>
                     {recentWorkspaces.slice(0, 5).map(workspacePath => <button
                       key={workspacePath}
                       title={workspacePath}
                       onClick={() => { void handleOpenWorkspacePath(workspacePath); setActiveDropdown(null); }}
-                      className={`px-3 py-1.5 text-left text-[11px] truncate ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}
+                      className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors text-[11px] truncate hover:bg-app-accent hover:text-white`}
                     >{workspacePath.split(/[\\/]/u).pop() || workspacePath}</button>)}
                     {recentWorkspaces.length > 5 && <button
                       onClick={() => { setShowRecentWorkspacesDialog(true); setActiveDropdown(null); }}
-                      className={`px-3 py-1.5 text-left text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}
+                      className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors text-[11px] hover:bg-app-accent hover:text-white`}
                     >更多最近工作区…</button>}
                   </>}
-                  <button disabled={isSaving || isBuilding} onClick={() => { void handleToolbarAction('save'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-50 ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button disabled={isSaving || isBuilding} onClick={() => { void handleToolbarAction('save'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-50 hover:bg-app-accent hover:text-white`}>
                     <span>保存项目</span>
                     <span className="opacity-50 text-[10px]">Ctrl+S</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
-                  <button onClick={() => { void promptEditorFontSize(); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
+                  <button onClick={() => { void promptEditorFontSize(); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>设置编辑器字体...</span>
                     <span className="opacity-50 text-[10px]">{editorFontSize}px</span>
                   </button>
-                  <button onClick={() => { setEditorFontSize(value => value + 1); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setEditorFontSize(value => value + 1); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>放大编辑器字体</span>
                     <span className="opacity-50 text-[10px]">Ctrl+滚轮↑</span>
                   </button>
-                  <button onClick={() => { setEditorFontSize(value => value - 1); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setEditorFontSize(value => value - 1); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>缩小编辑器字体</span>
                     <span className="opacity-50 text-[10px]">Ctrl+滚轮↓</span>
                   </button>
-                  <button onClick={() => { setShowCustomModal(true); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setShowCustomModal(true); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>添加自定义文件</span>
                   </button>
-                  <button onClick={() => { setShowCloseConfirmModal(true); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-rose-600 hover:text-white text-rose-500' : 'hover:bg-rose-600 hover:text-white text-rose-600 font-semibold'}`}>
+                  <button onClick={() => { setShowCloseConfirmModal(true); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-rose-600 hover:text-white text-rose-500 font-semibold`}>
                     <span>安全退出 IDE</span>
                     <span className="opacity-50 text-[10px]">Alt+F4</span>
                   </button>
-                </div>
-              )}
+                </GlassPopover>
             </div>
 
             {/* 编辑(E) */}
             <div className="relative">
               <span 
                 onClick={(e) => { e.stopPropagation(); setActiveDropdown(activeDropdown === 'edit' ? null : 'edit'); }}
-                className={`cursor-pointer transition-all px-1.5 py-0.5 rounded ${activeDropdown === 'edit' ? (isDarkMode ? 'bg-[#4e4e50] text-white' : 'bg-slate-200 text-slate-900') : (isDarkMode ? 'hover:text-white hover:bg-[#3e3e40]' : 'hover:text-slate-900 hover:bg-slate-200')}`}
+                className={`cursor-pointer transition-all px-2 py-0.5 rounded-md ${activeDropdown === 'edit' ? 'bg-app-raised text-app-text-strong' : 'hover:text-app-text-strong hover:bg-app-raised/70'}`}
               >
                 编辑(E)
               </span>
-              {activeDropdown === 'edit' && (
-                <div className={`absolute left-0 top-6 w-48 shadow-2xl border rounded-md py-1 flex flex-col z-50 ${isDarkMode ? 'bg-[#252526] border-[#3c3c3c] text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
-                  <button disabled={isSaving || isBuilding} onClick={() => { void executeWorkbenchCommand('workbench.action.findInFiles'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-45 ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+              <GlassPopover open={activeDropdown === 'edit'} onClose={() => setActiveDropdown(null)} closeOnOutsideClick={false} ariaLabel="编辑菜单" zIndex={90} className="top-full w-48 py-1 flex flex-col">
+                  <button disabled={isSaving || isBuilding} onClick={() => { void executeWorkbenchCommand('workbench.action.findInFiles'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-45 hover:bg-app-accent hover:text-white`}>
                     <span>在文件中查找</span>
                     <span className="opacity-50 text-[10px]">Ctrl+Shift+F</span>
                   </button>
-                  <button disabled={isSaving || isBuilding} onClick={() => { void executeWorkbenchCommand('workbench.action.replaceInFiles'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-45 ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button disabled={isSaving || isBuilding} onClick={() => { void executeWorkbenchCommand('workbench.action.replaceInFiles'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-45 hover:bg-app-accent hover:text-white`}>
                     <span>在文件中替换</span>
                     <span className="opacity-50 text-[10px]">Ctrl+Shift+H</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
                   <button
                     type="button"
                     disabled={undoDisabled}
                     aria-label={undoTitle}
                     title={undoTitle}
                     onClick={() => { void executeWorkbenchCommand('workbench.action.editor.undo'); setActiveDropdown(null); }}
-                    className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-45 ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}
+                    className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-45 hover:bg-app-accent hover:text-white`}
                   >
                     <span>撤销上次操作</span>
                     <span className="max-w-[92px] truncate opacity-50 text-[10px]">{undoKeybindingLabel}</span>
@@ -7933,234 +7942,239 @@ void DisplayStatus() {
                     aria-label={redoTitle}
                     title={redoTitle}
                     onClick={() => { void executeWorkbenchCommand('workbench.action.editor.redo'); setActiveDropdown(null); }}
-                    className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-45 ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}
+                    className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] disabled:cursor-not-allowed disabled:opacity-45 hover:bg-app-accent hover:text-white`}
                   >
                     <span>重做上次操作</span>
                     <span className="max-w-[92px] truncate opacity-50 text-[10px]">{redoKeybindingLabel}</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
-                  <button onClick={() => { handleToolbarAction('copy'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
+                  <button onClick={() => { handleToolbarAction('copy'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>复制控件/代码</span>
                     <span className="opacity-50 text-[10px]">Ctrl+C</span>
                   </button>
-                  <button onClick={() => { handleToolbarAction('paste'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { handleToolbarAction('paste'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>粘贴至画布</span>
                     <span className="opacity-50 text-[10px]">Ctrl+V</span>
                   </button>
-                </div>
-              )}
+                </GlassPopover>
             </div>
 
             {/* 视图(V) */}
             <div className="relative">
               <span 
                 onClick={(e) => { e.stopPropagation(); setActiveDropdown(activeDropdown === 'view' ? null : 'view'); }}
-                className={`cursor-pointer transition-all px-1.5 py-0.5 rounded ${activeDropdown === 'view' ? (isDarkMode ? 'bg-[#4e4e50] text-white' : 'bg-slate-200 text-slate-900') : (isDarkMode ? 'hover:text-white hover:bg-[#3e3e40]' : 'hover:text-slate-900 hover:bg-slate-200')}`}
+                className={`cursor-pointer transition-all px-2 py-0.5 rounded-md ${activeDropdown === 'view' ? 'bg-app-raised text-app-text-strong' : 'hover:text-app-text-strong hover:bg-app-raised/70'}`}
               >
                 视图(V)
               </span>
-              {activeDropdown === 'view' && (
-                <div className={`absolute left-0 top-6 w-52 shadow-2xl border rounded-md py-1 flex flex-col z-50 ${isDarkMode ? 'bg-[#252526] border-[#3c3c3c] text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
-                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.toggleSidebar'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+              <GlassPopover open={activeDropdown === 'view'} onClose={() => setActiveDropdown(null)} closeOnOutsideClick={false} ariaLabel="视图菜单" zIndex={90} className="top-full w-52 py-1 flex flex-col">
+                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.toggleSidebar'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>解决方案资源管理器</span>
                     <span className="opacity-50 text-[9px]">{showLeftSidebar ? '隐藏' : '显示'}</span>
                   </button>
-                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.togglePanel'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.togglePanel'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>提取字段与终端面板</span>
                     <span className="opacity-50 text-[9px]">{showBottomPanel ? '隐藏' : '显示'}</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
-                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.toggleColorTheme'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
+                  <button onClick={() => { void executeWorkbenchCommand('workbench.action.toggleColorTheme'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>切换暗色/亮色皮肤</span>
                     <span className="opacity-50 text-[9px]">{isDarkMode ? '亮色' : '暗色'}</span>
                   </button>
-                </div>
-              )}
+                </GlassPopover>
             </div>
 
             {/* 项目(P) */}
             <div className="relative">
               <span 
                 onClick={(e) => { e.stopPropagation(); setActiveDropdown(activeDropdown === 'project' ? null : 'project'); }}
-                className={`cursor-pointer transition-all px-1.5 py-0.5 rounded ${activeDropdown === 'project' ? (isDarkMode ? 'bg-[#4e4e50] text-white' : 'bg-slate-200 text-slate-900') : (isDarkMode ? 'hover:text-white hover:bg-[#3e3e40]' : 'hover:text-slate-900 hover:bg-slate-200')}`}
+                className={`cursor-pointer transition-all px-2 py-0.5 rounded-md ${activeDropdown === 'project' ? 'bg-app-raised text-app-text-strong' : 'hover:text-app-text-strong hover:bg-app-raised/70'}`}
               >
                 项目(P)
               </span>
-              {activeDropdown === 'project' && (
-                <div className={`absolute left-0 top-6 w-52 shadow-2xl border rounded-md py-1 flex flex-col z-50 ${isDarkMode ? 'bg-[#252526] border-[#3c3c3c] text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
-                  <button onClick={() => { void handleRunBuild(); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+              <GlassPopover open={activeDropdown === 'project'} onClose={() => setActiveDropdown(null)} closeOnOutsideClick={false} ariaLabel="项目菜单" zIndex={90} className="top-full w-52 py-1 flex flex-col">
+                  <button onClick={() => { void handleRunBuild(); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>编译并热运行游戏</span>
                     <span className="opacity-50 text-[10px]">F5</span>
                   </button>
-                  <button onClick={() => { handleStopBuild(); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { handleStopBuild(); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>强制停止游戏调试</span>
                     <span className="opacity-50 text-[10px]">Shift+F5</span>
                   </button>
-                  <button onClick={() => { void handleSolutionBuildCommand('build'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleSolutionBuildCommand('build'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>生成解决方案</span>
                     <span className="opacity-50 text-[10px]">Build</span>
                   </button>
-                  <button onClick={() => { void handleSolutionBuildCommand('rebuild'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleSolutionBuildCommand('rebuild'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>重新生成解决方案</span>
                     <span className="opacity-50 text-[10px]">Rebuild</span>
                   </button>
-                  <button onClick={() => { void handleSolutionBuildCommand('clean'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleSolutionBuildCommand('clean'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>清理解决方案</span>
                     <span className="opacity-50 text-[10px]">Clean</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
-                  <button onClick={() => { void handleCurrentProjectBuildCommand('build'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
+                  <button onClick={() => { void handleCurrentProjectBuildCommand('build'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>编译当前项目</span>
                   </button>
-                  <button onClick={() => { void handleCurrentProjectBuildCommand('rebuild'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleCurrentProjectBuildCommand('rebuild'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>重新生成当前项目</span>
                   </button>
-                  <button onClick={() => { void handleCurrentProjectBuildCommand('clean'); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleCurrentProjectBuildCommand('clean'); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>清理当前项目</span>
                   </button>
-                  <button onClick={() => { void handleSetStartupProject(activeProjectId); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { void handleSetStartupProject(activeProjectId); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>设为启动项目</span>
                     <span className="opacity-50 text-[10px]">{activeSolutionProject.name}</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
-                  <button onClick={() => { handleEnvCheck(); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
+                  <button onClick={() => { handleEnvCheck(); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>项目环境开发自检</span>
                   </button>
-                </div>
-              )}
+                </GlassPopover>
             </div>
 
             {/* 工具(T) */}
             <div className="relative">
               <span 
                 onClick={(e) => { e.stopPropagation(); setActiveDropdown(activeDropdown === 'tools' ? null : 'tools'); }}
-                className={`cursor-pointer transition-all px-1.5 py-0.5 rounded ${activeDropdown === 'tools' ? (isDarkMode ? 'bg-[#4e4e50] text-white' : 'bg-slate-200 text-slate-900') : (isDarkMode ? 'hover:text-white hover:bg-[#3e3e40]' : 'hover:text-slate-900 hover:bg-slate-200')}`}
+                className={`cursor-pointer transition-all px-2 py-0.5 rounded-md ${activeDropdown === 'tools' ? 'bg-app-raised text-app-text-strong' : 'hover:text-app-text-strong hover:bg-app-raised/70'}`}
               >
                 工具(T)
               </span>
-              {activeDropdown === 'tools' && (
-                <div className={`absolute left-0 top-6 w-52 shadow-2xl border rounded-md py-1 flex flex-col z-50 ${isDarkMode ? 'bg-[#252526] border-[#3c3c3c] text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.showCommands'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+              <GlassPopover open={activeDropdown === 'tools'} onClose={() => setActiveDropdown(null)} closeOnOutsideClick={false} ariaLabel="工具菜单" zIndex={90} className="top-full w-52 py-1 flex flex-col">
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.showCommands'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>命令面板...</span>
                     <span className="opacity-50 text-[10px]">Ctrl+Shift+P</span>
                   </button>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.openSettings'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.openSettings'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>设置...</span>
                     <span className="opacity-50 text-[10px]">Ctrl+,</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
-                  <button onClick={() => { handleEnvCheck(); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
+                  <button onClick={() => { handleEnvCheck(); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>自检开发环境依赖</span>
                     <span className="opacity-50 text-[10px]">检测</span>
                   </button>
-                  <button onClick={() => { setShowEnvironmentRepairCenter(true); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setShowEnvironmentRepairCenter(true); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>环境修复中心...</span>
                     <span className="opacity-50 text-[10px]">安装</span>
                   </button>
-                  <button onClick={() => { setBuildLogs([`> [${new Date().toLocaleTimeString()}] 【系统】编译输出终端已清空。`]); setActiveDropdown(null); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setBuildLogs([`> [${new Date().toLocaleTimeString()}] 【系统】编译输出终端已清空。`]); setActiveDropdown(null); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>清空输出终端日志</span>
                     <span className="opacity-50 text-[10px]">清空</span>
                   </button>
-                </div>
-              )}
+                </GlassPopover>
             </div>
 
             {/* 帮助(H) */}
             <div className="relative">
               <span 
                 onClick={(e) => { e.stopPropagation(); setActiveDropdown(activeDropdown === 'help' ? null : 'help'); }}
-                className={`cursor-pointer transition-all px-1.5 py-0.5 rounded ${activeDropdown === 'help' ? (isDarkMode ? 'bg-[#4e4e50] text-white' : 'bg-slate-200 text-slate-900') : (isDarkMode ? 'hover:text-white hover:bg-[#3e3e40]' : 'hover:text-slate-900 hover:bg-slate-200')}`}
+                className={`cursor-pointer transition-all px-2 py-0.5 rounded-md ${activeDropdown === 'help' ? 'bg-app-raised text-app-text-strong' : 'hover:text-app-text-strong hover:bg-app-raised/70'}`}
               >
                 帮助(H)
               </span>
-              {activeDropdown === 'help' && (
-                <div className={`absolute left-0 top-6 w-64 shadow-2xl border rounded-md py-1 flex flex-col z-50 ${isDarkMode ? 'bg-[#252526] border-[#3c3c3c] text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openHelpCenter'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+              <GlassPopover open={activeDropdown === 'help'} onClose={() => setActiveDropdown(null)} closeOnOutsideClick={false} ariaLabel="帮助菜单" zIndex={90} className="top-full w-64 py-1 flex flex-col">
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openHelpCenter'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>帮助中心与更新日志...</span>
                     <span className="opacity-50 text-[10px]">{LINGBUILDER_DISPLAY_VERSION}</span>
                   </button>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openCliGuide'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openCliGuide'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>AI Bridge 连接中心...</span>
                     <span className="opacity-50 text-[10px]">CLI</span>
                   </button>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openSponsor'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openSponsor'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>赞助</span>
                     <span className="opacity-50 text-[10px]">二维码</span>
                   </button>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openQQGroup'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openQQGroup'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>交流QQ群</span>
                     <span className="opacity-50 text-[10px]">QQ</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
                   {cloudAccountSession.authenticated ? (
                     <>
-                      <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.account.logout'); }} className={`px-3 py-1.5 text-left flex items-center justify-between gap-3 text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                      <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.account.logout'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between gap-3 text-[11px] hover:bg-app-accent hover:text-white`}>
                         <span>退出 LingBuilder 账号</span>
                         <span className="min-w-0 truncate opacity-50 text-[10px]">{cloudAccountSession.email}</span>
                       </button>
                     </>
                   ) : (
                     <>
-                      <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.account.login'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                      <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.account.login'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                         <span>登录 LingBuilder 账号</span>
                         <span className="opacity-50 text-[10px]">收费模块权益</span>
                       </button>
-                      <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.account.register'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                      <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.account.register'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                         <span>注册 LingBuilder 账号</span>
                         <span className="opacity-50 text-[10px]">需邮箱验证</span>
                       </button>
                     </>
                   )}
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.revealLogs'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.revealLogs'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>打开本地日志目录</span>
                     <span className="opacity-50 text-[10px]">诊断</span>
                   </button>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.exportLogs'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.exportLogs'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>导出本地日志…</span>
                     <span className="opacity-50 text-[10px]">反馈</span>
                   </button>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.deleteLogs'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.deleteLogs'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>删除本地日志</span>
                     <span className="opacity-50 text-[10px]">清理</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openFeedbackGitee'); }} className={`px-3 py-1.5 text-left flex items-center justify-between gap-2 text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openFeedbackGitee'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between gap-2 text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span className="truncate">反馈意见与提交 Bug（Gitee）</span>
                     <span className="shrink-0 opacity-50 text-[10px]">国内</span>
                   </button>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openFeedbackGitHub'); }} className={`px-3 py-1.5 text-left flex items-center justify-between gap-2 text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openFeedbackGitHub'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between gap-2 text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span className="truncate">反馈意见与提交 Bug（GitHub）</span>
                     <span className="shrink-0 opacity-50 text-[10px]">国外</span>
                   </button>
-                  <div className={`h-px my-1 ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.checkForUpdates'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <div className="h-px my-1 mx-2 bg-app-divider"></div>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.checkForUpdates'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>检查更新</span>
                     <span className="opacity-50 text-[10px]">{cloudAccountSession.pro ? '预览版' : '稳定版'}</span>
                   </button>
-                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openAbout'); }} className={`px-3 py-1.5 text-left flex items-center justify-between text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                  <button onClick={() => { setActiveDropdown(null); void executeWorkbenchCommand('workbench.action.help.openAbout'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between text-[11px] hover:bg-app-accent hover:text-white`}>
                     <span>关于 LingBuilder IDE...</span>
                     <span className="opacity-50 text-[10px]">{LINGBUILDER_DISPLAY_VERSION}</span>
                   </button>
-                </div>
-              )}
+                </GlassPopover>
             </div>
           </div>
         </div>
 
+        {/* Command & search capsule */}
+        <div className="flex min-w-0 flex-1 justify-center px-2">
+          <button
+            type="button"
+            onClick={() => void executeWorkbenchCommand('workbench.action.showCommands')}
+            onDoubleClick={event => event.stopPropagation()}
+            aria-label="搜索命令或文件"
+            title="命令面板 (Ctrl+Shift+P / F1)"
+            className="window-no-drag group hidden lg:flex h-6 w-full max-w-xs items-center justify-between gap-2 rounded-md border border-app-border/40 bg-app-surface/60 px-2.5 text-[11px] text-app-text-muted shadow-xs transition-all hover:border-app-border hover:bg-app-surface hover:text-app-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-app-accent"
+          >
+            <span className="flex min-w-0 items-center gap-1.5 truncate">
+              <Search className="h-3.5 w-3.5 shrink-0 opacity-70 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+              <span className="truncate">搜索命令或文件…</span>
+            </span>
+            <kbd className="shrink-0 rounded border border-app-border/60 bg-app-raised/80 px-1.5 py-px font-mono text-[10px] leading-4 text-app-text-secondary">Ctrl+Shift+P</kbd>
+          </button>
+        </div>
+
         {/* Right window controls */}
         <div className="window-no-drag flex items-center gap-0" onDoubleClick={e => e.stopPropagation()}>
-          <div className={`text-[10px] opacity-50 px-2 italic hidden lg:block ${isDarkMode ? 'text-[#CCCCCC]' : 'text-slate-600'}`}>
+          <div className="text-[10px] text-app-text-muted px-2 italic hidden 2xl:block">
             LingBuilder {LINGBUILDER_DISPLAY_VERSION} · 中文集成开发环境
           </div>
 
           <button 
             onClick={handleWindowMinimize}
-            className={`w-10 h-8 flex items-center justify-center transition-colors ${
-              isDarkMode 
-                ? 'hover:bg-[#434345] text-slate-300' 
-                : 'hover:bg-slate-200 text-slate-700'
-            }`}
+            className="w-11 h-9 flex items-center justify-center text-app-text-secondary transition-colors duration-150 hover:bg-app-raised hover:text-app-text-strong"
             title="最小化"
             aria-label="最小化"
           >
@@ -8169,11 +8183,7 @@ void DisplayStatus() {
 
           <button
             onClick={handleWindowToggleMaximize}
-            className={`w-10 h-8 flex items-center justify-center transition-colors ${
-              isDarkMode
-                ? 'hover:bg-[#434345] text-slate-300'
-                : 'hover:bg-slate-200 text-slate-700'
-            }`}
+            className="w-11 h-9 flex items-center justify-center text-app-text-secondary transition-colors duration-150 hover:bg-app-raised hover:text-app-text-strong"
             title={isMaximizedApp ? "还原" : "最大化"}
             aria-label={isMaximizedApp ? "还原" : "最大化"}
           >
@@ -8186,7 +8196,7 @@ void DisplayStatus() {
           
           <button 
             onClick={() => setShowCloseConfirmModal(true)}
-            className="w-11 h-8 flex items-center justify-center text-slate-400 hover:bg-rose-600 hover:text-white transition-colors"
+            className="w-12 h-9 flex items-center justify-center text-app-text-secondary transition-colors duration-150 hover:bg-rose-600 hover:text-white"
             title="关闭"
             aria-label="关闭"
           >
@@ -8198,19 +8208,15 @@ void DisplayStatus() {
       {/* Toolbar */}
       <div 
         id="ide-top-toolbar" 
-        className={`h-10 flex items-center justify-between px-3 border-b shrink-0 select-none ${
-          isDarkMode ? 'bg-[#252526] border-[#181818]' : 'bg-slate-50 border-slate-200'
-        }`}
+        className="h-10 flex items-center justify-between px-3 border-b border-app-border/60 bg-app-panel shrink-0 select-none"
       >
         <div className="min-w-0 flex-1 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* GROUP 1: 文件和编辑操作 */}
-          <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded border ${
-            isDarkMode ? 'bg-[#1e1e1f] border-[#2d2d30]' : 'bg-white border-slate-200 shadow-sm'
-          }`}>
+          <div className="flex items-center gap-0.5 px-0.5 py-0.5">
             <button
               onClick={() => handleToolbarAction('new')}
               className={`p-1 rounded cursor-pointer transition-all active:scale-95 ${
-                isDarkMode ? 'text-slate-400 hover:text-white hover:bg-[#2d2d30]' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               }`}
               title="新建 (创建一个新的 LingBuilder 项目、窗口或设计文件)"
             >
@@ -8219,7 +8225,7 @@ void DisplayStatus() {
             <button
               onClick={() => void handleToolbarAction('open')}
               className={`p-1 rounded cursor-pointer transition-all active:scale-95 ${
-                isDarkMode ? 'text-slate-400 hover:text-white hover:bg-[#2d2d30]' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               }`}
               title="打开 (打开已有项目或设计文件)"
             >
@@ -8229,14 +8235,14 @@ void DisplayStatus() {
               onClick={() => void handleToolbarAction('save')}
               disabled={isSaving || isBuilding}
               className={`p-1 rounded cursor-pointer transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
-                isDarkMode ? 'text-slate-400 hover:text-white hover:bg-[#2d2d30]' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               }`}
               title={isSaving ? '正在保存当前项目' : '保存 (保存当前项目、窗口设计、代码或配置修改)'}
             >
               <Save className="w-4 h-4 text-emerald-500" />
             </button>
             
-            <div className={`w-px h-3.5 mx-1 ${isDarkMode ? 'bg-[#3d3d42]' : 'bg-slate-200'}`}></div>
+            <div className="w-px h-4 mx-1 bg-app-divider"></div>
 
             <button
               type="button"
@@ -8244,7 +8250,7 @@ void DisplayStatus() {
               disabled={undoDisabled}
               aria-label={undoTitle}
               className={`p-1 rounded cursor-pointer transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
-                isDarkMode ? 'text-slate-400 hover:text-white hover:bg-[#2d2d30]' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               }`}
               title={undoTitle}
             >
@@ -8256,19 +8262,19 @@ void DisplayStatus() {
               disabled={redoDisabled}
               aria-label={redoTitle}
               className={`p-1 rounded cursor-pointer transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
-                isDarkMode ? 'text-slate-400 hover:text-white hover:bg-[#2d2d30]' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               }`}
               title={redoTitle}
             >
               <Redo2 className="w-4 h-4 text-slate-400" />
             </button>
             
-            <div className={`w-px h-3.5 mx-1 ${isDarkMode ? 'bg-[#3d3d42]' : 'bg-slate-200'}`}></div>
+            <div className="w-px h-4 mx-1 bg-app-divider"></div>
 
             <button
               onClick={() => handleToolbarAction('copy')}
               className={`p-1 rounded cursor-pointer transition-all active:scale-95 ${
-                isDarkMode ? 'text-slate-400 hover:text-white hover:bg-[#2d2d30]' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               }`}
               title="复制 (复制当前选中的组件、文本或设计器对象)"
             >
@@ -8277,7 +8283,7 @@ void DisplayStatus() {
             <button
               onClick={() => handleToolbarAction('paste')}
               className={`p-1 rounded cursor-pointer transition-all active:scale-95 ${
-                isDarkMode ? 'text-slate-400 hover:text-white hover:bg-[#2d2d30]' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               }`}
               title="粘贴 (将剪贴板中的组件、文本或对象粘贴到当前设计器/编辑器)"
             >
@@ -8285,19 +8291,17 @@ void DisplayStatus() {
             </button>
           </div>
 
-          <div className={`w-px h-5 mx-1 ${isDarkMode ? 'bg-[#3d3d42]' : 'bg-slate-300'}`}></div>
+          <div className="w-px h-5 mx-1.5 bg-app-divider"></div>
 
           {/* GROUP 2: 代码生成、运行和环境检测。设计器控件从设计器内的工具箱添加。 */}
-          <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded border ${
-            isDarkMode ? 'bg-[#1e1e1f] border-[#2d2d30]' : 'bg-white border-slate-200 shadow-sm'
-          }`}>
+          <div className="flex items-center gap-0.5 px-0.5 py-0.5">
             {!activeProjectIsDllOutput && (
               <button
                 id="btn-build-current-project"
                 onClick={() => { void handleCurrentProjectBuildCommand('build'); }}
                 disabled={isBuilding}
-                className={`flex items-center gap-1 px-1.5 py-1 rounded transition-all active:scale-95 whitespace-nowrap ${
-                  isDarkMode ? 'text-slate-200 hover:bg-[#2d2d30]' : 'text-slate-700 hover:bg-slate-100'
+                className={`flex items-center gap-1 px-2 py-1 rounded-md transition-all active:scale-95 whitespace-nowrap ${
+                  'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
                 } ${isBuilding ? 'opacity-50 cursor-wait' : 'cursor-pointer'}`}
                 title="编译当前项目 (只编译当前激活项目及其引用依赖，不运行；编译并运行请点「运行」/F5)"
               >
@@ -8310,8 +8314,8 @@ void DisplayStatus() {
                 id="btn-generate-dll"
                 onClick={() => { void handleGenerateDllOutput(); }}
                 disabled={isBuilding}
-                className={`flex items-center gap-1 px-1.5 py-1 rounded transition-all active:scale-95 whitespace-nowrap ${
-                  isDarkMode ? 'text-slate-200 hover:bg-[#2d2d30]' : 'text-slate-700 hover:bg-slate-100'
+                className={`flex items-center gap-1 px-2 py-1 rounded-md transition-all active:scale-95 whitespace-nowrap ${
+                  'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
                 } ${isBuilding ? 'opacity-50 cursor-wait' : 'cursor-pointer'}`}
                 title="生成动态库 (编译当前 DLL 项目产出 .dll 与导入库 .lib，不运行；快捷方式：生成菜单 → 生成解决方案)"
               >
@@ -8323,21 +8327,26 @@ void DisplayStatus() {
               id="btn-run-f5"
               onClick={handleRunBuild}
               disabled={isBuilding || activeProjectIsDllOutput}
-              className={`flex items-center gap-1 px-1.5 py-1 rounded transition-all active:scale-95 whitespace-nowrap ${
-                isDarkMode ? 'text-slate-200 hover:bg-[#2d2d30]' : 'text-slate-700 hover:bg-slate-100'
-              } ${isBuilding || activeProjectIsDllOutput ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+              aria-busy={isBuilding}
+              className={`relative mx-1 flex items-center gap-1.5 overflow-hidden rounded-md px-3 py-1 font-semibold whitespace-nowrap text-white transition-all duration-200 active:scale-95 bg-emerald-600 shadow-[0_0_0_1px_rgba(16,185,129,0.45),0_2px_10px_-2px_rgba(16,185,129,0.55)] hover:bg-emerald-500 hover:shadow-[0_0_0_1px_rgba(52,211,153,0.6),0_4px_14px_-2px_rgba(16,185,129,0.7)] ${
+                isBuilding
+                  ? 'lb-shimmer-bar animate-pulse cursor-wait'
+                  : activeProjectIsDllOutput
+                    ? 'opacity-40 grayscale shadow-none cursor-not-allowed'
+                    : 'cursor-pointer'
+              }`}
               title={activeProjectIsDllOutput
                 ? "运行 F5 已禁用：动态库（DLL）项目没有运行入口。请点击旁边的「生成动态库」按钮（锤子图标）一键编译 DLL 产物"
                 : "运行 F5 (编译并运行当前项目，快捷键是 F5)"}
             >
-              <span className="text-[11px]">运行</span>
-              <Play className="w-4 h-4 shrink-0 fill-emerald-500/10 text-emerald-500" />
+              <span className="relative text-[11px]">运行</span>
+              <Play className="relative w-3.5 h-3.5 shrink-0 fill-white text-white" />
             </button>
             <button
               id="btn-stop-debugging"
               onClick={handleStopBuild}
-              className={`flex items-center gap-1 px-1.5 py-1 rounded cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
-                isDarkMode ? 'text-slate-200 hover:bg-[#2d2d30]' : 'text-slate-700 hover:bg-slate-100'
+              className={`flex items-center gap-1 px-2 py-1 rounded-md cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               }`}
               title="停止 (Shift+F5)&#10;取消在途生成请求并终止所有受控运行进程"
             >
@@ -8350,8 +8359,8 @@ void DisplayStatus() {
                 void handleRunBuild();
               }}
               disabled={isBuilding || activeProjectIsDllOutput}
-              className={`flex items-center gap-1 px-1.5 py-1 rounded transition-all active:scale-95 whitespace-nowrap ${
-                isDarkMode ? 'text-slate-200 hover:bg-[#2d2d30]' : 'text-slate-700 hover:bg-slate-100'
+              className={`flex items-center gap-1 px-2 py-1 rounded-md transition-all active:scale-95 whitespace-nowrap ${
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               } ${isBuilding || activeProjectIsDllOutput ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
               title={activeProjectIsDllOutput
                 ? "重新运行已禁用：动态库（DLL）项目没有运行入口。请使用「生成动态库」按钮编译 DLL 产物"
@@ -8364,8 +8373,8 @@ void DisplayStatus() {
               id="btn-export-installer"
               onClick={() => { void executeWorkbenchCommand('workbench.action.project.exportInstaller', activeProjectId); }}
               disabled={isSaving || isBuilding || activeProjectIsDllOutput}
-              className={`flex items-center gap-1 px-1.5 py-1 rounded transition-all active:scale-95 whitespace-nowrap ${
-                isDarkMode ? 'text-slate-200 hover:bg-[#2d2d30]' : 'text-slate-700 hover:bg-slate-100'
+              className={`flex items-center gap-1 px-2 py-1 rounded-md transition-all active:scale-95 whitespace-nowrap ${
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               } ${isSaving || isBuilding || activeProjectIsDllOutput ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
               title={activeProjectIsDllOutput
                 ? "一键导出安装包已禁用：动态库（DLL）项目没有可安装的 exe 产物"
@@ -8376,8 +8385,8 @@ void DisplayStatus() {
             </button>
             <button
               onClick={handleEnvCheck}
-              className={`flex items-center gap-1 px-1.5 py-1 rounded cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
-                isDarkMode ? 'text-slate-200 hover:bg-[#2d2d30]' : 'text-slate-700 hover:bg-slate-100'
+              className={`flex items-center gap-1 px-2 py-1 rounded-md cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
+                'text-app-text-secondary hover:text-app-text-strong hover:bg-app-raised'
               }`}
               title="环境检查 (检测 Node.js、MSVC、Windows SDK、CMake、g++、clang++、WebView2 与 Windows 平台)"
             >
@@ -8393,8 +8402,8 @@ void DisplayStatus() {
           {/* Editor group layout controls live in the global toolbar to avoid consuming an editor row. */}
           <div
             data-testid="editor-layout-toolbar"
-            className={`flex items-center rounded p-0.5 border ${
-              isDarkMode ? 'bg-[#37373D] border-[#181818]' : 'bg-white border-slate-200 shadow-sm'
+            className={`flex items-center rounded-md p-0.5 border ${
+              'bg-app-surface/60 border-app-border/50'
             }`}
           >
             <button
@@ -8404,8 +8413,8 @@ void DisplayStatus() {
               aria-pressed={editorGroupLayout.groups.length > 1 && editorGroupLayout.orientation === 'horizontal'}
               className={`p-1 rounded cursor-pointer transition-colors ${
                 editorGroupLayout.groups.length > 1 && editorGroupLayout.orientation === 'horizontal'
-                  ? isDarkMode ? 'bg-[#1E1E1E] text-sky-300' : 'bg-sky-100 text-sky-800'
-                  : isDarkMode ? 'text-slate-300 hover:bg-[#1E1E1E] hover:text-white' : 'text-slate-700 hover:bg-slate-100'
+                  ? 'bg-app-accent-soft text-app-accent'
+                  : isDarkMode ? 'text-slate-300 hover:bg-app-raised hover:text-white' : 'text-slate-700 hover:bg-slate-100'
               }`}
               title="左右拆分编辑区"
             >
@@ -8418,8 +8427,8 @@ void DisplayStatus() {
               aria-pressed={editorGroupLayout.groups.length > 1 && editorGroupLayout.orientation === 'vertical'}
               className={`p-1 rounded cursor-pointer transition-colors ${
                 editorGroupLayout.groups.length > 1 && editorGroupLayout.orientation === 'vertical'
-                  ? isDarkMode ? 'bg-[#1E1E1E] text-sky-300' : 'bg-sky-100 text-sky-800'
-                  : isDarkMode ? 'text-slate-300 hover:bg-[#1E1E1E] hover:text-white' : 'text-slate-700 hover:bg-slate-100'
+                  ? 'bg-app-accent-soft text-app-accent'
+                  : isDarkMode ? 'text-slate-300 hover:bg-app-raised hover:text-white' : 'text-slate-700 hover:bg-slate-100'
               }`}
               title="上下拆分编辑区"
             >
@@ -8431,7 +8440,7 @@ void DisplayStatus() {
                 onClick={() => void executeWorkbenchCommand('workbench.action.editor.moveToSecondGroup')}
                 aria-label="将当前标签移到第二编辑组"
                 className={`p-1 rounded cursor-pointer transition-colors ${
-                  isDarkMode ? 'text-violet-300 hover:bg-[#1E1E1E] hover:text-white' : 'text-violet-700 hover:bg-slate-100'
+                  isDarkMode ? 'text-violet-300 hover:bg-app-raised hover:text-white' : 'text-violet-700 hover:bg-slate-100'
                 }`}
                 title="将当前标签移到第二编辑组"
               >
@@ -8446,8 +8455,8 @@ void DisplayStatus() {
               aria-pressed={editorGroupLayout.groups.length === 1}
               className={`p-1 rounded transition-colors disabled:cursor-default ${
                 editorGroupLayout.groups.length === 1
-                  ? isDarkMode ? 'bg-[#1E1E1E] text-emerald-300' : 'bg-emerald-100 text-emerald-800'
-                  : isDarkMode ? 'text-emerald-300 hover:bg-[#1E1E1E] hover:text-white' : 'text-emerald-700 hover:bg-slate-100'
+                  ? 'bg-emerald-500/15 text-emerald-400'
+                  : isDarkMode ? 'text-emerald-300 hover:bg-app-raised hover:text-white' : 'text-emerald-700 hover:bg-slate-100'
               }`}
               title={editorGroupLayout.groups.length === 1 ? '当前已是单编辑区' : '恢复为单编辑区'}
             >
@@ -8456,8 +8465,8 @@ void DisplayStatus() {
           </div>
 
           {/* Command and settings entry points remain visible when the desktop menu is collapsed. */}
-          <div className={`flex items-center rounded p-0.5 border ${
-            isDarkMode ? 'bg-[#37373D] border-[#181818]' : 'bg-white border-slate-200 shadow-sm'
+          <div className={`flex items-center rounded-md p-0.5 border ${
+            'bg-app-surface/60 border-app-border/50'
           }`}>
             <button
               onClick={() => void handleStartNativeDebug()}
@@ -8479,7 +8488,7 @@ void DisplayStatus() {
               onClick={() => void executeWorkbenchCommand('workbench.action.findInFiles')}
               disabled={isSaving || isBuilding}
               aria-label="在文件中查找"
-              className={`p-1 rounded cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-45 ${isDarkMode ? 'text-amber-400 hover:bg-[#1E1E1E] hover:text-white' : 'text-amber-700 hover:bg-slate-100'}`}
+              className={`p-1 rounded cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-45 ${isDarkMode ? 'text-amber-400 hover:bg-app-raised hover:text-white' : 'text-amber-700 hover:bg-slate-100'}`}
               title="在文件中查找 (Ctrl+Shift+F)"
             >
               <Search className="w-3.5 h-3.5" aria-hidden="true" />
@@ -8488,7 +8497,7 @@ void DisplayStatus() {
               type="button"
               onClick={() => void executeWorkbenchCommand('workbench.action.showCommands')}
               aria-label="打开命令面板"
-              className={`p-1 rounded cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${isDarkMode ? 'text-sky-400 hover:bg-[#1E1E1E] hover:text-white' : 'text-sky-700 hover:bg-slate-100'}`}
+              className={`p-1 rounded cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${isDarkMode ? 'text-sky-400 hover:bg-app-raised hover:text-white' : 'text-sky-700 hover:bg-slate-100'}`}
               title="命令面板 (Ctrl+Shift+P / F1)"
             >
               <CommandIcon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -8497,7 +8506,7 @@ void DisplayStatus() {
               type="button"
               onClick={() => void executeWorkbenchCommand('workbench.action.openSettings')}
               aria-label="打开设置"
-              className={`p-1 rounded cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${isDarkMode ? 'text-slate-300 hover:bg-[#1E1E1E] hover:text-white' : 'text-slate-700 hover:bg-slate-100'}`}
+              className={`p-1 rounded cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${isDarkMode ? 'text-slate-300 hover:bg-app-raised hover:text-white' : 'text-slate-700 hover:bg-slate-100'}`}
               title="设置 (Ctrl+,)"
             >
               <SettingsIcon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -8505,8 +8514,8 @@ void DisplayStatus() {
           </div>
 
           {/* Panels Toggles */}
-          <div className={`flex items-center rounded p-0.5 border ${
-            isDarkMode ? 'bg-[#37373D] border-[#181818]' : 'bg-white border-slate-200 shadow-sm'
+          <div className={`flex items-center rounded-md p-0.5 border ${
+            'bg-app-surface/60 border-app-border/50'
           }`}>
             <button
               onClick={() => void executeWorkbenchCommand('workbench.action.toggleSidebar')}
@@ -9257,7 +9266,7 @@ void DisplayStatus() {
                   <HelpCircle className="w-5 h-5 text-amber-500" />
                 </div>
                 <div className="space-y-1">
-                  <h4 className="text-xs font-bold text-app-text-strong">确定要关闭 C++ LocMaster吗？</h4>
+                  <h4 className="text-xs font-bold text-app-text-strong">确定要关闭 LingBuilder 吗？</h4>
                   <p className="text-[10.5px] text-app-text-secondary leading-relaxed">
                     退出后，内存中临时加载的 C++ 编译进程缓冲区和一键智能分析沙盒将被释放销毁。
                   </p>
@@ -9299,12 +9308,42 @@ void DisplayStatus() {
       )}
 
       {/* Status Bar */}
-      <div data-workbench-statusbar className="h-7 bg-[#007ACC] text-white flex items-center px-3 justify-between gap-3 text-[12px] shrink-0 select-none font-sans overflow-x-auto">
+      <div
+        data-workbench-statusbar
+        data-statusbar-tone={isNativeDebugging ? 'debugging' : isBuilding ? 'building' : 'idle'}
+        className={`relative h-7 flex items-center px-3 justify-between gap-3 text-[12px] shrink-0 select-none font-sans overflow-x-auto border-t transition-colors duration-300 ${
+          isNativeDebugging
+            ? `bg-amber-500/15 border-amber-500/40 ${isDarkMode ? 'text-amber-200' : 'text-amber-800'}`
+            : 'bg-app-panel border-app-border/60 text-app-text-secondary'
+        }`}
+      >
+        {isBuilding && <div aria-hidden="true" className="lb-shimmer-bar pointer-events-none absolute inset-x-0 top-0 h-0.5" />}
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex items-center gap-1.5 font-medium">
-            <span className="w-2 h-2 rounded-full bg-white opacity-80"></span>
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className={`absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping [animation-duration:2.4s] ${statusDotClassName}`}></span>
+              <span className={`relative inline-flex h-2 w-2 rounded-full ${statusDotClassName}`}></span>
+            </span>
             <span>{projectFilesReady ? '已就绪' : projectFilesLoading ? '载入项目文件' : '项目文件不可用'}</span>
+            {isNativeDebugging && <span className="rounded-full bg-amber-500/20 px-1.5 text-[10px] font-semibold leading-4 ring-1 ring-amber-500/40">调试中</span>}
+            {isBuilding && <span className="rounded-full bg-app-accent-soft px-1.5 text-[10px] font-semibold leading-4 text-app-accent ring-1 ring-app-accent/40">构建中</span>}
           </div>
+          {(statusErrorCount > 0 || statusWarningCount > 0) && (
+            <button
+              type="button"
+              onClick={() => { commitPanelVisible(true); setActiveTabInBottom('problems'); }}
+              aria-label={`问题：${statusErrorCount} 个错误，${statusWarningCount} 个警告，点击打开问题列表`}
+              title="打开问题列表"
+              className="flex shrink-0 items-center gap-2 rounded-full border border-app-border/60 bg-app-surface/70 px-2 py-px text-[11px] transition-colors hover:border-app-border hover:bg-app-raised"
+            >
+              <span className={`flex items-center gap-1 ${statusErrorCount > 0 ? 'text-rose-400' : 'opacity-50'}`}>
+                <AlertCircle className="h-3 w-3" aria-hidden="true" />{statusErrorCount}
+              </span>
+              <span className={`flex items-center gap-1 ${statusWarningCount > 0 ? 'text-amber-400' : 'opacity-50'}`}>
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />{statusWarningCount}
+              </span>
+            </button>
+          )}
           <TextFileStatusControls
             format={getTextFileFormat(activeFile)}
             fileName={activeFile.name}
@@ -9314,12 +9353,12 @@ void DisplayStatus() {
             onEncodingChange={encoding => updateActiveTextFileFormat({ encoding })}
             onEolChange={eol => updateActiveTextFileFormat({ eol })}
           />
-          <div className="hidden sm:flex items-center gap-1 text-slate-100">
+          <div className="hidden sm:flex items-center gap-1">
             <span>构建:</span>
-            <select aria-label="构建模式" value={buildConfiguration.mode} onChange={event => void updateBuildConfiguration({ mode: event.target.value as BuildMode })} className="bg-[#0069a8] rounded px-1 py-0.5">
+            <select aria-label="构建模式" value={buildConfiguration.mode} onChange={event => void updateBuildConfiguration({ mode: event.target.value as BuildMode })} className="cursor-pointer rounded-md border border-app-border/60 bg-app-surface px-1.5 py-px text-[11px] text-app-text outline-none transition-colors hover:border-app-border focus-visible:ring-1 focus-visible:ring-app-accent">
               <option>Debug</option><option>Release</option>
             </select>
-            <select aria-label="构建架构" value={buildConfiguration.architecture} onChange={event => void updateBuildConfiguration({ architecture: event.target.value as BuildArchitecture })} className="bg-[#0069a8] rounded px-1 py-0.5">
+            <select aria-label="构建架构" value={buildConfiguration.architecture} onChange={event => void updateBuildConfiguration({ architecture: event.target.value as BuildArchitecture })} className="cursor-pointer rounded-md border border-app-border/60 bg-app-surface px-1.5 py-px text-[11px] text-app-text outline-none transition-colors hover:border-app-border focus-visible:ring-1 focus-visible:ring-app-accent">
               <option>Win32</option><option>x64</option>
             </select>
           </div>
@@ -9327,7 +9366,7 @@ void DisplayStatus() {
             type="button"
             title={clangdStatus.message}
             onClick={() => { void fetch(clangdStatus.state === 'ready' ? '/api/lsp/stop' : '/api/lsp/start', { method: 'POST' }); }}
-            className="hidden md:block rounded px-2 py-0.5 hover:bg-white/15"
+            className="hidden md:block rounded px-2 py-0.5 hover:bg-app-raised"
           >clangd: {clangdStatus.state === 'ready' ? '已就绪' : clangdStatus.state === 'unavailable' ? '本地降级' : clangdStatus.state === 'restarting' ? '重启中' : '未启动'}</button>
           {taskSnapshots.find(task => task.state === 'running' || task.state === 'queued') && (() => {
             const task = taskSnapshots.find(candidate => candidate.state === 'running' || candidate.state === 'queued')!;
@@ -9335,11 +9374,11 @@ void DisplayStatus() {
               type="button"
               title="点击取消当前任务"
               onClick={() => { void fetch(`/api/tasks/${encodeURIComponent(task.id)}/cancel`, { method: 'POST' }); commitPanelVisible(true); setActiveTabInBottom('output'); }}
-              className="rounded px-2 py-0.5 hover:bg-white/15"
+              className="rounded px-2 py-0.5 hover:bg-app-raised"
             >{task.state === 'queued' ? '排队' : `${task.progress}%`} · {task.title} ×</button>;
           })()}
         </div>
-        <div className="flex shrink-0 items-center gap-4 whitespace-nowrap text-slate-100">
+        <div className="flex shrink-0 items-center gap-4 whitespace-nowrap">
           <EditorPositionStatus state={editorState} />
           <div className="shrink-0">
             {editorExperienceMode === 'beginner'
@@ -9354,16 +9393,16 @@ void DisplayStatus() {
               type="button"
               title="反馈意见与提交 Bug"
               onClick={() => setShowFeedbackChannelMenu(value => !value)}
-              className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${showFeedbackChannelMenu ? 'bg-[#1f8ad2]' : 'hover:bg-[#1f8ad2]'}`}
+              className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${showFeedbackChannelMenu ? 'bg-app-raised' : 'hover:bg-app-raised'}`}
             >反馈支持</button>
             {showFeedbackChannelMenu && (
-              <div className={`fixed bottom-9 right-2 w-64 shadow-2xl border rounded-md py-1 flex flex-col z-[120] ${isDarkMode ? 'bg-[#252526] border-[#3c3c3c] text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
+              <div className="fixed bottom-9 right-2 w-64 shadow-2xl border border-app-glass-border bg-app-overlay/95 text-app-text backdrop-blur-md rounded-lg py-1 flex flex-col z-[120]">
                 <div className="px-3 py-1 text-[10px] opacity-50">选择反馈渠道</div>
-                <button onClick={() => { setShowFeedbackChannelMenu(false); void executeWorkbenchCommand('workbench.action.help.openFeedbackGitee'); }} className={`px-3 py-1.5 text-left flex items-center justify-between gap-2 text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                <button onClick={() => { setShowFeedbackChannelMenu(false); void executeWorkbenchCommand('workbench.action.help.openFeedbackGitee'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between gap-2 text-[11px] hover:bg-app-accent hover:text-white`}>
                   <span>反馈意见与提交 Bug（Gitee）</span>
                   <span className="shrink-0 opacity-50 text-[10px]">国内</span>
                 </button>
-                <button onClick={() => { setShowFeedbackChannelMenu(false); void executeWorkbenchCommand('workbench.action.help.openFeedbackGitHub'); }} className={`px-3 py-1.5 text-left flex items-center justify-between gap-2 text-[11px] ${isDarkMode ? 'hover:bg-[#007acc] hover:text-white' : 'hover:bg-[#007acc] hover:text-white'}`}>
+                <button onClick={() => { setShowFeedbackChannelMenu(false); void executeWorkbenchCommand('workbench.action.help.openFeedbackGitHub'); }} className={`mx-1 rounded-md px-2.5 py-1.5 text-left transition-colors flex items-center justify-between gap-2 text-[11px] hover:bg-app-accent hover:text-white`}>
                   <span>反馈意见与提交 Bug（GitHub）</span>
                   <span className="shrink-0 opacity-50 text-[10px]">国外</span>
                 </button>
@@ -9384,6 +9423,7 @@ void DisplayStatus() {
 
       <ToastHost />
     </div>
+  </MotionConfig>
   );
 }
 

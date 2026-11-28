@@ -29,10 +29,10 @@ export default function ProTitleBarBadge({ onOpen, isDarkMode }: { onOpen: () =>
       title={perpetual
         ? 'Pro 会员 · 永久买断\n生效期内可使用全部收费模块，点击查看账号与权益'
         : `Pro 会员 · ${expiry}到期\n生效期内可使用全部收费模块，点击查看账号与权益`}
-      className={`window-no-drag flex shrink-0 items-center gap-1 rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 ring-1 transition-colors ${
+      className={`window-no-drag flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4 border transition-all duration-150 backdrop-blur-sm ${
         isDarkMode
-          ? 'bg-amber-400/15 text-amber-300 ring-amber-400/40 hover:bg-amber-400/30'
-          : 'bg-amber-500/15 text-amber-600 ring-amber-500/40 hover:bg-amber-500/30'
+          ? 'bg-amber-400/10 text-amber-300 border-amber-400/30 hover:bg-amber-400/20 hover:border-amber-400/60 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
+          : 'bg-amber-500/10 text-amber-700 border-amber-500/30 hover:bg-amber-500/20 hover:border-amber-500/60 shadow-[0_0_8px_rgba(245,158,11,0.15)]'
       }`}
     >
       <Crown className="h-3 w-3" aria-hidden="true" />
