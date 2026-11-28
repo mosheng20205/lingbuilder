@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { SPRING_TOAST } from './ui/motionPresets';
@@ -45,7 +45,13 @@ const KIND_META: Record<ToastEntry['kind'], { icon: typeof Info; accent: string;
  */
 export default function ToastHost() {
   const toasts = useSyncExternalStore(subscribeToasts, getToasts, getToasts);
-  if (toasts.length === 0) return null;
+  const [keepMounted, setKeepMounted] = useState(false);
+
+  useEffect(() => {
+    if (toasts.length > 0) setKeepMounted(true);
+  }, [toasts.length]);
+
+  if (toasts.length === 0 && !keepMounted) return null;
 
   return (
     <div
@@ -53,7 +59,12 @@ export default function ToastHost() {
       className="pointer-events-none fixed right-3 top-9 z-[20000] flex w-[min(360px,calc(100vw-24px))] flex-col gap-2.5"
       data-workbench-toast-host
     >
-      <AnimatePresence mode="popLayout">
+      <AnimatePresence
+        mode="popLayout"
+        onExitComplete={() => {
+          if (getToasts().length === 0) setKeepMounted(false);
+        }}
+      >
         {toasts.map(toast => {
           const meta = KIND_META[toast.kind];
           const Icon = meta.icon;

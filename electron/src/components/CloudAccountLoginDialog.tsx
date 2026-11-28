@@ -70,8 +70,6 @@ export default function CloudAccountLoginDialog({
     return () => window.cancelAnimationFrame(frame);
   }, [open, initialMode]);
 
-  if (!open) return null;
-
   const switchMode = (next: DialogMode) => {
     setMode(next);
     setError('');
@@ -233,12 +231,7 @@ export default function CloudAccountLoginDialog({
         isDarkMode ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200' : 'border-slate-200 bg-white text-slate-800'
       }`}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="cloud-account-login-dialog-title"
-        onKeyDown={handleKeyDown}
-      >
+      <div onKeyDown={handleKeyDown}>
         <div className={`border-b px-4 py-3 ${isDarkMode ? 'border-[#35353c]' : 'border-slate-200'}`}>
           <div className="flex items-start justify-between gap-2">
             <h2 id="cloud-account-login-dialog-title" className="text-sm font-semibold">{heading}</h2>

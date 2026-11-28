@@ -44,8 +44,6 @@ export default function CreateModuleDialog({ open, isDarkMode, onClose }: Create
     setSubmitting(false);
   }, [open]);
 
-  if (!open) return null;
-
   const panelClass = isDarkMode
     ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200'
     : 'border-slate-200 bg-white text-slate-800';
@@ -112,9 +110,6 @@ export default function CreateModuleDialog({ open, isDarkMode, onClose }: Create
       className={`flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col font-sans ${panelClass}`}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="create-module-dialog-title"
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         onKeyDown={event => {
           if (event.key === 'Escape' && !submitting) onClose();

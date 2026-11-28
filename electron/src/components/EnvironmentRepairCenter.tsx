@@ -144,8 +144,6 @@ export default function EnvironmentRepairCenter({
     ?? Boolean(msvc?.available && windowsSdk?.available);
   const alternativeCompilerAvailable = Boolean(gpp?.available || clangpp?.available);
 
-  if (!open) return null;
-
   const startRepair = async (target: EnvironmentRepairTarget) => {
     setError('');
     setConfirmTarget(null);
@@ -180,10 +178,8 @@ export default function EnvironmentRepairCenter({
       zIndex={10000}
       className={`flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden ${surface}`}
     >
+      {/* role="dialog" 与 aria-modal="true" 由 ModalShell 统一承载 */}
       <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         onKeyDown={event => {
           if (event.key === 'Escape') onClose();

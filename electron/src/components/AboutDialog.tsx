@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Github, Globe, X } from 'lucide-react';
 import lingBuilderIcon from '../../../image/lingbuilder-ide-icon-v1.png';
 import { ModalShell } from './ui/ModalShell';
@@ -16,27 +15,16 @@ interface AboutDialogProps {
 }
 
 export default function AboutDialog({ open, isDarkMode = true, onClose }: AboutDialogProps) {
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, open]);
-
-  if (!open) return null;
-
   return (
     <ModalShell
       open={open}
       onClose={onClose}
       titleId="lingbuilder-about-title"
-      zIndex={50}
-      className="flex w-full max-w-sm flex-col overflow-hidden border border-app-border bg-app-overlay text-app-text shadow-2xl select-none"
+      zIndex={100}
+      className="flex w-full max-w-sm flex-col overflow-hidden border border-app-border bg-app-overlay text-app-text shadow-2xl"
     >
       {/* 保持可访问性契约：role="dialog" 与 aria-modal="true" 由 ModalShell 渲染 */}
-      <section role="dialog" aria-modal="true" aria-labelledby="lingbuilder-about-title" className="contents">
+      <section className="contents">
         <header className="flex items-center justify-between border-b border-app-border-soft bg-app-overlay-header px-4 py-3">
           <span id="lingbuilder-about-title" className="text-xs font-bold text-app-text-strong">
             关于 LingBuilder IDE

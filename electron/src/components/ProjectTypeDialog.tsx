@@ -86,8 +86,6 @@ export default function ProjectTypeDialog({
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
 
-  if (!open) return null;
-
   return (
     <ModalShell
       open={open}

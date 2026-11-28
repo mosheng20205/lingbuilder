@@ -12731,7 +12731,7 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
                 {isActive && (
                   <motion.div
                     layoutId="active-editor-tab-indicator"
-                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-app-accent shadow-[0_0_8px_rgba(37,137,255,0.6)]"
+                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-app-accent shadow-[0_0_12px_var(--color-app-accent-glow)]"
                     transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                   />
                 )}
@@ -12862,9 +12862,7 @@ const DiffViewer = React.forwardRef<DiffViewerHandle, DiffViewerProps>(function 
           {viewMode === 'chinese' ? (
           // ================= CHINESE SOURCE EDITOR =================
           <div className="flex-1 flex flex-col min-w-0">
-            <div className={`h-9 px-3 flex items-center justify-between gap-3 border-b shrink-0 ${
-              isDarkMode ? 'bg-[#19191f] border-[#2d2d34]' : 'bg-white border-slate-200'
-            }`}>
+            <div className="h-9 px-3 flex items-center justify-between gap-3 border-b shrink-0 bg-app-panel border-app-border-soft">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)] shrink-0"></span>
                 <span className={`${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'} text-[11px] font-semibold whitespace-nowrap`}>

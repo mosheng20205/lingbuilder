@@ -46,11 +46,15 @@ interface UpdateDialogProps {
   onClose: () => void;
 }
 
-export default function UpdateDialog({ open, info, currentVersionLabel, isDarkMode, onSkipVersion, feedbackUrl, onClose }: UpdateDialogProps) {
+export default function UpdateDialog({ open, info: infoProp, currentVersionLabel, isDarkMode, onSkipVersion, feedbackUrl, onClose }: UpdateDialogProps) {
   const titleId = useId();
   const [progress, setProgress] = useState<UpdateProgressSnapshot | null>(null);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
+  const lastInfoRef = useRef<UpdateDialogInfo | null>(null);
+  if (infoProp) lastInfoRef.current = infoProp;
+  const info = infoProp ?? lastInfoRef.current;
+  const isModalOpen = open && Boolean(infoProp);
   const sawActiveDownloadRef = useRef(false);
   const wasDownloadingRef = useRef(false);
   const autoInstallFiredRef = useRef(false);
@@ -104,15 +108,17 @@ export default function UpdateDialog({ open, info, currentVersionLabel, isDarkMo
     void installUpdate();
   }, [open, progress?.state]);
 
-  if (!open || !info) return null;
-
-  const inAppAvailable = Boolean(info.downloadUrl && info.sha256) || progress?.state === 'ready';
-  const phase = info.status === 'update' && progress && progress.state !== 'idle' ? progress.state : info.status;
   const surface = isDarkMode ? 'border-[#3b3b43] bg-[#1e1e24] text-slate-200' : 'border-slate-200 bg-white text-slate-800';
   const muted = isDarkMode ? 'text-slate-400' : 'text-slate-500';
   const primaryButton = 'min-h-8 rounded bg-[#4f46e5] px-3 text-xs font-semibold text-white hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50';
   const secondaryButton = 'min-h-8 rounded border border-current/20 px-3 text-xs hover:bg-slate-500/10 disabled:cursor-not-allowed disabled:opacity-40';
-  const openOfficialSite = () => window.open(info.websiteUrl || OFFICIAL_SITE_URL, '_blank', 'noopener,noreferrer');
+
+  const inAppAvailable = Boolean(info?.downloadUrl && info?.sha256) || progress?.state === 'ready';
+  const phase = info && info.status === 'update' && progress && progress.state !== 'idle' ? progress.state : (info?.status ?? 'error');
+  const openOfficialSite = () => {
+    if (!info) return;
+    window.open(info.websiteUrl || OFFICIAL_SITE_URL, '_blank', 'noopener,noreferrer');
+  };
   const startDownload = async (): Promise<void> => {
     setNotice('');
     setActionError('');
@@ -124,10 +130,10 @@ export default function UpdateDialog({ open, info, currentVersionLabel, isDarkMo
   const cancelDownload = async (): Promise<void> => {
     await window.lingBuilder?.updates?.cancel?.().catch(() => undefined);
   };
-  const versionLabel = info.latestVersion ? `v${info.latestVersion}` : '';
+  const versionLabel = info?.latestVersion ? `v${info.latestVersion}` : '';
   const percent = progress?.totalBytes ? Math.min(100, Math.round(progress.downloadedBytes / progress.totalBytes * 100)) : null;
   // 预览渠道文案突出「抢先体验」，并明确预览版的稳定性预期；稳定渠道维持原有提示。
-  const isPreview = info.channel === 'preview';
+  const isPreview = info?.channel === 'preview';
 
   const title = phase === 'checking' ? '正在检查更新…'
     : phase === 'latest' ? '已是最新版本'
@@ -141,13 +147,15 @@ export default function UpdateDialog({ open, info, currentVersionLabel, isDarkMo
 
   return (
     <ModalShell
-      open={open}
+      open={isModalOpen}
       onClose={onClose}
       titleId={titleId}
       zIndex={70}
       className={`w-[26rem] max-w-full p-5 shadow-2xl ${surface}`}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      {/* role="dialog" 与 aria-modal="true" 由 ModalShell 统一承载 */}
+      {info && (
+      <div>
         <h2 id={titleId} className="text-sm font-semibold">{title}</h2>
         {formatUpdateDate(info.publishedAt) && <p className={`mt-1 text-[11px] ${muted}`}>{formatUpdateDate(info.publishedAt)}</p>}
 
@@ -269,6 +277,7 @@ export default function UpdateDialog({ open, info, currentVersionLabel, isDarkMo
           </div>
         )}
       </div>
+      )}
     </ModalShell>
   );
 }

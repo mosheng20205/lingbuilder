@@ -1377,9 +1377,26 @@ const MonacoCodeEditor = forwardRef<MonacoCodeEditorHandle, MonacoCodeEditorProp
   };
 
   useEffect(() => {
-    if (monacoRef.current) {
-      monacoRef.current.editor.setTheme(isDarkMode ? 'epl-dark' : 'epl-light');
-    }
+    const monaco = monacoRef.current;
+    if (!monaco) return;
+    defineLingCppMonacoThemes(monaco);
+    monaco.editor.setTheme(isDarkMode ? 'epl-dark' : 'epl-light');
+  }, [isDarkMode]);
+
+  // 监听 document.body 的皮肤预设与品牌强调色变化，实时重定义并同步 Monaco 主题颜色。
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => {
+      const monaco = monacoRef.current;
+      if (!monaco) return;
+      defineLingCppMonacoThemes(monaco);
+      monaco.editor.setTheme(isDarkMode ? 'epl-dark' : 'epl-light');
+    });
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['data-theme-preset', 'data-accent']
+    });
+    return () => observer.disconnect();
   }, [isDarkMode]);
 
   // 令牌配色设置变化（设置 → 编辑器颜色 保存）：重定义主题并刷新注入的控件引用 CSS。
@@ -1596,10 +1613,72 @@ export default MonacoCodeEditor;
  * 颜色唯一来源是 services/lingCpp/semanticTheme 的调色板（预设主题 + 用户覆盖），
  * 与新手结构编辑器共用同一令牌色；「设置 → 编辑器颜色」保存后由订阅者再次调用本函数。
  */
+const MONACO_DARK_SURFACE_BY_PRESET: Record<'dark' | 'midnight' | 'graphite', {
+  background: string;
+  gutterBackground: string;
+  widgetBackground: string;
+  lineHighlightBackground: string;
+  lineNumberForeground: string;
+}> = {
+  dark: {
+    background: '#0d0f14',
+    gutterBackground: '#0d0f14',
+    widgetBackground: '#171b24',
+    lineHighlightBackground: '#171b24',
+    lineNumberForeground: '#4f5b72'
+  },
+  midnight: {
+    background: '#0a0e17',
+    gutterBackground: '#0a0e17',
+    widgetBackground: '#141c2e',
+    lineHighlightBackground: '#141c2e',
+    lineNumberForeground: '#546687'
+  },
+  graphite: {
+    background: '#141416',
+    gutterBackground: '#141416',
+    widgetBackground: '#212126',
+    lineHighlightBackground: '#212126',
+    lineNumberForeground: '#646470'
+  }
+};
+
+const MONACO_ACCENT_DARK: Record<'cobalt' | 'indigo' | 'emerald' | 'amber', string> = {
+  cobalt: '#2589ff',
+  indigo: '#6366f1',
+  emerald: '#10b981',
+  amber: '#f59e0b'
+};
+
+const MONACO_ACCENT_LIGHT: Record<'cobalt' | 'indigo' | 'emerald' | 'amber', string> = {
+  cobalt: '#0969da',
+  indigo: '#4f46e5',
+  emerald: '#059669',
+  amber: '#b45309'
+};
+
+function readWorkbenchMonacoThemeAttributes(): {
+  preset: 'dark' | 'midnight' | 'graphite' | 'light';
+  accent: 'cobalt' | 'indigo' | 'emerald' | 'amber';
+} {
+  const body = typeof document !== 'undefined' ? document.body : null;
+  const rawPreset = body?.getAttribute('data-theme-preset');
+  const preset: 'dark' | 'midnight' | 'graphite' | 'light' =
+    rawPreset === 'midnight' || rawPreset === 'graphite' || rawPreset === 'light' ? rawPreset : 'dark';
+  const rawAccent = body?.getAttribute('data-accent');
+  const accent: 'cobalt' | 'indigo' | 'emerald' | 'amber' =
+    rawAccent === 'indigo' || rawAccent === 'emerald' || rawAccent === 'amber' ? rawAccent : 'cobalt';
+  return { preset, accent };
+}
+
 function defineLingCppMonacoThemes(monaco: any): void {
   const activeSettings = getActiveLingCppTokenColorSettings();
   const paletteDark = resolveLingCppTokenColors(activeSettings, true);
   const paletteLight = resolveLingCppTokenColors(activeSettings, false);
+  const { preset, accent } = readWorkbenchMonacoThemeAttributes();
+  const darkSurface = MONACO_DARK_SURFACE_BY_PRESET[preset === 'light' ? 'dark' : preset];
+  const darkActiveLineNumber = MONACO_ACCENT_DARK[accent];
+  const lightActiveLineNumber = MONACO_ACCENT_LIGHT[accent];
   const rule = (token: string, foreground: string, fontStyle?: string) => (
     fontStyle ? { token, foreground, fontStyle } : { token, foreground }
   );
@@ -1622,13 +1701,13 @@ function defineLingCppMonacoThemes(monaco: any): void {
       rule('constant', paletteDark.constant.slice(1))
     ],
     colors: {
-      'editor.background': '#0d0f14',
-      'editorGutter.background': '#0d0f14',
-      'editorWidget.background': '#171b24',
-      'editor.lineHighlightBackground': '#171b24',
-      'editor.foreground': paletteDark.identifier.slice(1),
-      'editorLineNumber.foreground': '#4f5b72',
-      'editorLineNumber.activeForeground': '#2589ff'
+      'editor.background': darkSurface.background,
+      'editorGutter.background': darkSurface.gutterBackground,
+      'editorWidget.background': darkSurface.widgetBackground,
+      'editor.lineHighlightBackground': darkSurface.lineHighlightBackground,
+      'editor.foreground': paletteDark.identifier,
+      'editorLineNumber.foreground': darkSurface.lineNumberForeground,
+      'editorLineNumber.activeForeground': darkActiveLineNumber
     }
   });
 
@@ -1654,9 +1733,9 @@ function defineLingCppMonacoThemes(monaco: any): void {
       'editorGutter.background': '#ffffff',
       'editorWidget.background': '#f5f6f9',
       'editor.lineHighlightBackground': '#f0f2f7',
-      'editor.foreground': paletteLight.identifier.slice(1),
+      'editor.foreground': paletteLight.identifier,
       'editorLineNumber.foreground': '#9aa4b8',
-      'editorLineNumber.activeForeground': '#2589ff'
+      'editorLineNumber.activeForeground': lightActiveLineNumber
     }
   });
 }

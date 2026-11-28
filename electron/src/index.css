@@ -23,7 +23,7 @@
   --color-app-text: #d4d8e3; /* 正文 */
   --color-app-text-strong: #f3f5f9; /* 强调正文 */
   --color-app-text-secondary: #9aa4b8; /* 次要说明 */
-  --color-app-text-muted: #6b778e; /* 弱化说明（保持 ≥4.5:1） */
+  --color-app-text-muted: #8a95ab; /* 弱化说明（WCAG AA ≥ 4.5:1） */
   --color-app-accent: #2589ff; /* 科技钴蓝默认强调 */
   --color-app-accent-hover: #4099ff;
   --color-app-accent-soft: rgba(37, 137, 255, 0.14);
@@ -53,7 +53,7 @@
   --color-app-text: #d2daeb;
   --color-app-text-strong: #f0f4fc;
   --color-app-text-secondary: #90a0bf;
-  --color-app-text-muted: #627494;
+  --color-app-text-muted: #8699ba;
 }
 
 /* 石墨经典 Graphite */
@@ -75,7 +75,7 @@
   --color-app-text: #d6d6dc;
   --color-app-text-strong: #f4f4f6;
   --color-app-text-secondary: #9c9ca6;
-  --color-app-text-muted: #6e6e7a;
+  --color-app-text-muted: #92929f;
 }
 
 /* 瓷白极简 Porcelain */
@@ -97,7 +97,11 @@
   --color-app-text: #1e2432;
   --color-app-text-strong: #0c1019;
   --color-app-text-secondary: #4a5568;
-  --color-app-text-muted: #718096;
+  --color-app-text-muted: #526071;
+  --color-app-accent: #0969da;
+  --color-app-accent-hover: #0550ae;
+  --color-app-accent-soft: rgba(9, 105, 218, 0.12);
+  --color-app-accent-glow: rgba(9, 105, 218, 0.28);
 }
 
 /* 强调色预设组覆盖 */
@@ -127,6 +131,39 @@
   --color-app-accent-hover: #fbbf24;
   --color-app-accent-soft: rgba(245, 158, 11, 0.14);
   --color-app-accent-glow: rgba(245, 158, 11, 0.35);
+}
+
+/* 亮色主题专用深阶强调色（满足白底文字/图标 WCAG AA ≥ 4.5:1） */
+.theme-light[data-accent="cobalt"],
+[data-theme-preset="light"][data-accent="cobalt"] {
+  --color-app-accent: #0969da;
+  --color-app-accent-hover: #0550ae;
+  --color-app-accent-soft: rgba(9, 105, 218, 0.12);
+  --color-app-accent-glow: rgba(9, 105, 218, 0.28);
+}
+
+.theme-light[data-accent="indigo"],
+[data-theme-preset="light"][data-accent="indigo"] {
+  --color-app-accent: #4f46e5;
+  --color-app-accent-hover: #4338ca;
+  --color-app-accent-soft: rgba(79, 70, 229, 0.12);
+  --color-app-accent-glow: rgba(79, 70, 229, 0.28);
+}
+
+.theme-light[data-accent="emerald"],
+[data-theme-preset="light"][data-accent="emerald"] {
+  --color-app-accent: #059669;
+  --color-app-accent-hover: #047857;
+  --color-app-accent-soft: rgba(5, 150, 105, 0.12);
+  --color-app-accent-glow: rgba(5, 150, 105, 0.28);
+}
+
+.theme-light[data-accent="amber"],
+[data-theme-preset="light"][data-accent="amber"] {
+  --color-app-accent: #b45309;
+  --color-app-accent-hover: #92400e;
+  --color-app-accent-soft: rgba(180, 83, 9, 0.12);
+  --color-app-accent-glow: rgba(180, 83, 9, 0.28);
 }
 
 :root {

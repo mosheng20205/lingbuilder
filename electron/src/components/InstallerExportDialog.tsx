@@ -68,8 +68,6 @@ export default function InstallerExportDialog({
     return () => window.cancelAnimationFrame(frame);
   }, [open, initialValueKey]);
 
-  if (!open) return null;
-
   const inputClassName = `w-full rounded border px-3 py-2 text-xs outline-none focus:border-blue-500 ${
     isDarkMode ? 'border-[#414149] bg-[#25252c] text-slate-100' : 'border-slate-300 bg-white text-slate-900'
   }`;
@@ -106,9 +104,6 @@ export default function InstallerExportDialog({
       }`}
     >
       <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="installer-export-dialog-title"
         onSubmit={submit}
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         onKeyDown={event => {

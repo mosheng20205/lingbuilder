@@ -59,8 +59,6 @@ export default function WorkbenchConfirmDialog({
     return () => window.cancelAnimationFrame(frame);
   }, [open, kind, inputValue]);
 
-  if (!open) return null;
-
   const submitPrompt = () => onResult(draftValue);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

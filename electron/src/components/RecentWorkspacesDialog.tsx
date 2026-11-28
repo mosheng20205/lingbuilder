@@ -49,8 +49,6 @@ export default function RecentWorkspacesDialog({
     setActiveIndex(index => Math.min(index, Math.max(0, filtered.length - 1)));
   }, [filtered.length]);
 
-  if (!open) return null;
-
   const openActive = () => {
     const target = filtered[activeIndex];
     if (target) void onOpenWorkspace(target);
@@ -66,10 +64,8 @@ export default function RecentWorkspacesDialog({
         isDarkMode ? 'border-[#3d3d44] bg-[#1e1e24] text-slate-200' : 'border-slate-200 bg-white text-slate-800'
       }`}
     >
+      {/* role="dialog" aria-modal="true" aria-labelledby="recent-workspaces-dialog-title" 由 ModalShell 统一承载 */}
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="recent-workspaces-dialog-title"
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         onKeyDown={event => {
           if (event.key === 'Escape') {

@@ -235,11 +235,7 @@ export default function BottomPanel({
     <div 
       ref={panelRef}
       id="vs-bottom-tabs" 
-      className={`flex flex-col font-sans overflow-hidden shrink-0 select-none border-t relative ${
-        isDarkMode 
-          ? 'bg-[#1E1E1E] border-[#181818]' 
-          : 'bg-white border-slate-300'
-      }`}
+      className="flex flex-col font-sans overflow-hidden shrink-0 select-none border-t relative bg-app-bg border-app-border text-app-text"
       style={{ height, '--lb-panel-font-size': `${fontSize}px` } as React.CSSProperties}
     >
       {copyNotice && (
@@ -287,7 +283,7 @@ export default function BottomPanel({
               {activeTab === 'extracted' && (
                 <motion.div
                   layoutId="bottom-panel-active-tab-indicator"
-                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-app-accent shadow-[0_0_8px_rgba(37,137,255,0.6)]"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-app-accent shadow-[0_0_12px_var(--color-app-accent-glow)]"
                   transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                 />
               )}
@@ -552,12 +548,12 @@ export default function BottomPanel({
       </div>
 
       {/* Active Tab Panel Body */}
-      <div ref={logViewportRef} className={`flex-1 overflow-auto min-h-0 ${isDarkMode ? 'bg-[#1E1E1E]' : 'bg-white text-slate-800'}`}>
+      <div ref={logViewportRef} className="flex-1 overflow-auto min-h-0 bg-app-bg text-app-text">
         {showCodeMapping && activeTab === 'extracted' && (
           // ================= EXTRACTED STRINGS PANEL =================
           <table className="w-full text-left border-collapse text-xs select-text">
             <thead>
-              <tr className={`select-none ${isDarkMode ? 'bg-[#252526] border-b border-[#181818] text-slate-400' : 'bg-slate-100 border-b border-slate-200 text-slate-600'}`}>
+              <tr className="select-none bg-app-panel border-b border-app-border-soft text-app-text-secondary">
                 <th className="py-2 px-4 font-semibold w-16">行号</th>
                 <th className="py-2 px-4 font-semibold w-20">类型</th>
                 <th className="py-2 px-4 font-semibold w-1/3">原文 (C++ / 资源宏)</th>
@@ -565,10 +561,10 @@ export default function BottomPanel({
                 <th className="py-2 px-4 font-semibold w-24">当前状态</th>
               </tr>
             </thead>
-            <tbody className={`font-mono divide-y ${isDarkMode ? 'divide-[#181818]' : 'divide-slate-200'}`}>
+            <tbody className="font-mono divide-y divide-app-border-soft">
               {filteredStrings.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-10 text-slate-500 font-sans">
+                  <td colSpan={5} className="text-center py-10 text-app-text-muted font-sans">
                     此设计文件暂无需要绑定中文代码的成员变量。
                   </td>
                 </tr>
@@ -578,9 +574,7 @@ export default function BottomPanel({
                   return (
                     <tr
                       key={s.id}
-                      className={`transition-colors group cursor-pointer text-[11px] ${
-                        isDarkMode ? 'hover:bg-[#2A2D2E]' : 'hover:bg-slate-50 border-b border-slate-100'
-                      }`}
+                      className="transition-colors group cursor-pointer text-[11px] hover:bg-app-raised/60"
                     >
                       <td
                         onClick={() => onSelectLine(s.line)}
@@ -658,15 +652,11 @@ export default function BottomPanel({
                         <select
                           value={s.status}
                           onChange={e => onSetStatus(s.id, e.target.value as any)}
-                          className={`border rounded text-[10px] py-0.5 px-1.5 focus:outline-none cursor-pointer ${
-                            isDarkMode 
-                              ? 'bg-[#37373D] border-[#181818] text-slate-300 focus:border-[#007ACC]' 
-                              : 'bg-white border-slate-300 text-slate-800 focus:border-blue-500'
-                          }`}
+                          className="border rounded text-[10px] py-0.5 px-1.5 focus:outline-none cursor-pointer bg-app-raised border-app-border text-app-text focus:border-app-accent"
                         >
-                          <option value="pending" className={isDarkMode ? 'bg-[#252526] text-slate-300' : 'bg-white text-slate-800'}>原生未改</option>
-                          <option value="translated" className={isDarkMode ? 'bg-[#252526] text-slate-300' : 'bg-white text-slate-800'}>中文化正常</option>
-                          <option value="skipped" className={isDarkMode ? 'bg-[#252526] text-slate-300' : 'bg-white text-slate-800'}>跳过生成</option>
+                          <option value="pending" className="bg-app-overlay text-app-text">原生未改</option>
+                          <option value="translated" className="bg-app-overlay text-app-text">中文化正常</option>
+                          <option value="skipped" className="bg-app-overlay text-app-text">跳过生成</option>
                         </select>
                       </td>
                     </tr>
@@ -1011,11 +1001,7 @@ export default function BottomPanel({
           style={{ top: `${contextMenu.y}px`, left: `${contextMenu.x}px` }}
           role="menu"
           aria-label="日志操作"
-          className={`absolute z-[999] w-40 py-1 border rounded shadow-xl font-sans text-xs select-none ${
-            isDarkMode 
-              ? 'bg-[#252526] border-[#3c3c3c] text-slate-200 shadow-black/50' 
-              : 'bg-white border-slate-200 text-slate-800 shadow-slate-300'
-          }`}
+          className="absolute z-[999] w-40 py-1 border rounded shadow-xl font-sans text-xs select-none bg-app-overlay border-app-border text-app-text"
           onClick={(e) => e.stopPropagation()}
         >
           {contextMenu.tabType !== 'problems' && (

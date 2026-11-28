@@ -1,6 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE_MICRO, SPRING_MODAL } from './motionPresets';
+
+/** 模块级模态栈：确保嵌套弹窗按 Esc 时仅栈顶弹窗响应，不串关底层弹窗。 */
+const openModalStack: string[] = [];
+
+function isTopModal(modalId: string): boolean {
+  return openModalStack.length > 0 && openModalStack[openModalStack.length - 1] === modalId;
+}
 
 export interface ModalShellProps {
   open: boolean;
@@ -8,6 +15,7 @@ export interface ModalShellProps {
   titleId?: string;
   ariaLabel?: string;
   ariaDescribedBy?: string;
+  ariaBusy?: boolean;
   children: React.ReactNode;
   className?: string;
   backdropClassName?: string;
@@ -22,6 +30,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   titleId,
   ariaLabel,
   ariaDescribedBy,
+  ariaBusy,
   children,
   className = '',
   backdropClassName = '',
@@ -29,21 +38,37 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   closeOnOutsideClick = true,
   zIndex = 100
 }) => {
+  const modalId = useId();
   const modalRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!open || !closeOnEsc || !onClose) return;
+    if (!open) return;
+    const existingIndex = openModalStack.indexOf(modalId);
+    if (existingIndex !== -1) openModalStack.splice(existingIndex, 1);
+    openModalStack.push(modalId);
+    return () => {
+      const index = openModalStack.indexOf(modalId);
+      if (index !== -1) openModalStack.splice(index, 1);
+    };
+  }, [open, modalId]);
+
+  useEffect(() => {
+    if (!open || !closeOnEsc) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose();
-      }
+      if (event.key !== 'Escape') return;
+      if (!isTopModal(modalId)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      onCloseRef.current?.();
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [open, closeOnEsc, onClose]);
+  }, [open, closeOnEsc, modalId]);
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget && closeOnOutsideClick && onClose) {
@@ -55,7 +80,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 flex items-center justify-center p-4 select-none overflow-hidden"
+          className="fixed inset-0 flex items-center justify-center p-4 overflow-hidden"
           style={{ zIndex }}
         >
           {/* 毛玻璃与深色渐隐背景遮罩 */}
@@ -76,6 +101,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
             aria-labelledby={titleId}
             aria-label={ariaLabel}
             aria-describedby={ariaDescribedBy}
+            aria-busy={ariaBusy}
             initial={{ opacity: 0, scale: 0.95, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 6 }}

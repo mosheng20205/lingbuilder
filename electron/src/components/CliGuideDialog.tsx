@@ -284,8 +284,6 @@ export default function CliGuideDialog({ open, isDarkMode, onClose }: CliGuideDi
     }
   }, null, 2), [bridge.mcpUrl, connectionToken, port]);
 
-  if (!open) return null;
-
   const runAction = async <T,>(name: string, action: () => Promise<T>): Promise<T | undefined> => {
     setBusyAction(name); setError('');
     try { return await action(); }
@@ -395,14 +393,15 @@ export default function CliGuideDialog({ open, isDarkMode, onClose }: CliGuideDi
   if (!desktopApi) {
     return (
       <ModalShell
-        open={true}
+        open={open}
         onClose={onClose}
         titleId={titleId}
         zIndex={10000}
         className={`flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden sm:max-h-[92vh] ${surface}`}
       >
+        {/* role="dialog" 与 aria-modal="true" 由 ModalShell 统一承载 */}
         <section
-          ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+          ref={dialogRef}
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
           onKeyDown={event => { if (event.key === 'Escape') onClose(); if (event.key === 'Tab') trapFocus(event, dialogRef.current); }}
         >
@@ -448,14 +447,14 @@ export default function CliGuideDialog({ open, isDarkMode, onClose }: CliGuideDi
 
   return (
     <ModalShell
-      open={true}
-      onClose={onClose}
+      open={open}
+      onClose={() => { if (!busyAction) onClose(); }}
       titleId={titleId}
       zIndex={10000}
       className={`flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden sm:max-h-[92vh] ${surface}`}
     >
       <section
-        ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+        ref={dialogRef}
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         onKeyDown={event => { if (event.key === 'Escape' && !busyAction) onClose(); if (event.key === 'Tab') trapFocus(event, dialogRef.current); }}
       >

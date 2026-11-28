@@ -7669,63 +7669,6 @@ void DisplayStatus() {
     />
   );
 
-  if (showWelcomePage) {
-    return (
-      <div className="relative h-screen w-screen">
-        <WelcomePage
-          isDarkMode={isDarkMode}
-          isMaximized={isMaximizedApp}
-          recentWorkspaces={recentWorkspaces}
-          currentWorkspacePath={currentWorkspacePath}
-          onMinimize={handleWindowMinimize}
-          onToggleMaximize={handleWindowToggleMaximize}
-          onClose={handleWindowCloseConfirmed}
-          onToggleTheme={() => { void toggleWorkbenchTheme(); }}
-          onCreateProject={projectType => {
-            // 欢迎页路径：名称/解决方案/位置确认并创建成功后才进入工作台（见 submitCreateSolutionProject）。
-            openCreateSolutionProjectDialog(projectType, 'welcome');
-          }}
-          onOpenWorkspace={async () => {
-            if (await executeWorkbenchCommand('workbench.action.files.openWorkspace')) enterWorkbench();
-          }}
-          onOpenRecentWorkspace={async workspacePath => {
-            if (await handleOpenWorkspacePath(workspacePath)) enterWorkbench();
-          }}
-          onForgetWorkspace={handleForgetRecentWorkspace}
-          onContinue={enterWorkbench}
-          onOpenHelp={() => {
-            enterWorkbench();
-            void executeWorkbenchCommand('workbench.action.help.openHelpCenter');
-          }}
-          onOpenCliGuide={() => {
-            enterWorkbench();
-            void executeWorkbenchCommand('workbench.action.help.openCliGuide');
-          }}
-        />
-        {cloudAccountDialogs}
-        <UpdateDialog
-          open={Boolean(updateCheckState)}
-          info={updateCheckState}
-          currentVersionLabel={LINGBUILDER_DISPLAY_VERSION}
-          isDarkMode={isDarkMode}
-          onSkipVersion={handleSkipUpdateVersion}
-          feedbackUrl={LINGBUILDER_QQ_GROUP_URL}
-          onClose={() => setUpdateCheckState(null)}
-        />
-        {createSolutionProjectDialog}
-        <ToastHost />
-        {isWorkspaceSwitching && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#111116]/75 backdrop-blur-[2px]" role="status" aria-live="polite">
-            <div className="flex min-w-[280px] items-center gap-3 rounded-lg border border-blue-400/30 bg-[#1f2028] px-5 py-4 text-sm text-slate-100 shadow-2xl">
-              <RefreshCw className="h-5 w-5 animate-spin text-blue-400" />
-              <span>正在切换工作区并载入项目文件…</span>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
   const statusErrorCount = workbenchProblems.filter(problem => problem.level === 'error').length;
   const statusWarningCount = workbenchProblems.filter(problem => problem.level === 'warning').length;
   const isNativeDebugging = Boolean(nativeDebugSession && !['terminated', 'error'].includes(nativeDebugSession.state));
@@ -7740,12 +7683,66 @@ void DisplayStatus() {
           : 'bg-rose-400';
 
   return (
-    <MotionConfig reducedMotion={workbenchUiMotion === 'reduced' ? 'always' : workbenchUiMotion === 'subtle' ? 'user' : 'never'}>
-      <div className={`workbench-shell ${isDarkMode ? 'theme-dark' : 'theme-light'} h-screen flex flex-col overflow-hidden font-sans select-none ${isDarkMode ? 'bg-app-bg text-app-text' : 'bg-app-bg text-app-text'}`}>
+    <MotionConfig reducedMotion={workbenchUiMotion === 'reduced' ? 'always' : 'user'}>
+      {showWelcomePage ? (
+        <div className="relative h-screen w-screen">
+          <WelcomePage
+            isDarkMode={isDarkMode}
+            isMaximized={isMaximizedApp}
+            recentWorkspaces={recentWorkspaces}
+            currentWorkspacePath={currentWorkspacePath}
+            onMinimize={handleWindowMinimize}
+            onToggleMaximize={handleWindowToggleMaximize}
+            onClose={handleWindowCloseConfirmed}
+            onToggleTheme={() => { void toggleWorkbenchTheme(); }}
+            onCreateProject={projectType => {
+              // 欢迎页路径：名称/解决方案/位置确认并创建成功后才进入工作台（见 submitCreateSolutionProject）。
+              openCreateSolutionProjectDialog(projectType, 'welcome');
+            }}
+            onOpenWorkspace={async () => {
+              if (await executeWorkbenchCommand('workbench.action.files.openWorkspace')) enterWorkbench();
+            }}
+            onOpenRecentWorkspace={async workspacePath => {
+              if (await handleOpenWorkspacePath(workspacePath)) enterWorkbench();
+            }}
+            onForgetWorkspace={handleForgetRecentWorkspace}
+            onContinue={enterWorkbench}
+            onOpenHelp={() => {
+              enterWorkbench();
+              void executeWorkbenchCommand('workbench.action.help.openHelpCenter');
+            }}
+            onOpenCliGuide={() => {
+              enterWorkbench();
+              void executeWorkbenchCommand('workbench.action.help.openCliGuide');
+            }}
+          />
+          {cloudAccountDialogs}
+          <UpdateDialog
+            open={Boolean(updateCheckState)}
+            info={updateCheckState}
+            currentVersionLabel={LINGBUILDER_DISPLAY_VERSION}
+            isDarkMode={isDarkMode}
+            onSkipVersion={handleSkipUpdateVersion}
+            feedbackUrl={LINGBUILDER_QQ_GROUP_URL}
+            onClose={() => setUpdateCheckState(null)}
+          />
+          {createSolutionProjectDialog}
+          <ToastHost />
+          {isWorkspaceSwitching && (
+            <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#111116]/75 backdrop-blur-[2px]" role="status" aria-live="polite">
+              <div className="flex min-w-[280px] items-center gap-3 rounded-lg border border-blue-400/30 bg-[#1f2028] px-5 py-4 text-sm text-slate-100 shadow-2xl">
+                <RefreshCw className="h-5 w-5 animate-spin text-blue-400" />
+                <span>正在切换工作区并载入项目文件…</span>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+      <div className={`workbench-shell ${isDarkMode ? 'theme-dark' : 'theme-light'} h-screen flex flex-col overflow-hidden font-sans select-none bg-app-bg text-app-text`}>
       {/* Title Bar */}
       <div
         onDoubleClick={handleWindowToggleMaximize}
-        className="window-drag-region h-9 flex items-center justify-between gap-3 pl-3 pr-0 border-b border-app-border/60 bg-app-titlebar text-app-text text-[12px] shrink-0 select-none cursor-default backdrop-blur-md"
+        className="window-drag-region relative z-[60] h-9 flex items-center justify-between gap-3 pl-3 pr-0 border-b border-app-border/60 bg-app-titlebar text-app-text text-[12px] shrink-0 select-none cursor-default"
       >
         <div className="flex min-w-0 items-center gap-4">
           <div className="flex min-w-0 items-center gap-2">
@@ -8554,14 +8551,12 @@ void DisplayStatus() {
             </button>
           </div>
 
-          <div className={`w-px h-4 ${isDarkMode ? 'bg-[#444]' : 'bg-slate-300'}`}></div>
+          <div className="w-px h-4 bg-app-divider"></div>
 
           {/* Theme Switcher */}
           <button
             onClick={() => void executeWorkbenchCommand('workbench.action.toggleColorTheme')}
-            className={`p-1 rounded transition-colors cursor-pointer ${
-              isDarkMode ? 'hover:bg-[#3E3E40] text-slate-400 hover:text-white' : 'hover:bg-slate-200 text-slate-600 hover:text-slate-900'
-            }`}
+            className="p-1 rounded transition-colors cursor-pointer text-app-text-secondary hover:bg-app-raised hover:text-app-text-strong"
             title="切换暗色/亮色"
           >
             {isDarkMode ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-slate-600" />}
@@ -9143,7 +9138,7 @@ void DisplayStatus() {
       <ModalShell
         open={showCustomModal}
         onClose={() => setShowCustomModal(false)}
-        zIndex={50}
+        zIndex={100}
         className="max-w-2xl w-full flex flex-col h-[520px] overflow-hidden bg-app-overlay border border-app-border-soft shadow-2xl select-text text-slate-300"
       >
         <div className="flex flex-col h-full overflow-hidden">
@@ -9217,7 +9212,7 @@ void DisplayStatus() {
       <ModalShell
         open={Boolean(pendingDesignerEventEdit)}
         onClose={handleCancelDesignerEventEdit}
-        zIndex={50}
+        zIndex={100}
         className="w-full max-w-xl bg-app-overlay border border-app-border-soft rounded-lg shadow-2xl flex flex-col text-app-text overflow-hidden select-none"
       >
         {pendingDesignerEventEdit && (
@@ -9306,7 +9301,7 @@ void DisplayStatus() {
       <ModalShell
         open={showCloseConfirmModal}
         onClose={() => setShowCloseConfirmModal(false)}
-        zIndex={50}
+        zIndex={100}
         className="w-full max-w-sm bg-app-overlay border border-app-border-soft rounded-lg shadow-2xl flex flex-col text-app-text overflow-hidden select-none"
       >
         <div className="flex flex-col overflow-hidden">
@@ -9382,7 +9377,9 @@ void DisplayStatus() {
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex items-center gap-1.5 font-medium">
             <span className="relative flex h-2 w-2" aria-hidden="true">
-              <span className={`absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping [animation-duration:2.4s] ${statusDotClassName}`}></span>
+              {(isBuilding || projectFilesLoading || isNativeDebugging) && (
+                <span className={`absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping [animation-duration:2.4s] ${statusDotClassName}`}></span>
+              )}
               <span className={`relative inline-flex h-2 w-2 rounded-full ${statusDotClassName}`}></span>
             </span>
             <span>{projectFilesReady ? '已就绪' : projectFilesLoading ? '载入项目文件' : '项目文件不可用'}</span>
@@ -9484,6 +9481,7 @@ void DisplayStatus() {
 
       <ToastHost />
     </div>
+      )}
   </MotionConfig>
   );
 }

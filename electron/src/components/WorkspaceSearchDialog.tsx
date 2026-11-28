@@ -228,8 +228,6 @@ export default function WorkspaceSearchDialog({
     return [...groups.entries()];
   }, [result]);
 
-  if (!open) return null;
-
   const clearPreview = () => {
     setPreview(null);
     setConfirmedPreview(false);
@@ -472,6 +470,7 @@ export default function WorkspaceSearchDialog({
       onClose={requestClose}
       titleId={titleId}
       ariaDescribedBy={descriptionId}
+      ariaBusy={isBusy}
       zIndex={1000}
       className={`flex max-h-[calc(100dvh-1rem)] w-full max-w-5xl min-w-0 flex-col overflow-hidden sm:max-h-[calc(100dvh-3rem)] ${
         isDarkMode ? 'border-slate-700 bg-[#18181d] text-slate-100' : 'border-slate-300 bg-slate-50 text-slate-900'
@@ -479,11 +478,6 @@ export default function WorkspaceSearchDialog({
     >
       <div
         ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        aria-busy={isBusy}
         onKeyDown={handleKeyDown}
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >

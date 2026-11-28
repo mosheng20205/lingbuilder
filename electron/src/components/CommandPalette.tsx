@@ -120,8 +120,6 @@ export default function CommandPalette({
     scrollCommandPaletteOptionIntoView(listboxRef.current, selectedIndex);
   }, [orderedCommands.length, open, selectedIndex]);
 
-  if (!open) return null;
-
   const selected = selectedIndex >= 0 ? orderedCommands[selectedIndex] : undefined;
   const execute = async (command: CommandPresentation) => {
     if (!command.enabled || executingId) return;
@@ -170,157 +168,152 @@ export default function CommandPalette({
 
   const activeDescendant = selected ? `${listboxId}-option-${selectedIndex}` : undefined;
   const surface = isDarkMode
-    ? 'bg-[#1e1e24]/90 text-slate-100 border-white/10 shadow-[0_24px_50px_rgba(0,0,0,0.65)]'
-    : 'bg-white/92 text-slate-900 border-slate-200/80 shadow-[0_20px_45px_rgba(0,0,0,0.18)]';
-  const muted = isDarkMode ? 'text-slate-400' : 'text-slate-600';
+    ? 'bg-app-overlay/95 text-app-text border-app-border shadow-[0_24px_50px_rgba(0,0,0,0.65)]'
+    : 'bg-app-overlay/95 text-app-text border-app-border shadow-[0_20px_45px_rgba(0,0,0,0.18)]';
+  const muted = 'text-app-text-muted';
   const groupHeaderClass = `flex items-center gap-1.5 px-3 pb-1 pt-2.5 text-[10.5px] font-semibold uppercase tracking-wider ${muted}`;
 
   return (
     <AnimatePresence>
-      <div
-        className="fixed inset-0 z-[100] flex items-start justify-center bg-black/60 backdrop-blur-md px-4 pt-[9vh]"
-        onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}
-      >
+      {open && (
         <motion.div
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          onKeyDown={handleKeyDown}
-          initial={{ opacity: 0, scale: 0.96, y: -12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: -8 }}
-          transition={SPRING_MODAL}
-          className={`relative w-[min(680px,calc(100vw-32px))] overflow-hidden rounded-xl border backdrop-blur-xl ${surface}`}
+          key="command-palette-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={EASE_MICRO}
+          className="fixed inset-0 z-[100] flex items-start justify-center bg-black/60 backdrop-blur-md px-4 pt-[9vh]"
+          onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}
         >
-          {/* 顶部微光高光线 */}
-          <div
-            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/35 to-transparent"
-            aria-hidden="true"
-          />
-
-          <div className={`flex items-center gap-3 border-b px-4 ${isDarkMode ? 'border-white/10 bg-white/[0.02]' : 'border-slate-200/80 bg-slate-50/50'}`}>
-            <Search className={`h-4 w-4 shrink-0 ${muted}`} aria-hidden="true" />
-            <label id={titleId} htmlFor="lingbuilder-command-query" className="sr-only">命令面板</label>
-            <input
-              ref={inputRef}
-              id="lingbuilder-command-query"
-              role="combobox"
-              aria-autocomplete="list"
-              aria-expanded="true"
-              aria-controls={listboxId}
-              aria-activedescendant={activeDescendant}
-              value={query}
-              onChange={event => onQueryChange(event.target.value)}
-              placeholder="输入中文命令、英文 alias 或命令 ID..."
-              className={`h-12 min-w-0 flex-1 bg-transparent text-sm outline-none font-medium ${isDarkMode ? 'placeholder:text-slate-500' : 'placeholder:text-slate-400'}`}
+          <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            onKeyDown={handleKeyDown}
+            initial={{ opacity: 0, scale: 0.96, y: -12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -8 }}
+            transition={SPRING_MODAL}
+            className={`relative w-[min(680px,calc(100vw-32px))] overflow-hidden rounded-xl border backdrop-blur-xl ${surface}`}
+          >
+            {/* 顶部微光高光线 */}
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-app-accent/45 to-transparent"
+              aria-hidden="true"
             />
-            <kbd className={`rounded-md border px-2 py-0.5 text-[10.5px] font-mono shadow-[0_1px_2px_rgba(0,0,0,0.15)] ${
-              isDarkMode
-                ? 'border-slate-700 bg-slate-800 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                : 'border-slate-300 bg-slate-100 text-slate-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
-            }`}>Esc</kbd>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="关闭命令面板"
-              className={`rounded-md p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${isDarkMode ? 'hover:bg-white/10 text-slate-400 hover:text-slate-200' : 'hover:bg-slate-200 text-slate-500 hover:text-slate-800'}`}
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
 
-          <div ref={listboxRef} id={listboxId} role="listbox" aria-label="可用命令" className="max-h-[min(56vh,420px)] overflow-y-auto p-2">
-            {orderedCommands.length === 0 ? (
-              <div className={`flex min-h-32 flex-col items-center justify-center gap-2.5 px-4 text-center text-xs ${muted}`}>
-                <div className="rounded-full bg-slate-500/10 p-3">
-                  <CommandIcon className="h-6 w-6 opacity-70" aria-hidden="true" />
+            <div className="flex items-center gap-3 border-b border-app-border-soft bg-app-overlay-header/80 px-4">
+              <Search className={`h-4 w-4 shrink-0 ${muted}`} aria-hidden="true" />
+              <label id={titleId} htmlFor="lingbuilder-command-query" className="sr-only">命令面板</label>
+              <input
+                ref={inputRef}
+                id="lingbuilder-command-query"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="true"
+                aria-controls={listboxId}
+                aria-activedescendant={activeDescendant}
+                value={query}
+                onChange={event => onQueryChange(event.target.value)}
+                placeholder="输入中文命令、英文 alias 或命令 ID..."
+                className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none font-medium text-app-text placeholder:text-app-text-muted"
+              />
+              <kbd className="rounded-md border border-app-border bg-app-raised px-2 py-0.5 text-[10.5px] font-mono text-app-text-secondary shadow-[0_1px_2px_rgba(0,0,0,0.15)]">Esc</kbd>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="关闭命令面板"
+                className="rounded-md p-1.5 text-app-text-muted transition-colors hover:bg-app-raised hover:text-app-text-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div ref={listboxRef} id={listboxId} role="listbox" aria-label="可用命令" className="max-h-[min(56vh,420px)] overflow-y-auto p-2">
+              {orderedCommands.length === 0 ? (
+                <div className={`flex min-h-32 flex-col items-center justify-center gap-2.5 px-4 text-center text-xs ${muted}`}>
+                  <div className="rounded-full bg-app-raised p-3">
+                    <CommandIcon className="h-6 w-6 opacity-70" aria-hidden="true" />
+                  </div>
+                  <span>没有匹配命令。可尝试“保存”“设置”“build”等关键词。</span>
                 </div>
-                <span>没有匹配命令。可尝试“保存”“设置”“build”等关键词。</span>
-              </div>
-            ) : orderedCommands.map((command, index) => {
-              const active = index === selectedIndex;
-              const disabled = !command.enabled || executingId !== null;
-              const showRecentHeader = index === 0 && recentCommands.length > 0;
-              const showAllHeader = index === recentCommands.length && recentCommands.length > 0;
-              return (
-                <Fragment key={command.id}>
-                  {showRecentHeader && (
-                    <div role="presentation" className={groupHeaderClass}>
-                      <History className="h-3 w-3" aria-hidden="true" />
-                      最近使用
-                    </div>
-                  )}
-                  {showAllHeader && (
-                    <div role="presentation" className={groupHeaderClass}>全部命令</div>
-                  )}
-                  <button
-                    type="button"
-                    role="option"
-                    id={`${listboxId}-option-${index}`}
-                    data-command-index={index}
-                    aria-selected={active}
-                    aria-disabled={disabled}
-                    disabled={disabled}
-                    onMouseEnter={() => setSelectedIndex(index)}
-                    onClick={() => void execute(command)}
-                    className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500 ${
-                      active
-                        ? isDarkMode
-                          ? 'bg-sky-600/20 text-white shadow-sm'
-                          : 'bg-sky-100 text-sky-950 shadow-sm'
-                        : isDarkMode
-                          ? 'hover:bg-white/5 text-slate-300 hover:text-slate-100'
-                          : 'hover:bg-slate-100/80 text-slate-700 hover:text-slate-900'
-                    } ${disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'}`}
-                  >
-                    {/* 选中项左高光指示条 */}
-                    {active && (
-                      <div
-                        className="absolute inset-y-1.5 left-0.5 w-[3px] rounded-full bg-sky-500"
-                        aria-hidden="true"
-                      />
+              ) : orderedCommands.map((command, index) => {
+                const active = index === selectedIndex;
+                const disabled = !command.enabled || executingId !== null;
+                const showRecentHeader = index === 0 && recentCommands.length > 0;
+                const showAllHeader = index === recentCommands.length && recentCommands.length > 0;
+                return (
+                  <Fragment key={command.id}>
+                    {showRecentHeader && (
+                      <div role="presentation" className={groupHeaderClass}>
+                        <History className="h-3 w-3" aria-hidden="true" />
+                        最近使用
+                      </div>
                     )}
-
-                    <CommandIcon className={`h-4 w-4 shrink-0 ${active ? 'text-sky-400' : 'opacity-60'}`} aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className="truncate text-[13px] font-medium">
-                          <HighlightedCommandTitle text={command.title} query={trimmedQuery} isDarkMode={isDarkMode} />
-                        </span>
-                        {command.category && (
-                          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${getCategoryBadgeClass(command.category, isDarkMode)}`}>
-                            {command.category}
-                          </span>
-                        )}
-                      </span>
-                      <span className={`block truncate font-mono text-[10.5px] ${active ? (isDarkMode ? 'text-sky-300/80' : 'text-sky-800/80') : muted}`}>{command.id}</span>
-                    </span>
-                    {command.keybindings[0] && (
-                      <kbd className={`shrink-0 rounded border px-2 py-0.5 font-mono text-[10.5px] shadow-[0_1px_2px_rgba(0,0,0,0.12)] ${
+                    {showAllHeader && (
+                      <div role="presentation" className={groupHeaderClass}>全部命令</div>
+                    )}
+                    <button
+                      type="button"
+                      role="option"
+                      id={`${listboxId}-option-${index}`}
+                      data-command-index={index}
+                      aria-selected={active}
+                      aria-disabled={disabled}
+                      disabled={disabled}
+                      onMouseEnter={() => setSelectedIndex(index)}
+                      onClick={() => void execute(command)}
+                      className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-app-accent ${
                         active
-                          ? isDarkMode
-                            ? 'border-sky-400/40 bg-sky-950/60 text-sky-200'
-                            : 'border-sky-300 bg-sky-200/60 text-sky-900'
-                          : isDarkMode
-                            ? 'border-slate-700 bg-slate-800/80 text-slate-300'
-                            : 'border-slate-300 bg-slate-50 text-slate-600'
-                      }`}>
-                        {command.keybindings[0]}
-                      </kbd>
-                    )}
-                    {active && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />}
-                  </button>
-                </Fragment>
-              );
-            })}
-          </div>
-          <div className={`flex min-h-8 items-center justify-between border-t px-4 py-1.5 text-[10.5px] ${isDarkMode ? 'border-white/10 bg-black/20 text-slate-400' : 'border-slate-200/80 bg-slate-50 text-slate-600'}`}>
-            <span>↑↓ 选择 · Enter 执行 · Esc 关闭</span>
-            <span aria-live="polite" aria-atomic="true">{status}</span>
-          </div>
+                          ? 'bg-app-accent-soft text-app-text-strong shadow-sm'
+                          : 'hover:bg-app-raised/60 text-app-text hover:text-app-text-strong'
+                      } ${disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'}`}
+                    >
+                      {/* 选中项左高光指示条 */}
+                      {active && (
+                        <div
+                          className="absolute inset-y-1.5 left-0.5 w-[3px] rounded-full bg-app-accent shadow-[0_0_12px_var(--color-app-accent-glow)]"
+                          aria-hidden="true"
+                        />
+                      )}
+
+                      <CommandIcon className={`h-4 w-4 shrink-0 ${active ? 'text-app-accent' : 'opacity-60'}`} aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-[13px] font-medium">
+                            <HighlightedCommandTitle text={command.title} query={trimmedQuery} isDarkMode={isDarkMode} />
+                          </span>
+                          {command.category && (
+                            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${getCategoryBadgeClass(command.category, isDarkMode)}`}>
+                              {command.category}
+                            </span>
+                          )}
+                        </span>
+                        <span className={`block truncate font-mono text-[10.5px] ${active ? 'text-app-accent' : muted}`}>{command.id}</span>
+                      </span>
+                      {command.keybindings[0] && (
+                        <kbd className={`shrink-0 rounded border px-2 py-0.5 font-mono text-[10.5px] shadow-[0_1px_2px_rgba(0,0,0,0.12)] ${
+                          active
+                            ? 'border-app-accent/40 bg-app-accent-soft text-app-accent'
+                            : 'border-app-border bg-app-raised text-app-text-secondary'
+                        }`}>
+                          {command.keybindings[0]}
+                        </kbd>
+                      )}
+                      {active && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-app-accent" aria-hidden="true" />}
+                    </button>
+                  </Fragment>
+                );
+              })}
+            </div>
+            <div className="flex min-h-8 items-center justify-between border-t border-app-border-soft bg-app-overlay-header px-4 py-1.5 text-[10.5px] text-app-text-muted">
+              <span>↑↓ 选择 · Enter 执行 · Esc 关闭</span>
+              <span aria-live="polite" aria-atomic="true">{status}</span>
+            </div>
+          </motion.div>
         </motion.div>
-      </div>
+      )}
     </AnimatePresence>
   );
 }
