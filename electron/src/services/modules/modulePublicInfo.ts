@@ -1,5 +1,6 @@
 import { normalizeModulePublicInfoSearchText } from './modulePublicInfoSearch';
 import { formatModulePublicType, formatModulePublicTypeSource, getModulePublicTypeKind } from './modulePublicTypeService';
+import { isProOnlyModuleManifest } from '../lingCpp/proCommandAccess';
 import type { InstalledModule, ModuleTargetContribution } from './types';
 
 /**
@@ -88,8 +89,10 @@ export function collectPublicInfoItems(module: InstalledModule, options?: Collec
       ]
     }));
   }
+  const moduleProOnly = isProOnlyModuleManifest(manifest);
   for (const command of contributes.commands || []) {
     const binding = bindings.find(candidate => candidate.command === command.name);
+    const isProCommand = moduleProOnly || command.access === 'pro' || binding?.access === 'pro';
     items.push(createItem({
       id: `${manifest.id}:command:${command.name}:${command.signature}`,
       sourceModuleId: manifest.id,
@@ -103,6 +106,7 @@ export function collectPublicInfoItems(module: InstalledModule, options?: Collec
       capabilityKind: command.capabilityKind,
       officialCapability: command.officialCapability,
       fields: [
+        ...(isProCommand ? [{ label: '使用权限', value: 'Pro 会员专享' }] : []),
         ...(command.category ? [{ label: '功能分类', value: command.category }] : []),
         ...(command.aliases?.length ? [{ label: '官方接口', value: command.aliases.join('、') }] : []),
         ...(command.returnType ? [{ label: '返回值', value: command.returnType }] : []),

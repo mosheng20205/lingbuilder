@@ -509,6 +509,8 @@ export interface LingBuilderModuleManifest {
   id: string;
   name: string;
   version: string;
+  /** Pro 会员专享模块：启用、安装与构建均要求当前账号持有生效中的 Pro 会员。 */
+  access?: 'pro';
   displayName?: string;
   category: LingBuilderModuleCategory;
   description: string;

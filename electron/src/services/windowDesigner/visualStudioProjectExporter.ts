@@ -98,6 +98,7 @@ export function createVisualStudioProjectExportContent(
   const runtimeFiles = getModuleRuntimeFiles(options.enabledModules, 'windows-msvc-win32');
   const runtimeFilesX64 = getModuleRuntimeFiles(options.enabledModules, 'windows-msvc-x64');
   const hasFbro = options.enabledModules.some(module => module.manifest.id === 'lingbuilder.fbro.browser');
+  const hasMyFox = options.enabledModules.some(module => module.manifest.id === 'lingbuilder.myfox');
   const fbroHostOnly = hasFbro && options.enabledModules.some(module => module.manifest.id === 'lingbuilder.cef3.browser'
     || (module.manifest.id !== 'lingbuilder.fbro.browser' && (module.manifest.targets || []).some(target =>
       (target.runtimeFiles || []).some(file => path.basename(file).toLowerCase() === 'libcef.dll'))));
@@ -130,6 +131,7 @@ export function createVisualStudioProjectExportContent(
           runtimeFiles,
           runtimeFilesX64,
           hasFbro,
+          hasMyFox,
           fbroHostOnly,
           fbroRuntimeFromBuildBin: options.fbroRuntimeFromBuildBin,
           contentFiles,
@@ -329,6 +331,7 @@ function generateVcxproj(options: {
   runtimeFiles: string[];
   runtimeFilesX64: string[];
   hasFbro: boolean;
+  hasMyFox?: boolean;
   fbroHostOnly?: boolean;
   fbroRuntimeFromBuildBin?: boolean;
   contentFiles: string[];
@@ -357,7 +360,8 @@ function generateVcxproj(options: {
     options.contentFiles,
     options.hasFbro,
     options.fbroRuntimeFromBuildBin,
-    options.fbroHostOnly
+    options.fbroHostOnly,
+    options.hasMyFox
   );
   const languageStandard = options.requiredCppStandard === 20 ? 'stdcpp20' : 'stdcpp17';
   const runtimeLibrary = options.requiresDynamicCrt
@@ -539,7 +543,8 @@ function generatePostBuildCommand(
   contentFiles: string[],
   materializeFbro = false,
   fbroRuntimeFromBuildBin = false,
-  fbroHostOnly = false
+  fbroHostOnly = false,
+  materializeMyFox = false
 ): string {
   const runtimeCommands = runtimeFiles.flatMap(file => {
     const windowsFile = toWindowsPath(file);
@@ -563,8 +568,11 @@ function generatePostBuildCommand(
   const fbroCommands = materializeFbro
     ? [`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)modules\\lingbuilder.fbro.browser\\materialize-fbro-runtime.ps1" -Destination "$(TargetDir)."${fbroRuntimeFromBuildBin ? ' -RuntimeRoot "$(ProjectDir)bin"' : ''}${fbroHostOnly ? ' -HostOnly' : ''}`]
     : [];
+  const myFoxCommands = materializeMyFox
+    ? [`if exist "$(ProjectDir)modules\\lingbuilder.myfox\\materialize-myfox-runtime.ps1" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)modules\\lingbuilder.myfox\\materialize-myfox-runtime.ps1" -Destination "$(OutDir)."`]
+    : [];
   // 防御性兜底：个别环境（.user 文件重定向等）下 OutDir 可能尚未创建，先建目录再复制。
-  const commandLines = [...runtimeCommands, ...contentCommands, ...fbroCommands];
+  const commandLines = [...runtimeCommands, ...contentCommands, ...fbroCommands, ...myFoxCommands];
   if (commandLines.length === 0) return '';
   const commands = ['if not exist "$(OutDir)" mkdir "$(OutDir)"', ...commandLines].join('\r\n');
   return `

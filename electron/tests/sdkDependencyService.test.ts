@@ -54,7 +54,8 @@ test('SDK 资源清单固定使用 HTTPS、精确大小和 SHA-256', () => {
   // 2026-09-21 写回：新增 sunnynet（网络中间件 SDK 1.5.1，31MB——远小于 CEF3/FBro 的
   // 100MB+ 归档，归档大小下限从 100MB 放宽到 10MB；其关键文件仅 3 个，criticalFiles
   // 下限从 7 放宽到 3）。
-  assert.deepEqual(SDK_DEPENDENCY_RESOURCES.map(item => item.id), ['cef3', 'fbro', 'sunnynet']);
+  // 2026-12-01 写回：新增 myfox（MyFox 运行环境 SDK 161.0.1，~138MB，5 个关键文件）。
+  assert.deepEqual(SDK_DEPENDENCY_RESOURCES.map(item => item.id), ['cef3', 'fbro', 'sunnynet', 'myfox']);
   for (const resource of SDK_DEPENDENCY_RESOURCES) {
     assert.match(resource.downloadUrl, /^https:\/\//u);
     assert.ok(resource.archiveBytes > 10 * 1024 * 1024);
@@ -64,6 +65,7 @@ test('SDK 资源清单固定使用 HTTPS、精确大小和 SHA-256', () => {
   assert.deepEqual(getRequiredSdkDependencyIds(['lingbuilder.win32.basic']), []);
   assert.deepEqual(getRequiredSdkDependencyIds(['lingbuilder.cef3.browser']), ['cef3']);
   assert.deepEqual(getRequiredSdkDependencyIds(['lingbuilder.fbro.browser']), ['fbro']);
+  assert.deepEqual(getRequiredSdkDependencyIds(['lingbuilder.myfox']), ['myfox']);
 });
 
 test('SDK 下载使用 aria2c 多连接、分段和断点续传参数', () => {
@@ -375,6 +377,12 @@ test('普通 Win32 不触发 SDK 门禁，FBro 项目返回结构化缺失依赖
     (error: unknown) => error instanceof SdkDependencyRequiredError
       && error.code === 'SDK_DEPENDENCY_REQUIRED'
       && error.dependencies[0]?.id === 'fbro'
+  );
+  await assert.rejects(
+    service.requireForModules(['lingbuilder.myfox']),
+    (error: unknown) => error instanceof SdkDependencyRequiredError
+      && error.code === 'SDK_DEPENDENCY_REQUIRED'
+      && error.dependencies[0]?.id === 'myfox'
   );
 });
 

@@ -1,5 +1,5 @@
 import type { LingCppModuleContext } from '../modules/types';
-import { formatProCommandHint, PRO_COMMAND_DIAGNOSTIC_ID_PREFIX } from './proCommandAccess';
+import { formatProCommandHint, formatProModuleRequiredError, isProAccessActive, isProOnlyModuleManifest, PRO_COMMAND_DIAGNOSTIC_ID_PREFIX } from './proCommandAccess';
 import type { ControlReferenceAdmissionSource } from './controlReferenceAdmission';
 import { createProjectFunctionContext } from './functionLibraryService';
 import { getLingCppSemanticDiagnostics } from './languageService';
@@ -9,8 +9,9 @@ import { createProjectGlobalContext, isProjectGlobalsFilePath } from './projectG
 import { readProAccessStateFile } from '../modules/proAccessStateFile';
 
 /**
- * Pro 专享命令门禁的唯一实现（与控件引用、实参类型门禁同层同口径）：
- * .lcpp 源码调用 access:'pro' 命令而当前无生效 Pro 授权时，返回中文问题清单。
+ * Pro 专享命令与 Pro 专享模块门禁的唯一实现（与控件引用、实参类型门禁同层同口径）：
+ * 1. 项目启用了整模块 Pro 专享模块（manifest.access === 'pro' 或 PRO_ONLY_MODULE_IDS）而无生效 Pro 授权时直接阻断（防止 @ 内嵌 C++ 绕过）；
+ * 2. .lcpp 源码调用 access:'pro' 命令而当前无生效 Pro 授权时，返回中文问题清单。
  * build.run、native.preview（native.export 经 preview 内部继承）必须共用它；
  * IDE 本地 F5 构建走生成器 blockingDiagnostics 的同一诊断族（lingcpp-pro-command-*）。
  * 授权状态在构建时从主进程落盘的 pro-access-state.json 读取（登录/退出/巡检实时刷新）。
@@ -23,7 +24,7 @@ export function collectProCommandAdmissionProblems(request: {
   proAuthorization?: { active: boolean; endsAt?: string | null; offlineUntil?: string | null } | null;
 }): string[] {
   const proAuthorization = request.proAuthorization !== undefined ? request.proAuthorization : readProAccessStateFile();
-  if (proAuthorization?.active) return [];
+  if (isProAccessActive(proAuthorization)) return [];
   const normalized = request.sources.map(source => ({
     filePath: source.filePath.replace(/\\/g, '/').trim(),
     sourceCode: source.sourceCode
@@ -34,6 +35,11 @@ export function collectProCommandAdmissionProblems(request: {
   const projectTypes = typeSource ? createProjectTypeContext(typeSource.filePath, typeSource.sourceCode) : undefined;
   const projectFunctions = createProjectFunctionContext(normalized.map(source => ({ ...source, language: 'lingcpp' as const })));
   const problems: string[] = [];
+  for (const enabledModule of request.moduleContext?.enabledModules || []) {
+    if (isProOnlyModuleManifest(enabledModule.manifest)) {
+      problems.push(`项目模块「${enabledModule.manifest.name}」（${enabledModule.manifest.id}）：${formatProModuleRequiredError(enabledModule.manifest.name, '构建或导出')}`);
+    }
+  }
   for (const source of normalized) {
     if (!source.filePath.toLocaleLowerCase().endsWith('.lcpp')) continue;
     if (isProjectGlobalsFilePath(source.filePath) || isProjectDataTypesFilePath(source.filePath) || isProjectDllCommandsFilePath(source.filePath)) continue;

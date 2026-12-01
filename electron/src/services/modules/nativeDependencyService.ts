@@ -30,6 +30,8 @@ export { EDGEVIEW_WEBVIEW2_SDK_VERSION };
 
 const FBRO_SDK_VERSION = '135.0.21';
 const FBRO_BRIDGE_VERSION = '2.9.7';
+const MYFOX_MODULE_ID = 'lingbuilder.myfox';
+const MYFOX_REQUIRED_RUNTIME_FILES = ['firefox.exe', 'xul.dll', 'omni.ja', 'nss3.dll', 'myfox-build.json'] as const;
 const FBRO_V3_HEADER_MARKERS = [
   'LB_FBRO_ABI_VERSION_V3',
   'LB_FBRO_EVENT_PACKET_V3',
@@ -152,6 +154,10 @@ export async function materializeModuleNativeDependencies(
 
   if (enabledIds.has(SUNNYNET_MODULE_ID)) {
     await materializeSunnyNetSdk(layout, plan);
+  }
+
+  if (enabledIds.has(MYFOX_MODULE_ID)) {
+    await materializeMyFoxSdk(layout, plan);
   }
 
   for (const module of enabledModules.filter(item => !item.isBuiltin)) {
@@ -320,6 +326,10 @@ export async function exportModuleNativeDependencies(
       exportDir,
       preferredTargetId: 'windows-msvc-x64'
     }, plan);
+  }
+  if (enabledModules.some(module => module.manifest.id === MYFOX_MODULE_ID)) {
+    const myFoxExportDir = path.join(exportDir, 'modules', MYFOX_MODULE_ID);
+    await writeTextAtomically(path.join(myFoxExportDir, 'materialize-myfox-runtime.ps1'), myFoxExportMaterializerScript());
   }
   if (enabledModules.some(module => module.manifest.id === OPENCV_MODULE_ID)) {
     const plan: ModuleNativeDependencyPlan = { includeDirs: [], sourceFiles: [], libFiles: [], runtimeFiles: [], diagnostics, blockingDiagnostics: [], requiresMsvc: true };
@@ -1767,6 +1777,229 @@ async function findSunnyNetSdkRoot(layout: ModuleNativeDependencyLayout): Promis
     }
   }
   return staleCandidate;
+}
+
+interface MyFoxRuntimeManifest {
+  schemaVersion: number;
+  sdkVersion?: string;
+  milestone?: string;
+  architecture?: string;
+  files: Array<{ path: string; size: number; sha256: string }>;
+}
+
+const myFoxMaterializationLocks = new Map<string, Promise<void>>();
+
+async function materializeMyFoxSdk(
+  layout: ModuleNativeDependencyLayout,
+  plan: ModuleNativeDependencyPlan
+): Promise<void> {
+  plan.requiresMsvc = true;
+  if (process.platform !== 'win32') {
+    addBlockingDiagnostic(plan, 'MyFox 后台浏览器模块当前仅支持 Windows x64。');
+    return;
+  }
+  // 单 x64 模块在 Win32 目标下交由外部模块目标检查输出友好退化诊断并保留头文件防 C1083，不跨架构物化运行时。
+  if (layout.preferredTargetId && layout.preferredTargetId !== 'windows-msvc-x64') {
+    return;
+  }
+  const sdkRoot = await findMyFoxSdkRoot(layout);
+  if (!sdkRoot) {
+    addBlockingDiagnostic(plan, 'MyFox 后台浏览器缺少运行环境 SDK。请在 LingBuilder 的 SDK 下载提示中安装 MyFox 运行环境 SDK，或设置 MYFOX_RUNTIME 指向有效 MyFoxSrc 目录。');
+    return;
+  }
+
+  const lockKey = path.resolve(layout.binDir);
+  const previous = myFoxMaterializationLocks.get(lockKey) || Promise.resolve();
+  const current = previous.then(() => materializeMyFoxSdkUnlocked(sdkRoot, layout, plan));
+  myFoxMaterializationLocks.set(lockKey, current);
+  try {
+    await current;
+  } finally {
+    if (myFoxMaterializationLocks.get(lockKey) === current) myFoxMaterializationLocks.delete(lockKey);
+  }
+}
+
+async function materializeMyFoxSdkUnlocked(
+  sdkRoot: string,
+  layout: ModuleNativeDependencyLayout,
+  plan: ModuleNativeDependencyPlan
+): Promise<void> {
+  const buildModuleRoot = path.join(layout.buildDir, 'modules', MYFOX_MODULE_ID);
+  const exportModuleRoot = path.join(layout.exportDir, 'modules', MYFOX_MODULE_ID);
+  const runtimeTargetRoot = path.join(layout.binDir, 'MyFoxSrc');
+  const manifestPath = path.join(sdkRoot, 'runtime-manifest.json');
+  try {
+    await writeTextAtomically(path.join(buildModuleRoot, 'materialize-myfox-runtime.ps1'), myFoxExportMaterializerScript());
+    await writeTextAtomically(path.join(exportModuleRoot, 'materialize-myfox-runtime.ps1'), myFoxExportMaterializerScript());
+    await fs.mkdir(runtimeTargetRoot, { recursive: true });
+
+    if (await pathExists(manifestPath)) {
+      const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8')) as MyFoxRuntimeManifest;
+      if (manifest.schemaVersion !== 1 || manifest.architecture !== 'x64' || !Array.isArray(manifest.files) || manifest.files.length === 0) {
+        addBlockingDiagnostic(plan, 'MyFox 运行环境 SDK 清单格式无效，请在 SDK 下载面板重装 MyFox 运行环境 SDK。');
+        return;
+      }
+      const stampPath = path.join(layout.binDir, '.lingbuilder-myfox-runtime.json');
+      const stampMatches = await myFoxRuntimeStampMatches(stampPath, sdkRoot, manifest.sdkVersion || '', manifest.files.length, runtimeTargetRoot);
+      if (!stampMatches) {
+        for (const entry of manifest.files) {
+          const relative = normalizeRelativePath(entry.path || '');
+          if (!validateModuleRelativePath(relative) || !Number.isSafeInteger(entry.size) || entry.size < 0 || !/^[a-f0-9]{64}$/i.test(entry.sha256 || '')) {
+            addBlockingDiagnostic(plan, `MyFox 运行环境 SDK 清单包含无效文件记录：${entry.path || '未知路径'}`);
+            return;
+          }
+          const source = path.join(sdkRoot, ...relative.split('/'));
+          const target = path.join(runtimeTargetRoot, ...relative.split('/'));
+          if (!await fileMatchesManifest(source, entry)) {
+            addBlockingDiagnostic(plan, `MyFox 运行环境 SDK 文件缺失或哈希不一致：${relative}`);
+            return;
+          }
+          if (!await fileMatchesManifest(target, entry)) {
+            await copyFileAtomically(source, target);
+          }
+        }
+        await writeTextAtomically(stampPath, `${JSON.stringify({
+          schemaVersion: 1,
+          sourceRoot: path.resolve(sdkRoot),
+          sdkVersion: manifest.sdkVersion || '',
+          fileCount: manifest.files.length,
+          verifiedAt: new Date().toISOString()
+        }, null, 2)}\n`);
+      }
+    } else {
+      // 开发者通过 MYFOX_RUNTIME 直接指向未封包 dist\MyFoxSrc 时：校验关键文件并按尺寸/时间戳增量同步。
+      for (const required of MYFOX_REQUIRED_RUNTIME_FILES) {
+        if (!await pathExists(path.join(sdkRoot, required))) {
+          addBlockingDiagnostic(plan, `MyFox 运行时目录缺少关键文件：${required}`);
+          return;
+        }
+      }
+      await syncDirectoryByStat(sdkRoot, runtimeTargetRoot, name => name === 'runtime-manifest.json');
+    }
+  } catch (error) {
+    addBlockingDiagnostic(plan, `准备 MyFox 运行环境 SDK 失败：${errorMessage(error)}`);
+  }
+}
+
+async function myFoxRuntimeStampMatches(
+  stampPath: string,
+  sdkRoot: string,
+  sdkVersion: string,
+  fileCount: number,
+  runtimeTargetRoot: string
+): Promise<boolean> {
+  try {
+    const raw = JSON.parse(await fs.readFile(stampPath, 'utf8')) as {
+      schemaVersion?: unknown;
+      sourceRoot?: unknown;
+      sdkVersion?: unknown;
+      fileCount?: unknown;
+    };
+    if (raw.schemaVersion !== 1 || raw.sourceRoot !== path.resolve(sdkRoot) || raw.sdkVersion !== sdkVersion || raw.fileCount !== fileCount) {
+      return false;
+    }
+    for (const required of MYFOX_REQUIRED_RUNTIME_FILES) {
+      if (!await pathExists(path.join(runtimeTargetRoot, required))) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function syncDirectoryByStat(
+  sourceDir: string,
+  targetDir: string,
+  shouldSkipFile?: (fileName: string) => boolean
+): Promise<void> {
+  await fs.mkdir(targetDir, { recursive: true });
+  const entries = await fs.readdir(sourceDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const from = path.join(sourceDir, entry.name);
+    const to = path.join(targetDir, entry.name);
+    if (entry.isDirectory()) {
+      await syncDirectoryByStat(from, to, shouldSkipFile);
+    } else if (entry.isFile()) {
+      if (shouldSkipFile?.(entry.name)) continue;
+      const srcStat = await fs.stat(from);
+      const dstStat = await fs.stat(to).catch(() => null);
+      if (dstStat && dstStat.isFile() && dstStat.size === srcStat.size && Math.abs(dstStat.mtimeMs - srcStat.mtimeMs) < 1000) {
+        continue;
+      }
+      await copyFileAtomically(from, to);
+      await fs.utimes(to, srcStat.atime, srcStat.mtime).catch(() => undefined);
+    }
+  }
+}
+
+async function findMyFoxSdkRoot(layout: ModuleNativeDependencyLayout): Promise<string | null> {
+  const workspaceRoot = inferWorkspaceRootFromBuildDir(layout.buildDir);
+  const resource = getSdkDependencyResource('myfox');
+  const expectedVersion = resource.version;
+  const candidates = getSdkRootCandidates(resource, {
+    workspaceRoot,
+    cacheRoot: resolveSdkCacheRoot(),
+    resourcesPath: process.resourcesPath
+  });
+  let staleCandidate: string | null = null;
+  for (const candidate of candidates) {
+    let valid = true;
+    for (const required of MYFOX_REQUIRED_RUNTIME_FILES) {
+      if (!await pathExists(path.join(candidate.root, required))) {
+        valid = false;
+        break;
+      }
+    }
+    if (!valid) continue;
+    if (await sdkModuleManifestVersionMatches(candidate.root, expectedVersion)) return candidate.root;
+    staleCandidate ||= candidate.root;
+  }
+  return staleCandidate;
+}
+
+function myFoxExportMaterializerScript(): string {
+  return '\uFEFF' + [
+    'param([Parameter(Mandatory=$true)][string]$Destination, [string]$RuntimeRoot = \'\')',
+    '$ErrorActionPreference = \'Stop\'',
+    '$moduleRoot = Split-Path -Parent $MyInvocation.MyCommand.Path',
+    '$projectRoot = Split-Path -Parent (Split-Path -Parent $moduleRoot)',
+    '$candidates = @()',
+    'if (-not [string]::IsNullOrWhiteSpace($RuntimeRoot)) { $candidates += $RuntimeRoot }',
+    '$candidates += (Join-Path $moduleRoot \'runtime\\MyFoxSrc\')',
+    '$candidates += (Join-Path $projectRoot \'bin\\MyFoxSrc\')',
+    'if (-not [string]::IsNullOrWhiteSpace($env:MYFOX_SDK_ROOT)) { $candidates += $env:MYFOX_SDK_ROOT }',
+    'if (-not [string]::IsNullOrWhiteSpace($env:MYFOX_RUNTIME)) { $candidates += $env:MYFOX_RUNTIME }',
+    'if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { $candidates += (Join-Path $env:LOCALAPPDATA \'LingBuilder\\sdk-cache\\modules\\lingbuilder.myfox.sdk\\sdk\') }',
+    '$sourceRoot = $null',
+    'foreach ($c in $candidates) {',
+    '  if (-not [string]::IsNullOrWhiteSpace($c) -and (Test-Path -LiteralPath (Join-Path $c \'firefox.exe\')) -and (Test-Path -LiteralPath (Join-Path $c \'xul.dll\'))) {',
+    '    $sourceRoot = $c',
+    '    break',
+    '  }',
+    '}',
+    'if ($null -eq $sourceRoot) {',
+    '  Write-Warning \'MyFox runtime SDK (MyFoxSrc) not found. Install MyFox Runtime SDK in LingBuilder or set MYFOX_RUNTIME before running.\'',
+    '  exit 0',
+    '}',
+    '$targetRoot = Join-Path $Destination \'MyFoxSrc\'',
+    'New-Item -ItemType Directory -Force -Path $targetRoot | Out-Null',
+    '$sourceFull = (Get-Item -LiteralPath $sourceRoot).FullName.TrimEnd([char[]]@(\'\\\', \'/\'))',
+    '$files = Get-ChildItem -LiteralPath $sourceFull -Recurse -File',
+    'foreach ($f in $files) {',
+    '  if ($f.Name -eq \'runtime-manifest.json\') { continue }',
+    '  $rel = $f.FullName.Substring($sourceFull.Length).TrimStart([char[]]@(\'\\\', \'/\'))',
+    '  $dst = Join-Path $targetRoot $rel',
+    '  $need = -not (Test-Path -LiteralPath $dst)',
+    '  if (-not $need) {',
+    '    $info = Get-Item -LiteralPath $dst',
+    '    $need = ($info.Length -ne $f.Length) -or ([Math]::Abs(($info.LastWriteTimeUtc - $f.LastWriteTimeUtc).TotalSeconds) -ge 2)',
+    '  }',
+    '  if ($need) {',
+    '    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null',
+    '    Copy-Item -LiteralPath $f.FullName -Destination $dst -Force',
+    '  }',
+    '}'
+  ].join('\r\n') + '\r\n';
 }
 
 /** 候选根旁模块清单的版本是否与期望一致；无清单视为可接受（面板同口径），损坏或版本不符按过期处理。 */

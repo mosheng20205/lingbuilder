@@ -1,6 +1,6 @@
 import { isLingCppCommentLine, LING_CPP_KEYWORDS, LING_CPP_LOGICAL_OPERATOR_NAMES, LING_CPP_TYPES, normalizeIdentifier, parseLingCpp } from './parser';
 import { formatBuiltinConstantDisplayValue, getBuiltinLingCppConstants, LING_CPP_BUILTIN_CONSTANTS } from './builtinConstants';
-import { isProAccessActive, PRO_COMMAND_DIAGNOSTIC_ID_PREFIX, type ProCommandAuthorizationState } from './proCommandAccess';
+import { isProAccessActive, isProOnlyModuleManifest, PRO_COMMAND_DIAGNOSTIC_ID_PREFIX, type ProCommandAuthorizationState } from './proCommandAccess';
 import { collectLingCppStringLiteralRegions } from './stringLiteralRegions';
 import { splitEplBinaryExpression } from '../windowDesigner/eplToCppRules';
 import { collectLingCppTextBlockOpaqueLines, scanLingCppTextBlockRanges } from './textBlock';
@@ -4273,9 +4273,10 @@ function getModuleProCommandDiagnostics(
   if (isProAccessActive(options?.proCommandAuthorization)) return [];
   const proCommands = new Map<string, string>();
   getEnabledLingCppModuleContributions(moduleContext).forEach(module => {
+    const moduleProOnly = isProOnlyModuleManifest(module.manifest);
     (module.manifest.bindings?.commands || []).forEach(binding => {
       const contribution = (module.manifest.contributes?.commands || []).find(command => command.name === binding.command);
-      if (binding.access !== 'pro' && contribution?.access !== 'pro') return;
+      if (!moduleProOnly && binding.access !== 'pro' && contribution?.access !== 'pro') return;
       [binding.command, ...(contribution?.aliases || [])].forEach(name => {
         proCommands.set(normalizeIdentifier(name), binding.command);
       });

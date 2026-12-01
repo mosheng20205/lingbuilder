@@ -6,13 +6,14 @@ const { promisify } = require('node:util');
 const { findSevenZip, parseSevenZipListing } = require('./verify-cef3-release-sdk.cjs');
 
 const execFileAsync = promisify(execFile);
-const EXCLUDED_MODULE_IDS = ['lingbuilder.cef3.sdk', 'lingbuilder.fbro.sdk'];
+const EXCLUDED_MODULE_IDS = ['lingbuilder.cef3.sdk', 'lingbuilder.fbro.sdk', 'lingbuilder.myfox.sdk'];
 const PACKAGED_MODULE_ROOT = 'resources/default-workspace/.lingbuilder/modules';
 const FORBIDDEN_SDK_ASSET_NAMES = new Set([
   'libcef.dll',
   'fbrowservip.dll',
   'lingbuilderfbrobridge.dll',
-  'lingbuildercefbridge.dll'
+  'lingbuildercefbridge.dll',
+  'xul.dll'
 ]);
 const ARIA2_RESOURCE_PATHS = [
   'resources/third_party/aria2/aria2c.exe',

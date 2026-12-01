@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 
-export type SdkDependencyId = 'cef3' | 'fbro' | 'sunnynet';
+export type SdkDependencyId = 'cef3' | 'fbro' | 'sunnynet' | 'myfox';
 
 export interface SdkDependencyResource {
   id: SdkDependencyId;
@@ -88,6 +88,28 @@ export const SDK_DEPENDENCY_RESOURCES: readonly SdkDependencyResource[] = [
       { relativePath: 'bin/Win32/SunnyNet.dll', minimumBytes: 40_000_000 },
       { relativePath: 'bin/x64/SunnyNet64.dll', minimumBytes: 40_000_000 }
     ]
+  },
+  {
+    id: 'myfox',
+    moduleId: 'lingbuilder.myfox.sdk',
+    name: 'MyFox 运行环境 SDK',
+    version: '161.0.1',
+    sdkVersion: '161.0',
+    platform: 'windows-x64',
+    archiveName: 'lingbuilder-myfox-sdk-161.0.1-windows-x64.zip',
+    downloadUrl: 'https://msimgimg.xyz/uploads/lingbuilder-myfox-sdk-161.0.1-windows-x64.zip',
+    archiveBytes: 144_540_367,
+    expandedBytes: 380_864_827,
+    fileCount: 64,
+    sha256: '86f8994f88ab1bd66bfc74996b516546ae33fc0f1a6591e303610ebb192d4fb4',
+    requiredModuleIds: ['lingbuilder.myfox'],
+    criticalFiles: [
+      { relativePath: 'firefox.exe', minimumBytes: 1_000_000 },
+      { relativePath: 'xul.dll', minimumBytes: 150 * 1024 * 1024 },
+      { relativePath: 'omni.ja', minimumBytes: 40 * 1024 * 1024 },
+      { relativePath: 'nss3.dll', minimumBytes: 2_000_000 },
+      { relativePath: 'myfox-build.json', minimumBytes: 100 }
+    ]
   }
 ] as const;
 
@@ -140,7 +162,9 @@ export function getSdkRootCandidates(
     ? environment.CEF3_SDK_ROOT
     : resource.id === 'fbro'
       ? environment.FBRO_SDK_ROOT
-      : environment.LINGBUILDER_SUNNYNET_SDK_ROOT;
+      : resource.id === 'sunnynet'
+        ? environment.LINGBUILDER_SUNNYNET_SDK_ROOT
+        : (environment.MYFOX_SDK_ROOT || environment.MYFOX_RUNTIME);
   const candidates: Array<{ root: string; source: 'environment' | 'workspace' | 'managed-cache' | 'packaged' | 'legacy' }> = [];
   if (explicit) candidates.push({ root: path.resolve(explicit), source: 'environment' });
   if (workspaceRoot) {

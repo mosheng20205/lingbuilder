@@ -7,6 +7,7 @@ import {
 import { formatModulePublicType, getModulePublicTypeKind } from '../modules/modulePublicTypeService';
 import { InstalledModule, LingCppModuleContext } from '../modules/types';
 import { buildChineseCompletionSearchAliases } from './completionSearchAliases';
+import { isProOnlyModuleManifest } from './proCommandAccess';
 
 const KEYWORD = {
   public: '公开',
@@ -124,21 +125,25 @@ export function getLingCppModuleCompletionItems(moduleContext?: LingCppModuleCon
     const manifest = module.manifest;
     const visibleCommands = (manifest.contributes?.commands || [])
       .filter(command => command.visibility !== 'internal' && (command.visibility !== 'advanced' || moduleContext?.showAdvancedApi === true));
+    const moduleProOnly = isProOnlyModuleManifest(manifest);
     const commands: LingCppCompletionCatalogItem[] = visibleCommands
-      .map(command => createLingCppCatalogItem({
-      label: command.name,
-      kind: 'function',
-      insertText: command.insertText || command.signature || `${command.name}($1)`,
-      detail: `${manifest.name} · ${command.signature || '命令'}${command.access === 'pro' ? ' · Pro 专享' : ''}`,
-      signature: command.signature,
-      returnType: command.returnType,
-      documentation: command.access === 'pro' ? `【Pro 专享】${command.description || ''} 仅生效中的 Pro 会员可在构建中使用；免费账号构建会被阻止。` : command.description,
-      aliases: command.aliases || [],
-      category: 'module',
-      source: 'module',
-      sortRank: 20,
-      isSnippet: Boolean(command.insertText?.includes('$'))
-    }));
+      .map(command => {
+        const isPro = moduleProOnly || command.access === 'pro';
+        return createLingCppCatalogItem({
+          label: command.name,
+          kind: 'function',
+          insertText: command.insertText || command.signature || `${command.name}($1)`,
+          detail: `${manifest.name} · ${command.signature || '命令'}${isPro ? ' · Pro 专享' : ''}`,
+          signature: command.signature,
+          returnType: command.returnType,
+          documentation: isPro ? `【Pro 专享】${command.description || ''} 仅生效中的 Pro 会员可在构建中使用；免费账号构建会被阻止。` : command.description,
+          aliases: command.aliases || [],
+          category: 'module',
+          source: 'module',
+          sortRank: 20,
+          isSnippet: Boolean(command.insertText?.includes('$'))
+        });
+      });
     // 中文别名（易语言同名写法等）作为独立补全条目：用户按别名检索时应能直接
     // 上屏别名；生成 C++ 仍统一解析为规范名。CEF3 的英文导出名等非中文别名
     // 只作检索键，不进补全列表。

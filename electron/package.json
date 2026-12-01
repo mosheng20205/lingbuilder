@@ -437,7 +437,11 @@
           "!lingbuilder.cef3.sdk/sdk",
           "!lingbuilder.cef3.sdk/sdk/**/*",
           "!lingbuilder.fbro.sdk/sdk",
-          "!lingbuilder.fbro.sdk/sdk/**/*"
+          "!lingbuilder.fbro.sdk/sdk/**/*",
+          "!lingbuilder.myfox.sdk",
+          "!lingbuilder.myfox.sdk/**/*",
+          "!lingbuilder.myfox.sdk/sdk",
+          "!lingbuilder.myfox.sdk/sdk/**/*"
         ]
       },
       {

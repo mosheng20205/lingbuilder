@@ -14,6 +14,7 @@ import {
  } from "./src/services/lingCpp/types";
 import { generateLingCppNativeWin32Project } from "./src/services/windowDesigner/lingCppWin32Project";
 import { readProAccessStateFile } from "./src/services/modules/proAccessStateFile";
+import { formatProModuleRequiredError, isProAccessActive, isProOnlyModuleId, isProOnlyModuleManifest, PRO_MODULE_ERROR_CODE } from "./src/services/lingCpp/proCommandAccess";
 import { writeGeneratedProjectFiles } from "./src/services/windowDesigner/generatedProjectFileService";
 import { exportVisualStudioProject } from "./src/services/windowDesigner/visualStudioProjectExporter";
 import { createWindowsMsvcLinkLibraries, REQUIRE_ADMINISTRATOR_LINK_ARGS } from "./src/services/windowDesigner/windowsSystemLibraries";
@@ -463,12 +464,32 @@ function getModuleService() {
   return createModuleService(getRepoWorkspaceRoot(), { bundledWorkspaceSource: getBundledWorkspaceSource() });
 }
 
-function assertModuleAccess(moduleIds: readonly string[]): void {
-  for (const moduleId of moduleIds) moduleAccessService.assertAccess(moduleId);
+function assertProOnlyModuleAccess(
+  moduleId: string,
+  manifest?: { id?: string; name?: string; access?: 'pro' },
+  actionLabel = '使用'
+): void {
+  const proOnly = manifest ? isProOnlyModuleManifest(manifest) : isProOnlyModuleId(moduleId);
+  if (!proOnly) return;
+  if (isProAccessActive(readProAccessStateFile())) return;
+  throw Object.assign(
+    new Error(formatProModuleRequiredError(manifest?.name || moduleId, actionLabel)),
+    { status: 402, code: PRO_MODULE_ERROR_CODE, moduleId }
+  );
 }
 
-function assertEnabledModuleAccess(modules: readonly { manifest: { id: string } }[]): void {
-  assertModuleAccess(modules.map(module => module.manifest.id));
+function assertModuleAccess(moduleIds: readonly string[]): void {
+  for (const moduleId of moduleIds) {
+    moduleAccessService.assertAccess(moduleId);
+    assertProOnlyModuleAccess(moduleId, undefined, '使用');
+  }
+}
+
+function assertEnabledModuleAccess(modules: readonly { manifest: { id: string; name?: string; access?: 'pro' } }[]): void {
+  for (const module of modules) {
+    moduleAccessService.assertAccess(module.manifest.id);
+    assertProOnlyModuleAccess(module.manifest.id, module.manifest, '构建或使用');
+  }
 }
 
 async function requireEnabledModuleSdkDependencies(modules: readonly { manifest: { id: string } }[]): Promise<void> {
@@ -888,9 +909,17 @@ app.post("/api/modules/project/enable", async (req, res) => {
       : moduleId ? [moduleId] : [];
     if (requestedModuleIds.length === 0) return res.status(400).json({ ok: false, error: "缺少 moduleId 或 moduleIds" });
     const validatedProjectId = await requireExistingProject(projectId);
-    requestedModuleIds.forEach(requestedModuleId => moduleAccessService.assertAccess(requestedModuleId));
+    const installedModules = await getModuleService().scanInstalledModules(validatedProjectId);
+    const installedById = new Map(installedModules.map(item => [item.manifest.id, item.manifest]));
+    requestedModuleIds.forEach(requestedModuleId => {
+      moduleAccessService.assertAccess(requestedModuleId);
+      assertProOnlyModuleAccess(requestedModuleId, installedById.get(requestedModuleId), '启用');
+    });
     const plan = await getModuleService().planEnableModulesForProject(validatedProjectId, requestedModuleIds);
-    plan.addedModuleIds.forEach(dependencyModuleId => moduleAccessService.assertAccess(dependencyModuleId));
+    plan.addedModuleIds.forEach(dependencyModuleId => {
+      moduleAccessService.assertAccess(dependencyModuleId);
+      assertProOnlyModuleAccess(dependencyModuleId, installedById.get(dependencyModuleId), '启用');
+    });
     await getModuleService().enableModulesForProject(validatedProjectId, requestedModuleIds);
     const enabledModules = await getModuleService().getEnabledProjectModules(validatedProjectId);
     const compatibility = await buildConfigurationService.ensureCompatibleWithModules(enabledModules.map(module => module.manifest.id));
@@ -922,9 +951,17 @@ app.post("/api/modules/project/change-plan", async (req, res) => {
     if (requestedModuleIds.length === 0) return res.status(400).json({ ok: false, error: "缺少 moduleId 或 moduleIds" });
     const validatedProjectId = await requireExistingProject(projectId);
     if (action === 'enable') {
-      requestedModuleIds.forEach(requestedModuleId => moduleAccessService.assertAccess(requestedModuleId));
+      const installedModules = await getModuleService().scanInstalledModules(validatedProjectId);
+      const installedById = new Map(installedModules.map(item => [item.manifest.id, item.manifest]));
+      requestedModuleIds.forEach(requestedModuleId => {
+        moduleAccessService.assertAccess(requestedModuleId);
+        assertProOnlyModuleAccess(requestedModuleId, installedById.get(requestedModuleId), '启用');
+      });
       const plan = await getModuleService().planEnableModulesForProject(validatedProjectId, requestedModuleIds);
-      plan.addedModuleIds.forEach(dependencyModuleId => moduleAccessService.assertAccess(dependencyModuleId));
+      plan.addedModuleIds.forEach(dependencyModuleId => {
+        moduleAccessService.assertAccess(dependencyModuleId);
+        assertProOnlyModuleAccess(dependencyModuleId, installedById.get(dependencyModuleId), '启用');
+      });
       return res.json({ ok: true, plan });
     }
     if (action === 'disable') {
@@ -956,6 +993,7 @@ app.post("/api/modules/package/install", async (req, res) => {
     const preview = getModuleService().getPackageInstallPreview(previewId);
     if (!preview?.manifest) return res.status(400).json({ ok: false, error: "安装预览不存在或已经失效。" });
     moduleAccessService.assertAccess(preview.manifest.id);
+    assertProOnlyModuleAccess(preview.manifest.id, preview.manifest, '安装');
     const result = await getModuleService().installPackage(previewId);
     if (enableForProject) {
       await getModuleService().enableModuleForProject(validatedProjectId, result.moduleId);

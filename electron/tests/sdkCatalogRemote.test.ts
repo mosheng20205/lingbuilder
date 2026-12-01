@@ -60,9 +60,21 @@ const sunnynetResource = () => remoteResource({
   version: '1.5.2', sdkVersion: '1.5.1'
 });
 
+// 2026-12-01 写回：内置清单新增 myfox（MyFox 运行环境 SDK）后，远端清单夹具同步补齐。
+const myfoxResource = () => remoteResource({
+  id: 'myfox', moduleId: 'lingbuilder.myfox.sdk', name: 'MyFox 运行环境 SDK',
+  requiredModuleIds: ['lingbuilder.myfox'],
+  criticalFiles: builtin[3].criticalFiles.map(file => file.relativePath),
+  archiveName: 'lingbuilder-myfox-sdk-161.0.2-windows-x64.zip',
+  downloadUrl: 'https://msimgimg.xyz/uploads/lingbuilder-myfox-sdk-161.0.2-windows-x64.zip',
+  archiveBytes: 144_540_367, sha256: 'd'.repeat(64), fileCount: 64, expandedBytes: 380_864_827,
+  version: '161.0.2', sdkVersion: '161.0'
+});
+
 function buildManifest(sequence: number, resources: unknown[], payloadOverrides: Record<string, unknown> = {}): { manifest: SdkCatalogManifestEnvelope; payload: string } {
   const list = [...resources];
   if (!list.some(item => (item as { id?: string }).id === 'sunnynet')) list.push(sunnynetResource());
+  if (!list.some(item => (item as { id?: string }).id === 'myfox')) list.push(myfoxResource());
   const payload = JSON.stringify({ schemaVersion: 1, sequence, resources: list, ...payloadOverrides });
   return { payload, manifest: { payload, keyId, signature: signPayload(payload), publishedAt: '2026-09-01T00:00:00.000Z' } };
 }
@@ -131,7 +143,7 @@ test('verifyAndMergeCatalog 拒绝未知 keyId、非 https 下载地址与非法
 });
 
 test('compareCatalogAnchoredFields 收集全部锚定漂移而不是抛出第一个错误', () => {
-  const full = [remoteResource(), fbroResource(), sunnynetResource()];
+  const full = [remoteResource(), fbroResource(), sunnynetResource(), myfoxResource()];
   assert.deepEqual(compareCatalogAnchoredFields(builtin, full), []);
   const drifted = compareCatalogAnchoredFields(builtin, [
     remoteResource({ moduleId: 'lingbuilder.other', criticalFiles: ['Release/libcef.dll'] }),
@@ -266,7 +278,7 @@ test('sdk-catalog:export 生成的导入载荷符合远端契约（criticalFiles
   const payloadText = buildSdkCatalogImportPayload();
   const parsed = JSON.parse(payloadText) as { resources: Array<Record<string, unknown>> };
   assert.ok(Array.isArray(parsed.resources));
-  assert.deepEqual(parsed.resources.map(item => item.id), ['cef3', 'fbro', 'sunnynet']);
+  assert.deepEqual(parsed.resources.map(item => item.id), ['cef3', 'fbro', 'sunnynet', 'myfox']);
   const builtin = (await import('../src/services/sdkDependencies/sdkDependencyCatalog')).SDK_DEPENDENCY_RESOURCES;
   parsed.resources.forEach((resource, index) => {
     assert.deepEqual(resource.criticalFiles, builtin[index].criticalFiles.map(file => file.relativePath));

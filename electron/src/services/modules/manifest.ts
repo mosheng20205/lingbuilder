@@ -46,6 +46,7 @@ export function validateModuleManifest(value: unknown, options: ModuleValidation
   if (typeof raw.version !== 'string' || !raw.version.trim()) diagnostics.push('模块版本不能为空。');
   if (!CATEGORIES.includes(raw.category)) diagnostics.push('模块分类不在允许范围内。');
   if (typeof raw.description !== 'string' || !raw.description.trim()) diagnostics.push('模块说明不能为空。');
+  if (raw.access !== undefined && raw.access !== 'pro') diagnostics.push('模块 access 仅支持 "pro"。');
 
   const contributesValue = raw.contributes;
   const contributes = contributesValue && typeof contributesValue === 'object' && !Array.isArray(contributesValue)
@@ -90,6 +91,9 @@ export function validateModuleManifest(value: unknown, options: ModuleValidation
         }
         if (command?.returnDescription !== undefined && (typeof command.returnDescription !== 'string' || !command.returnDescription.trim())) {
           diagnostics.push(`命令 ${command?.name || index + 1} 的 returnDescription 必须是非空文本。`);
+        }
+        if (command?.access !== undefined && command.access !== 'pro') {
+          diagnostics.push(`命令 ${command?.name || index + 1} 的 access 仅支持 "pro"。`);
         }
       });
     }
@@ -674,6 +678,7 @@ function validateBindings(bindings: any, commands: any[], types: any[], targets:
     if (typeof binding?.command !== 'string' || !binding.command.trim()) diagnostics.push(`bindings.commands[${index}] 缺少 command。`);
     if (bindingCommand && (requireCommandBindings || commandNames.size > 0) && !commandNames.has(bindingCommand)) diagnostics.push(`binding 引用了未贡献的命令：${bindingCommand}`);
     if (typeof binding?.runtimeName !== 'string' || !binding.runtimeName.trim()) diagnostics.push(`bindings.commands[${index}] 缺少 runtimeName。`);
+    if (binding?.access !== undefined && binding.access !== 'pro') diagnostics.push(`bindings.commands[${index}].access 仅支持 "pro"。`);
     if (binding?.returnType && !isSupportedBindingType(binding.returnType)) diagnostics.push(`bindings.commands[${index}].returnType 不受支持；只能使用基础类型或本模块公开类型。`);
     if (hasNativeDllTarget && structuredTypeNames.has(binding?.returnType)) {
       diagnostics.push(`命令 ${binding?.command || index + 1} 不能通过原生 DLL ABI 直接返回结构化类型 ${binding.returnType}；请改用 POD 缓冲区或受管句柄。`);

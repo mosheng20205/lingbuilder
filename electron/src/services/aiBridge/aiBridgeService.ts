@@ -11,6 +11,7 @@ import { getLingCppSemanticDiagnostics } from '../lingCpp/languageService';
 import { collectControlReferenceAdmissionProblems, formatControlReferenceAdmissionBlock } from '../lingCpp/controlReferenceAdmission';
 import { collectArgumentTypeAdmissionProblems, formatArgumentTypeAdmissionBlock } from '../lingCpp/argumentTypeAdmission';
 import { collectProCommandAdmissionProblems, formatProCommandAdmissionBlock } from '../lingCpp/proCommandAdmission';
+import { formatProCommandHint, formatProModuleRequiredError, isProAccessActive, isProOnlyModuleId, isProOnlyModuleManifest, PRO_MODULE_ERROR_CODE } from '../lingCpp/proCommandAccess';
 import { readProAccessStateFile } from '../modules/proAccessStateFile';
 import { recordBridgeWriteStamps } from '../files/bridgeWriteStampService';
 import { createProjectFileVersion } from '../files/projectFilePersistenceService';
@@ -999,6 +1000,7 @@ export class AiBridgeService {
     // 真实调用示例只在结果集有限时逐条附带：整模块全量查询时它会白白撑爆响应。
     const demoCorpus = await loadDemoCorpus(this.workspaceRoot, manifest.id);
     const withDemoExamples = filteredCommands.length <= DEMO_EXAMPLE_MAX_COMMANDS;
+    const moduleProOnly = isProOnlyModuleManifest(manifest);
     const commands = filteredCommands.map(command => {
       const binding = manifest.bindings?.commands?.find(item => item.command === command.name);
       return {
@@ -1009,7 +1011,7 @@ export class AiBridgeService {
         description: command.description,
         visibility: command.visibility,
         // Pro 专享命令标注：外部 AI 据此避免给免费用户生成会被构建门禁拦截的调用。
-        ...(command.access === 'pro' || binding?.access === 'pro' ? { pro: true } : {}),
+        ...(moduleProOnly || command.access === 'pro' || binding?.access === 'pro' ? { pro: true } : {}),
         parameters: parseModuleCommandParameterDocs(command, binding),
         example: command.insertText || command.signature,
         // 未命中演示语料时不下发空字段，避免外部 AI 把 null 当成「该命令不可用」。
@@ -3167,7 +3169,18 @@ export class AiBridgeService {
 
   /** 收费模块硬门禁（写盘/构建/安装类入口）：拒绝先入审计日志再抛出，事后按工具名即可还原是哪个模块被拒。 */
   private async enforceModuleAccess(action: string, moduleIds: readonly string[]): Promise<void> {
-    if (!this.assertModuleAccess || moduleIds.length === 0) return;
+    if (moduleIds.length === 0) return;
+    const proOnlyModuleIds = moduleIds.filter(isProOnlyModuleId);
+    if (proOnlyModuleIds.length > 0 && !isProAccessActive(readProAccessStateFile())) {
+      const moduleId = proOnlyModuleIds[0];
+      const denied = Object.assign(
+        new Error(formatProModuleRequiredError(moduleId, action)),
+        { status: 402, code: PRO_MODULE_ERROR_CODE, moduleId }
+      );
+      await this.auditModuleAccessFailure(action, moduleIds, denied);
+      throw denied;
+    }
+    if (!this.assertModuleAccess) return;
     let denied: unknown = null;
     let refused = false;
     try {
@@ -3187,27 +3200,39 @@ export class AiBridgeService {
 
   /** 只读/提案类工具：不拦截，把仍无授权的收费模块整理成提示随响应返回（undefined=授权齐全）。 */
   private async inspectModuleAccess(action: string, moduleIds: readonly string[]): Promise<AiBridgeModuleAuthorizationNotice | undefined> {
-    if (!this.assertModuleAccess || moduleIds.length === 0) return undefined;
-    let denials: readonly ModuleAccessDenial[];
-    try {
-      const outcome = await this.assertModuleAccess(moduleIds, { mode: 'inspect', action });
-      denials = Array.isArray(outcome) ? outcome : [];
-    } catch (error) {
-      // 只收一个参数的旧式注入不认 inspect，照旧抛出：按「这批模块无授权」整理成提示，原因取报错原文。
-      const failure = error as (NodeJS.ErrnoException & { moduleId?: string }) | null;
-      denials = [{
-        moduleId: typeof failure?.moduleId === 'string' ? failure.moduleId : moduleIds.join('、'),
-        code: failure?.code || 'MODULE_PAYMENT_REQUIRED',
-        category: 'no-permit',
-        reason: error instanceof Error ? error.message : String(error),
-        remediation: '请确认当前登录的账号拥有该模块的权益（Pro 会员或已购买用户无需重复购买）；没有权益时需要购买，或等待限时免费活动。'
-      }];
+    if (moduleIds.length === 0) return undefined;
+    const proOnlyDenials: ModuleAccessDenial[] = !isProAccessActive(readProAccessStateFile())
+      ? moduleIds.filter(isProOnlyModuleId).map(moduleId => ({
+        moduleId,
+        code: PRO_MODULE_ERROR_CODE,
+        category: 'no-entitlement' as const,
+        reason: formatProModuleRequiredError(moduleId, action),
+        remediation: formatProCommandHint()
+      }))
+      : [];
+    let denials: readonly ModuleAccessDenial[] = [];
+    if (this.assertModuleAccess) {
+      try {
+        const outcome = await this.assertModuleAccess(moduleIds, { mode: 'inspect', action });
+        denials = Array.isArray(outcome) ? outcome : [];
+      } catch (error) {
+        // 只收一个参数的旧式注入不认 inspect，照旧抛出：按「这批模块无授权」整理成提示，原因取报错原文。
+        const failure = error as (NodeJS.ErrnoException & { moduleId?: string }) | null;
+        denials = [{
+          moduleId: typeof failure?.moduleId === 'string' ? failure.moduleId : moduleIds.join('、'),
+          code: failure?.code || 'MODULE_PAYMENT_REQUIRED',
+          category: 'no-permit',
+          reason: error instanceof Error ? error.message : String(error),
+          remediation: '请确认当前登录的账号拥有该模块的权益（Pro 会员或已购买用户无需重复购买）；没有权益时需要购买，或等待限时免费活动。'
+        }];
+      }
     }
-    if (denials.length === 0) return undefined;
+    const mergedDenials = [...proOnlyDenials, ...denials.filter(item => !proOnlyDenials.some(pro => pro.moduleId === item.moduleId))];
+    if (mergedDenials.length === 0) return undefined;
     return {
       blocked: true,
-      modules: denials.map(({ moduleId, code, category, reason, remediation }) => ({ moduleId, code, category, reason, remediation })),
-      message: formatModuleAccessDenials(denials, { action, mode: 'inspect' })
+      modules: mergedDenials.map(({ moduleId, code, category, reason, remediation }) => ({ moduleId, code, category, reason, remediation })),
+      message: formatModuleAccessDenials(mergedDenials, { action, mode: 'inspect' })
     };
   }
 

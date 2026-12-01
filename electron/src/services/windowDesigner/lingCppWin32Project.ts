@@ -54,7 +54,7 @@ import { getBuiltinLingCppConstants } from '../lingCpp/builtinConstants';
 import { createProjectGlobalContext, getProjectGlobalDiagnostics, isProjectGlobalsFilePath } from '../lingCpp/projectGlobalService';
 import { createProjectTypeContext, getProjectDataTypeDiagnostics, isProjectDataTypesFilePath, sortProjectDataTypes } from '../lingCpp/projectDataTypeService';
 import { getLingCppSemanticDiagnostics } from '../lingCpp/languageService';
-import type { ProCommandAuthorizationState } from '../lingCpp/proCommandAccess';
+import { formatProModuleRequiredError, isProAccessActive, isProOnlyModuleManifest, type ProCommandAuthorizationState } from '../lingCpp/proCommandAccess';
 import { createProjectFunctionContext } from '../lingCpp/functionLibraryService';
 import { CEF3_BROWSER_EVENTS, CEF3_EVENT_ASYNC_DEFAULTS, CEF3_EVENT_BRIDGE_SUBSCRIPTIONS, CEF3_RESOURCE_RESPONSE_BODY_EVENT_NAME } from '../modules/cef3BrowserEvents';
 import { FBRO_RESOURCE_RESPONSE_BODY_EVENT_NAME } from '../modules/fbroEventCatalog';
@@ -804,6 +804,14 @@ function aggregateLingCppProjectSources(
     diagnostics.push(message);
     blockingDiagnostics.push(message);
   });
+  if (!isProAccessActive(proCommandAuthorization)) {
+    enabledModules.forEach(module => {
+      if (!isProOnlyModuleManifest(module.manifest)) return;
+      const message = formatProModuleRequiredError(module.manifest.name, '构建或导出');
+      diagnostics.push(message);
+      blockingDiagnostics.push(message);
+    });
+  }
 
   parsedSources.forEach(({ source, parsed }) => {
     parsed.diagnostics.forEach(diagnostic => {

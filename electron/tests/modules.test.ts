@@ -1248,12 +1248,15 @@ test('工作区已安装模块全部通过 controlRef 清单和示例门禁', as
       //（实算摘要 4bbf88c7/2d090561）。
       // 基线 2026-11-27 三写回（用户定案补 列表视图_清空）：内置 +1 命令 +1 controlRef，
       // 磁盘侧无独立变化（实算摘要 6c966da4/37287016）。
-      modules: 122,
-      commands: 8792,
-      parameters: 21050,
-      commandDigest: '6c966da4',
+      // 基线 2026-12-01 写回（MyFox 后台浏览器自动化模块 Pro 专享安装）：工作区磁盘新装
+      // lingbuilder.myfox 1.0.0（.lbmod 轻壳，+1 模块 +41 命令 +192 参数，无 controlRef），
+      // 内置部分不变（实算摘要 58ce56c3/406bb2e1）。
+      modules: 123,
+      commands: 8833,
+      parameters: 21242,
+      commandDigest: '58ce56c3',
       controlReferences: 5285,
-      parameterDigest: '37287016'
+      parameterDigest: '406bb2e1'
   }, '内置、官方和当前工作区第三方模块的每个方法与参数都必须进入全量审计');
   // OpenCV 以内置清单为准：本机未装 SDK 时磁盘上的同名清单是只有骨架的占位包（0 命令、无 targets）。
   const manifest = BUILTIN_MODULES.find(module => module.id === OPENCV_MODULE_ID) || auditedManifests.get('lingbuilder.opencv.sdk');

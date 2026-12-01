@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isProOnlyModuleManifest } from '../lingCpp/proCommandAccess';
 
 /**
  * Pro 会员授权状态落盘文件（credentials/pro-access-state.json）：
@@ -117,34 +118,42 @@ export function readProCommandRulesFile(candidates: string[] = resolveProAccessS
 }
 
 /**
- * 把远程规则增量并入启用模块的清单标记（access:'pro'）：
+ * 把远程规则与整模块 Pro 专享约束并入启用模块的清单标记（access:'pro'）：
  * 只加不减——清单里已标的命令不受远端影响（"减收费"随包版本走）；
- * 不修改原对象（模块上下文有引用稳定性契约），无规则时原数组原样返回。
+ * 对代码层锁定或清单声明为 access:'pro' 的整模块，强制把模块本身及全部命令标记为 access:'pro'（防止手工编辑磁盘清单绕过）；
+ * 不修改原对象（模块上下文有引用稳定性契约），无变更时原数组原样返回。
  */
-export function applyProCommandRules<T extends { manifest: { id: string; bindings?: { commands?: Array<{ command: string; access?: 'pro' }> }; contributes?: { commands?: Array<{ name: string; aliases?: string[]; access?: 'pro' }> } } }>(
+export function applyProCommandRules<T extends { manifest: { id: string; access?: 'pro'; bindings?: { commands?: Array<{ command: string; access?: 'pro' }> }; contributes?: { commands?: Array<{ name: string; aliases?: string[]; access?: 'pro' }> } } }>(
   enabledModules: T[],
   rules: Record<string, string[]> | null | undefined
 ): T[] {
-  if (!rules || Object.keys(rules).length === 0) return enabledModules;
+  const hasRules = Boolean(rules && Object.keys(rules).length > 0);
+  const hasProOnlyModule = enabledModules.some(module => isProOnlyModuleManifest(module.manifest));
+  if (!hasRules && !hasProOnlyModule) return enabledModules;
   let mutated = false;
   const result = enabledModules.map(module => {
-    const commands = rules[module.manifest.id];
-    if (!commands || commands.length === 0) return module;
-    const marked = new Set(commands);
+    const moduleProOnly = isProOnlyModuleManifest(module.manifest);
+    const commands = rules?.[module.manifest.id];
+    if (!moduleProOnly && (!commands || commands.length === 0)) return module;
+    const marked = new Set(commands || []);
     const manifest = module.manifest as typeof module.manifest & {
+      access?: 'pro';
       bindings?: { commands?: Array<{ command: string; access?: 'pro' }> };
       contributes?: { commands?: Array<{ name: string; aliases?: string[]; access?: 'pro' }> };
     };
     const bindingsCommands = manifest.bindings?.commands || [];
     const contributedCommands = manifest.contributes?.commands || [];
-    const needsChange = bindingsCommands.some(binding => marked.has(binding.command) && binding.access !== 'pro')
-      || contributedCommands.some(command => marked.has(command.name) && command.access !== 'pro');
+    const needsManifestMark = moduleProOnly && manifest.access !== 'pro';
+    const needsChange = needsManifestMark
+      || bindingsCommands.some(binding => (moduleProOnly || marked.has(binding.command)) && binding.access !== 'pro')
+      || contributedCommands.some(command => (moduleProOnly || marked.has(command.name)) && command.access !== 'pro');
     if (!needsChange) return module;
     mutated = true;
     const nextManifest = {
       ...manifest,
-      bindings: { ...manifest.bindings, commands: bindingsCommands.map(binding => (marked.has(binding.command) ? { ...binding, access: 'pro' as const } : binding)) },
-      contributes: { ...manifest.contributes, commands: contributedCommands.map(command => (marked.has(command.name) ? { ...command, access: 'pro' as const } : command)) }
+      ...(moduleProOnly ? { access: 'pro' as const } : {}),
+      bindings: { ...manifest.bindings, commands: bindingsCommands.map(binding => (moduleProOnly || marked.has(binding.command) ? { ...binding, access: 'pro' as const } : binding)) },
+      contributes: { ...manifest.contributes, commands: contributedCommands.map(command => (moduleProOnly || marked.has(command.name) ? { ...command, access: 'pro' as const } : command)) }
     };
     return { ...module, manifest: nextManifest };
   });

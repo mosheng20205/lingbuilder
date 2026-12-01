@@ -126,3 +126,103 @@ test('远程规则合并：增量并入标记、停用/无规则不影响、不�
   assert.equal(disabled, context.enabledModules, '空规则原数组返回');
   assert.equal((context.enabledModules[0].manifest.bindings.commands.find((item: any) => item.command === '文本_重复') as any)?.access, undefined, '原对象不被修改');
 });
+
+test('整模块 Pro 专享（lingbuilder.myfox）：防篡改与内嵌 @ C++ 绕过拦截，开通 Pro 后放行', async () => {
+  const { applyProCommandRules } = await import('../src/services/modules/proAccessStateFile.js');
+  const { isProOnlyModuleId, isProOnlyModuleManifest } = await import('../src/services/lingCpp/proCommandAccess.js');
+  const { generateLingCppNativeWin32Project } = await import('../src/services/windowDesigner/lingCppWin32Project.js');
+  const { resolveModuleCompatibleBuildConfiguration, DEFAULT_BUILD_CONFIGURATION } = await import('../src/services/tasks/buildConfigurationService.js');
+
+  assert.equal(isProOnlyModuleId('lingbuilder.myfox'), true);
+  // 模拟磁盘清单被手工删掉所有 access: 'pro' 字段
+  const tamperedManifest = {
+    schemaVersion: 2,
+    id: 'lingbuilder.myfox',
+    name: 'MyFox 后台浏览器自动化模块',
+    version: '1.0.0',
+    category: '网络',
+    description: 'MyFox',
+    contributes: {
+      types: [{ name: 'MyFox实例', description: '句柄', cppType: 'long long' }],
+      commands: [{ name: 'MyFox_启动', signature: 'MyFox_启动()', description: '启动', returnType: 'MyFox实例' }]
+    },
+    targets: [{ id: 'windows-msvc-x64', platform: 'windows', arch: 'x64', toolchain: 'msvc' }],
+    bindings: {
+      commands: [{ command: 'MyFox_启动', runtimeName: 'LB_MyFox_Start', parameters: [], returnType: 'MyFox实例', encoding: 'wide' }]
+    }
+  } as never;
+  assert.equal(isProOnlyModuleManifest(tamperedManifest), true);
+
+  const installed = { manifest: tamperedManifest, installPath: '', isInstalled: true, isEnabledForProject: true, diagnostics: [] };
+  const normalized = applyProCommandRules([installed as any], null);
+  assert.equal(normalized[0].manifest.access, 'pro');
+  assert.equal(normalized[0].manifest.contributes.commands[0].access, 'pro');
+  assert.equal(normalized[0].manifest.bindings.commands[0].access, 'pro');
+
+  const ctx = { availableModules: [installed], enabledModules: [installed] } as unknown as LingCppModuleContext;
+  // 1) 未开通 Pro 时即使使用 @ 内嵌 C++ 不调用中文命令，准入与生成器依然阻断
+  const inlineBypassSource = `包 绕过测试
+类 程序
+公开
+    整数型 启动()
+        @ LB_MyFox_Start();
+        返回 (0)
+    结束
+结束类`;
+  const blockedInline = collectProCommandAdmissionProblems({
+    sources: [{ filePath: 'Main.lcpp', sourceCode: inlineBypassSource }],
+    moduleContext: ctx,
+    proAuthorization: { active: false }
+  });
+  assert.ok(blockedInline.length >= 1, '内嵌 C++ 绕过也必须被模块级 Pro 门禁拦截');
+  assert.match(blockedInline[0], /Pro 会员专享模块/u);
+
+  // 2) 生成器 blockingDiagnostics 在未开通 Pro 时阻断，开通 Pro 后清零
+  const consoleProject = {
+    schemaVersion: 2,
+    id: 'myfox-pro-gate-test',
+    name: 'MyFoxProGateTest',
+    resources: [],
+    windows: [{
+      id: 'main-window',
+      fileName: 'MainWindow.xml',
+      className: '程序',
+      title: 'MyFoxProGateTest',
+      width: 640,
+      height: 420,
+      background: '#1e1e1e',
+      description: '控制台模板宿主窗口',
+      designerBackend: 'win32',
+      controls: []
+    }]
+  } as never;
+  const blockedGen = generateLingCppNativeWin32Project(consoleProject, {
+    lingCppSources: [{ filePath: 'Main.lcpp', sourceCode: inlineBypassSource }],
+    enabledModules: [installed as any],
+    outputKind: 'console-application',
+    proCommandAuthorization: { active: false }
+  });
+  assert.ok(blockedGen.blockingDiagnostics.some(item => item.includes('Pro 会员专享模块')));
+
+  const allowedGen = generateLingCppNativeWin32Project(consoleProject, {
+    lingCppSources: [{ filePath: 'Main.lcpp', sourceCode: inlineBypassSource }],
+    enabledModules: [installed as any],
+    outputKind: 'console-application',
+    proCommandAuthorization: { active: true }
+  });
+  assert.equal(allowedGen.blockingDiagnostics.some(item => item.includes('Pro')), false);
+
+  // 3) 离线宽限过期按未授权拦截
+  const expiredBlocked = collectProCommandAdmissionProblems({
+    sources: [{ filePath: 'Main.lcpp', sourceCode: inlineBypassSource }],
+    moduleContext: ctx,
+    proAuthorization: { active: true, offlineUntil: new Date(Date.now() - 10_000).toISOString() }
+  });
+  assert.ok(expiredBlocked.length >= 1, '离线宽限过期后必须阻断');
+
+  // 4) 自动切换单 x64 架构配置
+  const compat = resolveModuleCompatibleBuildConfiguration(DEFAULT_BUILD_CONFIGURATION, ['lingbuilder.myfox']);
+  assert.equal(compat.changed, true);
+  assert.equal(compat.configuration.architecture, 'x64');
+  assert.match(compat.messages[0], /MyFox/u);
+});

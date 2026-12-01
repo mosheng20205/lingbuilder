@@ -1,5 +1,7 @@
 ﻿import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { requestWorkbenchAlert, requestWorkbenchConfirm } from '../services/workbench/workbenchConfirmService';
+import { requestCloudAccountLogin } from '../services/workbench/cloudAccountLoginService';
+import { formatProModuleRequiredError, isProOnlyModuleManifest } from '../services/lingCpp/proCommandAccess';
 import { recoverPaidModuleAccess } from '../services/modules/paidModuleAccessRecovery';
 import { installModuleWithPaidAccessRetry } from '../services/modules/paidModuleInstall';
 import QRCode from 'qrcode';
@@ -12,6 +14,7 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Crown,
   Download,
   FileArchive,
   History,
@@ -352,6 +355,7 @@ export default function ModuleInspector({ projectId, onAddLog, isDarkMode = true
         return await response.json();
       };
       const previewModuleId = installPreview.manifest?.id || '';
+      if (isProOnlyModuleManifest(installPreview.manifest) && !await ensureProOnlyModuleAccess(previewModuleId, installPreview.manifest?.name || moduleDisplayName(previewModuleId), '安装')) return;
       // 402 不等于「没买」：云端已授权（Pro/已购）但本机还没缓存 Permit 时同样会走到这里
       // （换机、重装、登录后首次安装）。统一由服务层走共享恢复流换发并重试一次原安装请求。
       const result = await installModuleWithPaidAccessRetry({
@@ -425,6 +429,37 @@ export default function ModuleInspector({ projectId, onAddLog, isDarkMode = true
     return false;
   };
 
+  /** 整模块 Pro 会员专享门禁：仅生效中的 Pro 会员可启用/安装（未登录弹登录框，已登录非 Pro 弹出开通指引）。 */
+  const ensureProOnlyModuleAccess = async (moduleId: string, moduleName: string, actionLabel = '启用'): Promise<boolean> => {
+    const cloudAccount = window.lingBuilder?.cloudAccount;
+    if (!cloudAccount?.session) {
+      await requestWorkbenchAlert({
+        title: '需要 Pro 会员授权',
+        description: formatProModuleRequiredError(moduleName || moduleId, actionLabel)
+      });
+      return false;
+    }
+    let session = await cloudAccount.session().catch(() => null);
+    if (!session?.authenticated) {
+      const login = await requestCloudAccountLogin({
+        description: `「${moduleName || moduleId}」是 Pro 会员专享模块，请先登录 LingBuilder 账号以校验 Pro 会员状态。`
+      });
+      if (!login.authenticated) {
+        setStatusText(`已取消登录，未完成${actionLabel}「${moduleName || moduleId}」。`);
+        return false;
+      }
+      session = await cloudAccount.session().catch(() => null);
+    }
+    if (session?.authenticated && session.pro) return true;
+    const message = formatProModuleRequiredError(moduleName || moduleId, actionLabel);
+    setStatusText(message);
+    await requestWorkbenchAlert({
+      title: '需要 Pro 会员授权',
+      description: message
+    });
+    return false;
+  };
+
   /** 本地模块列表的启用门禁。 */
   const ensurePaidModuleAccess = async (module: InstalledModule): Promise<boolean> =>
     await requestPaidModuleAccess(module.manifest.id, module.manifest.name);
@@ -434,6 +469,7 @@ export default function ModuleInspector({ projectId, onAddLog, isDarkMode = true
     const endpoint = enabled ? '/api/modules/project/disable' : '/api/modules/project/enable';
     setIsLoading(true);
     try {
+      if (!enabled && isProOnlyModuleManifest(module.manifest) && !await ensureProOnlyModuleAccess(module.manifest.id, module.manifest.name, '启用')) return;
       if (!enabled && isPaidModule(module.manifest.id) && !await ensurePaidModuleAccess(module)) return;
       const planResponse = await fetch('/api/modules/project/change-plan', {
         method: 'POST',
@@ -1926,6 +1962,7 @@ function ModuleRow({ module, isDarkMode, isSelected, statusLabel, capabilityText
           <span className="min-w-0 truncate text-[13px] font-semibold leading-5" title={manifest.name}>{manifest.name}</span>
           {hasDiagnostics && <AlertTriangle size={12} className="shrink-0 text-amber-400" aria-label="模块存在诊断信息" />}
           <span className={`shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded ${categoryBadgeClass}`}>{manifest.category}</span>
+          {isProOnlyModuleManifest(manifest) && <span className={`shrink-0 whitespace-nowrap text-[10px] font-semibold px-1.5 py-0.5 rounded ${isDarkMode ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/40' : 'bg-amber-500/15 text-amber-700 ring-1 ring-amber-500/40'}`} title="Pro 会员专享模块：需登录并持有生效中的 Pro 会员方可使用与构建"><Crown size={10} className="mr-0.5 inline" aria-hidden="true" />Pro 专享</span>}
           {module.isBuiltin && <span className={`shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded ${builtinBadgeClass}`}>内置</span>}
           {module.isDevLink && <span className={`shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded ${isDarkMode ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-500/10 text-amber-700'}`} title={`开发源 · 实时生效\n${module.installPath}`}>开发源</span>}
           {statusLabel && <span className={`shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded ${statusBadgeClass}`}>{statusLabel}</span>}
