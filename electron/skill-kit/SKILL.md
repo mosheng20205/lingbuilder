@@ -28,7 +28,7 @@
 不要先创建项目再撞报错：
 
 1. **目标模块是否收费、要不要本机授权**：`lingbuilder.new_emoji.ui`（new_emoji 界面模块）及其外壳
-   `lingbuilder.new_emoji.fbro-shell` 是收费模块。本机授权代理随 LingBuilder 默认开启：只要用户在
+   `lingbuilder.new_emoji.fbro-shell` 是收费模块；`lingbuilder.myfox`（MyFox 后台浏览器自动化模块，Firefox 161 后台键鼠/带账密代理）是 **Pro 会员专享模块**（整模块 41 条命令均标 `access: "pro"`，仅 Pro 会员可用，其 ~138 MB 运行环境 SDK `lingbuilder.myfox.sdk` 参照 CEF3/FBro 由 IDE 从服务器在线按需下载）。本机授权代理随 LingBuilder 默认开启：只要用户在
    LingBuilder **登录了账号**（购买/Pro/限免由云端判定），门禁失败时会自动向 IDE 按需换发 Permit，
    安装/启用/构建收费模块不需要用户先在 IDE 手动启用。**硬拦截点只有写盘与构建类工具**
    （`edit.apply`、`build.run`、`native.preview/export`、`installer.export`、`project.create`、
@@ -44,7 +44,7 @@
      请用户保持 LingBuilder 运行并登录账号，必要时 **重启 AI 客户端或重连 MCP** 再试——这是环境/时序问题，
      不是未购买，用户未登录时不要建议购买模块，也不要反复重试；
    - 「等待超时」→ 时序问题，等 3 秒以上重试同一操作即可，多半已经换到。
-2. **目标构建架构**：含浏览器内核（CEF3/FBro）或 new_emoji 的项目通常需要 x64；
+2. **目标构建架构**：含浏览器内核（CEF3/FBro/MyFox）或 new_emoji 的项目通常需要 x64；
    纯 Win32 基础控件示例用默认 Win32 即可。架构写在工作区 `.lingbuilder/build-configuration.json`
    的**顶层** `mode`（Debug/Release）与 `architecture`（Win32/x64）两个字段，只认顶层字段；
    创建带浏览器内核的项目前先确认该文件存在且架构正确，构建输出目录按它命名（如 `Win32\Debug`、`x64\Debug`）。
