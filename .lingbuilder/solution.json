@@ -2,9 +2,9 @@
   "schemaVersion": 2,
   "id": "lingbuilder-solution",
   "name": "未命名解决方案",
-  "startupProjectId": "memory-migrator",
+  "startupProjectId": "cef3-auth-relay-popup-smoke",
   "startupProjectIds": [
-    "memory-migrator"
+    "cef3-auth-relay-popup-smoke"
   ],
   "folders": [
     {
