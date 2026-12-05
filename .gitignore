@@ -13,6 +13,7 @@ electron/installer/cloud-release.json
 **/*.ilk
 **/*.obj
 **/*.lib
+**/*.exp
 **/*.pak
 **/app.asar
 coverage/
