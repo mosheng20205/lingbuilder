@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 2,
+  "id": "interception-humanoid-demo",
+  "name": "人化轨迹演示",
+  "resources": [],
+  "windows": [
+    {
+      "id": "main-window",
+      "fileName": "MainWindow.xml",
+      "className": "程序",
+      "title": "人化轨迹演示 控制台",
+      "width": 900,
+      "height": 560,
+      "background": "#1f2937",
+      "description": "人化轨迹演示 默认主窗口",
+      "designerBackend": "win32",
+      "controls": []
+    }
+  ]
+}

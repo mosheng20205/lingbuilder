@@ -1,0 +1,51 @@
+Microsoft (R) COFF/PE Dumper Version 14.51.36260.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file x64\lingbuilder.interception.core.dll
+
+File Type: DLL
+
+  Section contains the following exports for lingbuilder.interception.core.dll
+
+    00000000 characteristics
+    FFFFFFFF time date stamp
+        0.00 version
+           1 ordinal base
+          23 number of functions
+          23 number of names
+
+    ordinal hint RVA      name
+
+          1    0 00001270 LBI_Close
+          2    1 000010F0 LBI_DriverDeviceOpenable
+          3    2 00001130 LBI_DriverRegisteredPendingReboot
+          4    3 00001000 LBI_GetLastErrorW
+          5    4 00008590 LBI_InstallGuide
+          6    5 00008BB0 LBI_InstallGuideAuto
+          7    6 00001580 LBI_KeyCombo
+          8    7 000013B0 LBI_KeyDownUp
+          9    8 00001E50 LBI_KeyScan
+         10    9 000014B0 LBI_KeyTap
+         11    A 00001960 LBI_KeyText
+         12    B 00002100 LBI_MouseButton
+         13    C 000021D0 LBI_MouseClickAt
+         14    D 00002390 LBI_MouseHWheel
+         15    E 00002080 LBI_MouseMoveBy
+         16    F 00001EF0 LBI_MouseMoveTo
+         17   10 00002300 LBI_MouseWheel
+         18   11 000011B0 LBI_Open
+         19   12 00001C40 LBI_PasteText
+         20   13 000010A0 LBI_RuntimeReady
+         21   14 000012C0 LBI_ScanFromName
+         22   15 00008A70 LBI_UninstallGuide
+         23   16 00008BD0 LBI_UninstallGuideAuto
+
+  Summary
+
+        2000 .data
+        1000 .fptable
+        3000 .pdata
+       12000 .rdata
+        1000 .reloc
+       25000 .text

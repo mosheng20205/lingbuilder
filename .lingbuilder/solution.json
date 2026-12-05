@@ -1674,6 +1674,24 @@
       "configRoot": "config/cef3-auth-relay-popup-smoke",
       "designerPath": ".lingbuilder/projects/cef3-auth-relay-popup-smoke/window-designer.json",
       "references": []
+    },
+    {
+      "type": "windows-console",
+      "id": "module-demo-lingbuilder.interception",
+      "name": "Interception键鼠驱动模块完整演示",
+      "sourceRoot": "src/module-demo-lingbuilder.interception",
+      "configRoot": "config/module-demo-lingbuilder.interception",
+      "designerPath": ".lingbuilder/projects/module-demo-lingbuilder.interception/window-designer.json",
+      "references": []
+    },
+    {
+      "type": "windows-console",
+      "id": "interception-humanoid-demo",
+      "name": "人化轨迹演示",
+      "sourceRoot": "src/interception-humanoid-demo",
+      "configRoot": "config/interception-humanoid-demo",
+      "designerPath": ".lingbuilder/projects/interception-humanoid-demo/window-designer.json",
+      "references": []
     }
   ]
 }
