@@ -56,7 +56,7 @@ test('diskBuildDiffersFromRunning：同构建不重启，升级/同版本重装�
   assert.equal(diskBuildDiffersFromRunning(rebuilt, undefined), false);
 });
 
-test('构建自愈链路源码断言：构建链生成 meta、main 自愈重启、渲染层构建时间戳', async () => {
+test('构建自愈链路源码断言：构建链生成 meta、main 自愈重启', async () => {
   const scriptSource = await fs.readFile(path.join(process.cwd(), 'scripts', 'write-build-meta.cjs'), 'utf8');
   assert.match(scriptSource, /build-meta\.json/u);
   assert.match(scriptSource, /buildTime/u);
@@ -66,8 +66,23 @@ test('构建自愈链路源码断言：构建链生成 meta、main 自愈重启�
   assert.match(mainSource, /diskBuildDiffersFromRunning\(diskBuildMeta, runningBuildMeta\)/u);
   assert.match(mainSource, /app\.relaunch\(\)/u);
   assert.match(mainSource, /build-self-heal-marker\.json/u);
-  const serviceSource = await fs.readFile(path.join(process.cwd(), 'src', 'services', 'product', 'buildInfo.ts'), 'utf8');
-  assert.match(serviceSource, /build-meta\.json/u);
-  const labelSource = await fs.readFile(path.join(process.cwd(), 'src', 'components', 'BuildStampLabel.tsx'), 'utf8');
-  assert.match(labelSource, /构建 /u);
+});
+
+test('标题栏与欢迎页不再展示构建时间戳（2026-12-05）', async () => {
+  // BuildStampLabel 组件与渲染层 services/product/buildInfo.ts 已物理删除（用户要求精简标题栏），build-meta 与自愈机制不变、自愈不依赖界面展示。
+  await assert.rejects(
+    fs.readFile(path.join(process.cwd(), 'src', 'components', 'BuildStampLabel.tsx'), 'utf8'),
+    /ENOENT/u
+  );
+  await assert.rejects(
+    fs.readFile(path.join(process.cwd(), 'src', 'services', 'product', 'buildInfo.ts'), 'utf8'),
+    /ENOENT/u
+  );
+  const appSource = await fs.readFile(path.join(process.cwd(), 'src', 'App.tsx'), 'utf8');
+  const welcomeSource = await fs.readFile(path.join(process.cwd(), 'src', 'components', 'WelcomePage.tsx'), 'utf8');
+  for (const [name, source] of [['App.tsx', appSource], ['WelcomePage.tsx', welcomeSource]] as const) {
+    assert.ok(!source.includes('BuildStampLabel'), `${name} 不应再引用 BuildStampLabel`);
+    // 宽松匹配「· 构建」标题栏拼接形态，不误伤别处的「构建」字样。
+    assert.ok(!/·\s*构建/u.test(source), `${name} 不应再有「· 构建」标题栏拼接形态`);
+  }
 });

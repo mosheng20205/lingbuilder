@@ -294,7 +294,6 @@ import {
   workbenchTextModelService
 } from './services/textModel';
 import { LINGBUILDER_DISPLAY_VERSION, LINGBUILDER_OFFICIAL_SITE_URL } from './services/product/productInfo';
-import BuildStampLabel from './components/BuildStampLabel';
 
 const LINGBUILDER_QQ_GROUP_URL = 'https://qm.qq.com/q/q2VNHZXLXy';
 // 反馈 Issue 直达链接；Electron 下真实打开走主进程 community:open-issue 的同一份白名单。
@@ -7754,7 +7753,6 @@ void DisplayStatus() {
             />
             <div className="truncate text-app-accent font-bold tracking-wide">
               LingBuilder <span className={isDarkMode ? 'text-cyan-400/80' : 'text-slate-500'}>{LINGBUILDER_DISPLAY_VERSION}</span>
-              <BuildStampLabel className={isDarkMode ? 'font-normal text-cyan-400/80' : 'font-normal text-slate-500'} />
             </div>
             {updateBadgePayload && (
               <div

@@ -42,7 +42,6 @@ import {
   LINGBUILDER_VIDEO_TUTORIALS_URL
 } from '../services/product/productInfo';
 import ProjectTypeDialog from './ProjectTypeDialog';
-import BuildStampLabel from './BuildStampLabel';
 import CreateModuleDialog from './CreateModuleDialog';
 import RecentWorkspacesDialog, { workspaceLabel } from './RecentWorkspacesDialog';
 import { requestCloudAccountLogin } from '../services/workbench/cloudAccountLoginService';
@@ -136,7 +135,6 @@ export default function WelcomePage({
           <div className="truncate font-bold tracking-wide text-app-accent flex items-center gap-1.5">
             <span>LingBuilder</span>
             <span className="font-normal text-app-text-secondary text-[11px]">{LINGBUILDER_DISPLAY_VERSION}</span>
-            <BuildStampLabel className="font-normal text-app-text-muted text-[11px]" />
           </div>
         </div>
 
