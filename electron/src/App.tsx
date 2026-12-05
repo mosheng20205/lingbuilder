@@ -7756,22 +7756,6 @@ void DisplayStatus() {
               LingBuilder <span className={isDarkMode ? 'text-cyan-400/80' : 'text-slate-500'}>{LINGBUILDER_DISPLAY_VERSION}</span>
               <BuildStampLabel className={isDarkMode ? 'font-normal text-cyan-400/80' : 'font-normal text-slate-500'} />
             </div>
-            <AccountTitleBarEntry
-              onOpenAccountSettings={() => {
-                setSettingsFocusCategory('账号');
-                setShowSettingsDialog(true);
-                void loadWorkbenchConfiguration();
-              }}
-              isDarkMode={isDarkMode}
-            />
-            <ProTitleBarBadge
-              onOpen={() => {
-                setSettingsFocusCategory('账号');
-                setShowSettingsDialog(true);
-                void loadWorkbenchConfiguration();
-              }}
-              isDarkMode={isDarkMode}
-            />
             {updateBadgePayload && (
               <div
                 className="window-no-drag relative flex shrink-0 items-center"
@@ -8166,9 +8150,25 @@ void DisplayStatus() {
         </div>
 
         {/* Right window controls */}
-        <div className="window-no-drag flex items-center gap-0" onDoubleClick={e => e.stopPropagation()}>
-          <div className="text-[10px] text-app-text-muted px-2 italic hidden 2xl:block">
-            LingBuilder {LINGBUILDER_DISPLAY_VERSION} · 中文集成开发环境
+        <div className="window-no-drag flex shrink-0 items-center gap-0" onDoubleClick={e => e.stopPropagation()}>
+          {/* 账号入口与 Pro 徽标（2026-12-05 自左侧品牌名旁移入）；原「LingBuilder x.y.z · 中文集成开发环境」斜体文案已移除，版本号仍由左侧品牌名展示 */}
+          <div className="flex shrink-0 items-center gap-2 pr-2">
+            <AccountTitleBarEntry
+              onOpenAccountSettings={() => {
+                setSettingsFocusCategory('账号');
+                setShowSettingsDialog(true);
+                void loadWorkbenchConfiguration();
+              }}
+              isDarkMode={isDarkMode}
+            />
+            <ProTitleBarBadge
+              onOpen={() => {
+                setSettingsFocusCategory('账号');
+                setShowSettingsDialog(true);
+                void loadWorkbenchConfiguration();
+              }}
+              isDarkMode={isDarkMode}
+            />
           </div>
 
           <button 
