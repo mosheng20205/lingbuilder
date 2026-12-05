@@ -12373,6 +12373,8 @@ ${DATA_GRID_NATIVE_GLOBALS}
     bool mouseInside;
     int checkState;
     bool hideTabHeader;
+    // TabControl 当前悬停表头索引（-1 = 无）。只用来判断悬停表头是否变化，决定要不要重绘。
+    int hotTabIndex = -1;
     IMFPMediaPlayer* mediaPlayer;
     LingVideoPlayerCallback* mediaCallback;
     std::vector<std::wstring> uploadFiles;
@@ -26657,6 +26659,9 @@ ${DATA_GRID_NATIVE_METHODS}
     int 选项卡_添加页(const wchar_t* controlName, const wchar_t* title) {
         RuntimeControl* runtime = FindRuntimeControlByName(controlName); const ControlSpec* control = runtime ? FindControl(runtime->id) : nullptr; if (!runtime || !control || !IsType(*control, L"TabControl")) return -1;
         TCITEMW item = {}; item.mask = TCIF_TEXT; item.pszText = const_cast<wchar_t*>(title ? title : L""); int index = TabCtrl_GetItemCount(runtime->hwnd);
+        // 先恢复自然宽再插入：否则 comctl 按等宽撑宽后的宽度做插入时布局，会在自然宽其实放得下时
+        // 亮起箭头，复验退回自然宽后它又不立刻收掉（逐页添加时箭头闪一下）。
+        SendMessageW(runtime->hwnd, TCM_SETMINTABWIDTH, 0, static_cast<LPARAM>(-1));
         int inserted = TabCtrl_InsertItem(runtime->hwnd, index, &item);
         if (inserted >= 0) {
             RECT pageRect = {};
@@ -27453,6 +27458,49 @@ private:
     int TabHeaderVerticalPadding() const { return ScaleForDpi(4, dpi_); }
     int TabHeaderIconGap() const { return ScaleForDpi(6, dpi_); }
 
+    // 页签行是否放不下、需要 comctl 滚动。两个信号取或，缺一不可：
+    // ① comctl 已显示 UpDown 箭头——滚动状态下页签矩形是偏移过的，量不出整行宽；
+    // ② 未滚动时最后一签右缘超出客户区——自然宽放得下、撑宽后才溢出时，comctl 仍按撑宽前
+    //    布局算滚动范围（=0），连箭头窗口都不建，只能靠几何量出来。
+    static bool TabHeaderNeedsScroll(HWND hwnd) {
+        HWND upDown = FindWindowExW(hwnd, nullptr, UPDOWN_CLASSW, nullptr);
+        if (upDown && (GetWindowLongPtrW(upDown, GWL_STYLE) & WS_VISIBLE)) return true;
+        int itemCount = TabCtrl_GetItemCount(hwnd);
+        if (itemCount <= 0) return false;
+        RECT clientRect = {};
+        RECT lastRect = {};
+        if (!GetClientRect(hwnd, &clientRect)) return false;
+        if (!TabCtrl_GetItemRect(hwnd, itemCount - 1, &lastRect)) return false;
+        return lastRect.right > clientRect.right;
+    }
+
+    // comctl 只在真实 WM_SIZE 布局里才创建 UpDown 箭头窗口。创建序列（建窗 → 插页签）里没有
+    // WM_SIZE，页签行只超出一截时它会一直不建箭头：点到被截断的页签后条带左移，就再也回不来。
+    static void EnsureTabScrollArrows(HWND hwnd) {
+        static bool syncing = false;
+        if (syncing) return;
+        // 箭头窗口建过就常驻、靠自身 WS_VISIBLE 显隐：只有「已显示」才算就绪，窗口存在但隐藏的也要重算。
+        const auto arrowsShown = [&]() -> bool {
+            HWND upDown = FindWindowExW(hwnd, nullptr, UPDOWN_CLASSW, nullptr);
+            return upDown != nullptr && (GetWindowLongPtrW(upDown, GWL_STYLE) & WS_VISIBLE) != 0;
+        };
+        if (arrowsShown()) return;
+        RECT clientRect = {};
+        if (!GetClientRect(hwnd, &clientRect)) return;
+        syncing = true;
+        // 先同尺寸重发一次 WM_SIZE 让 comctl 走完整布局重算；它仍不显示箭头时再原地抖动 1 像素。
+        SendMessageW(hwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(clientRect.right, clientRect.bottom));
+        if (!arrowsShown()) {
+            RECT windowRect = {};
+            GetWindowRect(hwnd, &windowRect);
+            const int width = windowRect.right - windowRect.left;
+            const int height = windowRect.bottom - windowRect.top;
+            SetWindowPos(hwnd, nullptr, 0, 0, width + 1, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowPos(hwnd, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        syncing = false;
+    }
+
     void UpdateTabHeaderMinimumWidth(const ControlSpec& control, RuntimeControl& runtime) {
         if (!runtime.hwnd || runtime.hideTabHeader) return;
         HDC hdc = GetDC(runtime.hwnd);
@@ -27463,7 +27511,6 @@ private:
         int iconHeight = 0;
         if (imageList) ImageList_GetIconSize(imageList, &iconWidth, &iconHeight);
         int minimumWidth = ScaleForDpi(48, dpi_);
-        long long totalWidth = 0;
         int itemCount = TabCtrl_GetItemCount(runtime.hwnd);
         for (int index = 0; index < itemCount; ++index) {
             wchar_t title[512] = {};
@@ -27477,19 +27524,23 @@ private:
             GetTextExtentPoint32W(hdc, title, static_cast<int>(std::wcslen(title)), &textSize);
             int desiredWidth = textSize.cx + TabHeaderHorizontalPadding() * 2;
             if (imageList && item.iImage >= 0) desiredWidth += iconWidth + TabHeaderIconGap();
-            totalWidth += desiredWidth;
             minimumWidth = std::max(minimumWidth, desiredWidth);
         }
         if (oldFont) SelectObject(hdc, oldFont);
         ReleaseDC(runtime.hwnd, hdc);
-        RECT clientRect = {};
-        GetClientRect(runtime.hwnd, &clientRect);
-        // TCM_SETMINTABWIDTH 把页签撑宽到最宽标题后，comctl 的 UpDown 滚动上限仍按撑宽前的
-        // 布局计算，页签溢出时最后一签永远滚不进可视区（隔离探针 2×2 实证：不设最小宽或
-        // 只设 padding 都能滚到底，一旦设最小宽必坏）。因此只在页签总宽放得下时保留等宽
-        // 撑宽观感；需要滚动时恢复自然宽度（-1 = 回默认最小宽），原生滚动才能到底。
-        const bool tabsOverflow = totalWidth > clientRect.right - ScaleForDpi(24, dpi_);
-        SendMessageW(runtime.hwnd, TCM_SETMINTABWIDTH, 0, tabsOverflow ? static_cast<LPARAM>(-1) : static_cast<LPARAM>(minimumWidth));
+        // TCM_SETMINTABWIDTH 把页签撑宽后，comctl 的 UpDown 滚动范围仍按撑宽前的布局计算：
+        // 撑宽后溢出时要么最后一签永远滚不进可视区（2026-10-08），要么自然宽放得下时根本
+        // 不出箭头、点到半截页签后条带左移就再也回不到第一签（2026-12-05）。
+        // 所以不再按文字宽度估算，而是让 comctl 用真实布局回答：先恢复自然宽（-1），放得下
+        // 才等宽撑宽；撑宽后再校验一次，仍溢出就退回自然宽，原生滚动才能到底。
+        SendMessageW(runtime.hwnd, TCM_SETMINTABWIDTH, 0, static_cast<LPARAM>(-1));
+        if (!TabHeaderNeedsScroll(runtime.hwnd)) {
+            SendMessageW(runtime.hwnd, TCM_SETMINTABWIDTH, 0, static_cast<LPARAM>(minimumWidth));
+            if (TabHeaderNeedsScroll(runtime.hwnd)) {
+                SendMessageW(runtime.hwnd, TCM_SETMINTABWIDTH, 0, static_cast<LPARAM>(-1));
+            }
+        }
+        if (TabHeaderNeedsScroll(runtime.hwnd)) EnsureTabScrollArrows(runtime.hwnd);
         InvalidateRect(runtime.hwnd, nullptr, FALSE);
     }
 
@@ -27513,6 +27564,45 @@ private:
         if (!targetDc) ReleaseDC(hwnd, hdc);
     }
 
+    // 选项卡表头带双缓冲：先画进内存位图，再一次 BitBlt 到目标 DC。
+    // 直接往屏幕 DC「整面填底色 → 再画表头」会被 DWM 扫到中间态（整条表头瞬间变平色），即悬停闪烁。
+    // 用 32 位 top-down DIB 段而不是 CreateCompatibleBitmap：后者上 ClearType 会退化。
+    struct TabPaintBuffer { HDC dc = nullptr; HBITMAP bitmap = nullptr; HGDIOBJ previous = nullptr; };
+
+    static bool BeginTabPaintBuffer(HDC target, int width, int height, TabPaintBuffer& buffer) {
+        if (!target || width <= 0 || height <= 0) return false;
+        BITMAPINFO info = {};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = width;
+        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        void* pixels = nullptr;
+        buffer.bitmap = CreateDIBSection(target, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+        if (!buffer.bitmap || !pixels) { if (buffer.bitmap) DeleteObject(buffer.bitmap); buffer = {}; return false; }
+        buffer.dc = CreateCompatibleDC(target);
+        if (!buffer.dc) { DeleteObject(buffer.bitmap); buffer = {}; return false; }
+        buffer.previous = SelectObject(buffer.dc, buffer.bitmap);
+        if (!buffer.previous || buffer.previous == HGDI_ERROR) {
+            if (buffer.previous) SelectObject(buffer.dc, buffer.previous);
+            DeleteDC(buffer.dc);
+            DeleteObject(buffer.bitmap);
+            buffer = {};
+            return false;
+        }
+        return true;
+    }
+
+    static void EndTabPaintBuffer(HDC target, int x, int y, int width, int height, TabPaintBuffer& buffer) {
+        if (!buffer.dc) return;
+        BitBlt(target, x, y, width, height, buffer.dc, 0, 0, SRCCOPY);
+        SelectObject(buffer.dc, buffer.previous);
+        DeleteDC(buffer.dc);
+        DeleteObject(buffer.bitmap);
+        buffer = {};
+    }
+
     void PaintTabControl(HWND hwnd, HDC hdc, const ControlSpec& control, RuntimeControl& runtime) {
         RECT clientRect = {};
         GetClientRect(hwnd, &clientRect);
@@ -27527,8 +27617,13 @@ private:
             DeleteObject(pageBrush);
             return;
         }
+        TabPaintBuffer buffer;
+        const int clientWidth = clientRect.right - clientRect.left;
+        const int clientHeight = clientRect.bottom - clientRect.top;
+        const bool buffered = BeginTabPaintBuffer(hdc, clientWidth, clientHeight, buffer);
+        HDC paintDc = buffered ? buffer.dc : hdc;
         HBRUSH headerBrush = CreateSolidBrush(headerBackground);
-        FillRect(hdc, &clientRect, headerBrush);
+        FillRect(paintDc, &clientRect, headerBrush);
         DeleteObject(headerBrush);
 
         int selectedIndex = TabCtrl_GetCurSel(hwnd);
@@ -27537,8 +27632,8 @@ private:
         ScreenToClient(hwnd, &cursor);
         TCHITTESTINFO hit = { cursor, 0 };
         int hoveredIndex = PtInRect(&clientRect, cursor) ? TabCtrl_HitTest(hwnd, &hit) : -1;
-        HFONT oldFont = runtime.font ? reinterpret_cast<HFONT>(SelectObject(hdc, runtime.font)) : nullptr;
-        SetBkMode(hdc, TRANSPARENT);
+        HFONT oldFont = runtime.font ? reinterpret_cast<HFONT>(SelectObject(paintDc, runtime.font)) : nullptr;
+        SetBkMode(paintDc, TRANSPARENT);
         HIMAGELIST imageList = TabCtrl_GetImageList(hwnd);
         int iconWidth = 0;
         int iconHeight = 0;
@@ -27554,7 +27649,7 @@ private:
                 ? selectedBackground
                 : hovered ? BlendColor(headerBackground, RGB(255, 255, 255), 5) : headerBackground;
             HBRUSH itemBrush = CreateSolidBrush(itemBackground);
-            FillRect(hdc, &itemRect, itemBrush);
+            FillRect(paintDc, &itemRect, itemBrush);
             DeleteObject(itemBrush);
             wchar_t title[512] = {};
             TCITEMW tabItem = {};
@@ -27569,22 +27664,23 @@ private:
             textRect.right -= padding;
             if (imageList && tabItem.iImage >= 0) {
                 int iconTop = itemRect.top + (itemRect.bottom - itemRect.top - iconHeight) / 2;
-                ImageList_Draw(imageList, tabItem.iImage, hdc, textRect.left, iconTop, ILD_TRANSPARENT);
+                ImageList_Draw(imageList, tabItem.iImage, paintDc, textRect.left, iconTop, ILD_TRANSPARENT);
                 textRect.left += iconWidth + TabHeaderIconGap();
             }
             COLORREF textColor = IsWindowEnabled(hwnd)
                 ? (selected ? control.foreground : inactiveForeground)
                 : BlendColor(control.foreground, itemBackground, 55);
-            SetTextColor(hdc, textColor);
-            DrawTextW(hdc, title, -1, &textRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+            SetTextColor(paintDc, textColor);
+            DrawTextW(paintDc, title, -1, &textRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
             if (selected) {
                 HBRUSH accentBrush = CreateSolidBrush(accent);
                 RECT accentRect = { itemRect.left + ScaleForDpi(8, dpi_), itemRect.bottom - ScaleForDpi(2, dpi_), itemRect.right - ScaleForDpi(8, dpi_), itemRect.bottom };
-                FillRect(hdc, &accentRect, accentBrush);
+                FillRect(paintDc, &accentRect, accentBrush);
                 DeleteObject(accentBrush);
             }
         }
-        if (oldFont) SelectObject(hdc, oldFont);
+        if (oldFont) SelectObject(paintDc, oldFont);
+        EndTabPaintBuffer(hdc, 0, 0, clientWidth, clientHeight, buffer);
     }
 
     bool PaintOwnerButton(const DRAWITEMSTRUCT* item) {
@@ -29692,6 +29788,12 @@ private:
             }
             if (IsType(*control, L"TabControl")) {
                 if (message == WM_ERASEBKGND) return 1;
+                if (message == WM_SIZE) {
+                    LRESULT sized = DefSubclassProc(hwnd, message, wParam, lParam);
+                    // 尺寸变化后重判页签宽：放得下才等宽撑宽，放不下恢复自然宽。
+                    self->UpdateTabHeaderMinimumWidth(*control, *runtime);
+                    return sized;
+                }
                 if (message == WM_PAINT) {
                     PAINTSTRUCT paint = {};
                     HDC hdc = BeginPaint(hwnd, &paint);
@@ -29703,8 +29805,21 @@ private:
                     self->PaintTabControl(hwnd, reinterpret_cast<HDC>(wParam), *control, *runtime);
                     return 0;
                 }
-                if (message == WM_MOUSEMOVE || message == WM_MOUSELEAVE) InvalidateRect(hwnd, nullptr, FALSE);
-                if (message == WM_MOUSEMOVE) self->DispatchLingEvent(*control, L"MouseMove");
+                if (message == WM_MOUSEMOVE || message == WM_MOUSELEAVE) {
+                    // 热表头没变就不重绘：只有跨表头时才失效一次，避免每条鼠标移动都整面重绘。
+                    int hotIndex = -1;
+                    if (message == WM_MOUSEMOVE) {
+                        TCHITTESTINFO hit = {};
+                        hit.pt.x = static_cast<short>(LOWORD(lParam));
+                        hit.pt.y = static_cast<short>(HIWORD(lParam));
+                        hotIndex = TabCtrl_HitTest(hwnd, &hit);
+                        if (hotIndex < 0) hotIndex = -1;
+                    }
+                    if (hotIndex != runtime->hotTabIndex) {
+                        runtime->hotTabIndex = hotIndex;
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                    }
+                }
                 if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP
                     || message == WM_KEYDOWN || message == WM_KEYUP
                     || message == WM_SETFOCUS || message == WM_KILLFOCUS) {
@@ -30102,6 +30217,7 @@ private:
             false,
             (control.flags & CF_CHECKED) ? BST_CHECKED : BST_UNCHECKED,
             (control.flags & CF_HIDE_TAB_HEADER) != 0,
+            -1,
             nullptr,
             nullptr
         });

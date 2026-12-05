@@ -4838,10 +4838,44 @@ test('选项卡容器槽位、隐藏表头、Rebar、Pager 和 UpDown 生成真�
   assert.match(cpp, /TCM_SETMINTABWIDTH/u);
   assert.match(cpp, /textSize\.cx \+ TabHeaderHorizontalPadding\(\) \* 2/u);
   assert.match(cpp, /if \(inserted >= 0\) UpdateTabHeaderMinimumWidth\(\*control, \*runtime\)/u);
-  // 2026-10-08 修复钉子：TCM_SETMINTABWIDTH 撑宽页签后 comctl 的 UpDown 滚动上限仍按撑宽前
-  // 布局计算，溢出时最后一签永远滚不进可视区（隔离探针实证）。页签溢出必须恢复自然宽度。
-  assert.match(cpp, /const bool tabsOverflow = totalWidth > clientRect\.right - ScaleForDpi\(24, dpi_\);/u);
-  assert.match(cpp, /tabsOverflow \? static_cast<LPARAM>\(-1\) : static_cast<LPARAM>\(minimumWidth\)/u);
+  // 2026-12-05 修复钉子（悬停闪烁 + MouseMove 重复派发）：
+  // 1) 子类化分支原先每条 WM_MOUSEMOVE 都无条件 InvalidateRect 整面失效；改为热表头索引变化才失效一次。
+  // 2) PaintTabControl 原先直接往屏幕 DC「整面填底色→再画表头」，中间态被 DWM 扫出即闪烁；改为双缓冲。
+  // 3) 分支内自带 L"MouseMove" 派发后又落到通用分支再派发一次（每次移动触发两遍）；现由通用分支唯一派发。
+  assert.match(cpp, /int hotTabIndex = -1;/u);
+  assert.match(cpp, /if \(hotIndex != runtime->hotTabIndex\)/u);
+  assert.match(cpp, /BeginTabPaintBuffer/u);
+  assert.match(cpp, /EndTabPaintBuffer/u);
+  // 无条件整面失效在生成代码里必须彻底消失（模板中唯一一处就在该分支）。
+  assert.doesNotMatch(cpp, /if \(message == WM_MOUSEMOVE \|\| message == WM_MOUSELEAVE\) InvalidateRect\(hwnd, nullptr, FALSE\);/u);
+  // TabControl 子类化分支内不得再自带 MouseMove 派发（lastIndexOf 定位最后一次出现＝ControlSubclassProc 内的分支）。
+  const tabBranchStart = cpp.lastIndexOf('if (IsType(*control, L"TabControl")) {');
+  const tabBranchEnd = cpp.indexOf('if (IsType(*control, L"ComboBox")', tabBranchStart);
+  assert.ok(tabBranchStart > 0 && tabBranchEnd > tabBranchStart, 'TabControl 子类化分支锚点必须能定位');
+  const tabBranch = cpp.slice(tabBranchStart, tabBranchEnd);
+  assert.ok(tabBranch.includes('WM_PRINTCLIENT'), '提取的必须是 ControlSubclassProc 的 TabControl 分支（防锚点取偏到事件辅助函数）');
+  assert.ok(!tabBranch.includes('L"MouseMove"'), 'TabControl 分支不得自带 MouseMove 派发，交给通用分支唯一派发');
+  // 2026-12-05 修复钉子（选中最后表头后回不到第一签）：溢出判定不再按文字宽度估算——自然宽放得下、
+  // 等宽撑宽后才溢出时，comctl 按 0 滚动范围连箭头都不建。必须先恢复自然宽让 comctl 按真实布局回答，
+  // 放得下才撑宽，撑宽后溢出再退回；且 WM_SIZE 后重判。判据是「箭头已显示」或「末签右缘超出客户区」。
+  assert.doesNotMatch(cpp, /tabsOverflow/u);
+  assert.match(cpp, /static bool TabHeaderNeedsScroll\(HWND hwnd\)/u);
+  assert.match(cpp, /if \(upDown && \(GetWindowLongPtrW\(upDown, GWL_STYLE\) & WS_VISIBLE\)\) return true;/u);
+  assert.match(cpp, /return lastRect\.right > clientRect\.right;/u);
+  assert.match(cpp, /SendMessageW\(runtime\.hwnd, TCM_SETMINTABWIDTH, 0, static_cast<LPARAM>\(-1\)\);\s*if \(!TabHeaderNeedsScroll\(runtime\.hwnd\)\) \{\s*SendMessageW\(runtime\.hwnd, TCM_SETMINTABWIDTH, 0, static_cast<LPARAM>\(minimumWidth\)\);\s*if \(TabHeaderNeedsScroll\(runtime\.hwnd\)\) \{\s*SendMessageW\(runtime\.hwnd, TCM_SETMINTABWIDTH, 0, static_cast<LPARAM>\(-1\)\);/u);
+  assert.match(tabBranch, /if \(message == WM_SIZE\) \{\s*LRESULT sized = DefSubclassProc\(hwnd, message, wParam, lParam\);[\s\S]*?self->UpdateTabHeaderMinimumWidth\(\*control, \*runtime\);\s*return sized;/u);
+  // 2026-12-05 补钉：comctl 只在真实 WM_SIZE 里才建 UpDown 箭头窗口，创建序列没有 WM_SIZE；
+  // 页签行只超出一截时会一直没箭头。判定要滚动而箭头窗口不存在时必须主动逼 comctl 重算布局。
+  assert.match(cpp, /static void EnsureTabScrollArrows\(HWND hwnd\)/u);
+  assert.match(cpp, /if \(TabHeaderNeedsScroll\(runtime\.hwnd\)\) EnsureTabScrollArrows\(runtime\.hwnd\);/u);
+  assert.match(cpp, /SendMessageW\(hwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM\(clientRect\.right, clientRect\.bottom\)\);/u);
+  assert.match(cpp, /static bool syncing = false;/u);
+  // 2026-12-05 再补钉：UpDown 窗口建过就常驻、靠自身 WS_VISIBLE 显隐——「存在但隐藏」不算就绪，
+  // 选项卡被拉宽后放得下时 comctl 只清位不销窗，再次溢出时必须重新显示而不是被旧判定放行。
+  assert.match(cpp, /return upDown != nullptr && \(GetWindowLongPtrW\(upDown, GWL_STYLE\) & WS_VISIBLE\) != 0;/u);
+  // 2026-12-05 补钉：运行时加页必须先恢复自然宽再插入，否则 comctl 按撑宽后的宽度做插入时布局，
+  // 自然宽放得下时也会亮箭头，而复验退回自然宽后它不会立刻收掉。
+  assert.match(cpp, /SendMessageW\(runtime->hwnd, TCM_SETMINTABWIDTH, 0, static_cast<LPARAM>\(-1\)\);\s*int inserted = TabCtrl_InsertItem\(runtime->hwnd, index, &item\);/u);
   // 页内控件 y 是含页签头的客户区坐标，换算后落在页签头覆盖区内的必须保底 6 逻辑像素显示边距。
   assert.match(cpp, /if \(parentIsTabPage\) \{[\s\S]*?controlY = std::max\(controlY, ScaleForDpi\(6, dpi_\)\);/u);
   // 2026-10-08 补全钉子：多行 EDIT 不支持 EM_SETCUEBANNER，占位提示在控件为空时自绘灰字
