@@ -28,7 +28,8 @@
 不要先创建项目再撞报错：
 
 1. **目标模块是否收费、要不要本机授权**：`lingbuilder.new_emoji.ui`（new_emoji 界面模块）及其外壳
-   `lingbuilder.new_emoji.fbro-shell` 是收费模块；`lingbuilder.myfox`（MyFox 后台浏览器自动化模块，Firefox 161 后台键鼠/带账密代理）是 **Pro 会员专享模块**（整模块 41 条命令均标 `access: "pro"`，仅 Pro 会员可用，其 ~138 MB 运行环境 SDK `lingbuilder.myfox.sdk` 参照 CEF3/FBro 由 IDE 从服务器在线按需下载）。本机授权代理随 LingBuilder 默认开启：只要用户在
+   `lingbuilder.new_emoji.fbro-shell` 是收费模块；`lingbuilder.myfox`（MyFox 后台浏览器自动化模块，Firefox 161 后台键鼠/带账密代理）是 **Pro 会员专享模块**（整模块 41 条命令均标 `access: "pro"`，仅 Pro 会员可用，其 ~138 MB 运行环境 SDK `lingbuilder.myfox.sdk` 参照 CEF3/FBro 由 IDE 从服务器在线按需下载）。
+   `lingbuilder.interception`（硬件级键鼠驱动注入模块，Interception 内核过滤驱动注入/拦截，需装驱动并重启 Windows）是**收费单买模块 + Pro 会员免费**（三档 29/99/199 元；Pro 会员生效期内云端自动放行、无需单买；命令本身不标 `access:"pro"`，门禁走云端权益）。本机授权代理随 LingBuilder 默认开启：只要用户在
    LingBuilder **登录了账号**（购买/Pro/限免由云端判定），门禁失败时会自动向 IDE 按需换发 Permit，
    安装/启用/构建收费模块不需要用户先在 IDE 手动启用。**硬拦截点只有写盘与构建类工具**
    （`edit.apply`、`build.run`、`native.preview/export`、`installer.export`、`project.create`、

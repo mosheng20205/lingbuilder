@@ -3,7 +3,7 @@
   "id": "lingbuilder.skill-kit",
   "name": "灵码 AI 客户端接入指引",
   "version": "0.1.0",
-  "sequence": 8,
+  "sequence": 9,
   "channel": "stable",
   "license": "Apache-2.0",
   "transport": "stdio-mcp",
@@ -14,8 +14,8 @@
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 16454,
-      "sha256": "5edfed0f66662cdce9e514017fab542a79922ece71fac7e76bf4dda95f554514"
+      "bytes": 16793,
+      "sha256": "00bd684caa15bbc788b2e58e8e4af3d1ae9d16889552fd02b33fe6768f52439c"
     }
   ]
 }

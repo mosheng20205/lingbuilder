@@ -231,6 +231,12 @@ test('AI Bridge shared MCP HTTP authenticates clients, exposes tools, and report
   assert.match(String(client.getInstructions() || ''), /lingbuilder\.barcode/u, 'instructions 必须给出一维条码模块口径（2026-10-24 批次4）');
   assert.match(String(client.getInstructions() || ''), /lingbuilder\.op/u, 'instructions 必须给出 OP 后台图色模块选型（2026-10-24 批次5）');
   assert.match(String(client.getInstructions() || ''), /后台_绑定窗口/u, 'instructions 必须给出后台绑定标准链路');
+  assert.match(String(client.getInstructions() || ''), /硬件级键鼠驱动注入模块（lingbuilder\.interception/u, 'instructions 必须给出 Interception 硬件级键鼠模块选型条目（2026-12-03）');
+  assert.match(String(client.getInstructions() || ''), /拦截驱动_待重启生效/u, 'instructions 必须写明驱动三态检测与待重启语义');
+  assert.match(String(client.getInstructions() || ''), /硬件键盘_注入粘贴文本/u, 'instructions 必须写明中文文本注入唯一通道（剪贴板+Ctrl+V）');
+  assert.match(String(client.getInstructions() || ''), /禁止用于在线游戏/u, 'instructions 必须写明反作弊检测红线');
+  assert.match(String(client.getInstructions() || ''), /拦截_启动过滤\(句柄, 拦截键盘, 拦截鼠标\)/u, 'instructions 必须给出拦截/改写二期命令口径');
+  assert.match(String(client.getInstructions() || ''), /默认透传/u, 'instructions 必须写明拦截默认透传红线');
   assert.match(String(client.getInstructions() || ''), /项目C\+\+源码库\.lcpp/u, 'instructions 必须给出 C++ 源码库声明文件路径（2026-10-27 批次）');
   assert.match(String(client.getInstructions() || ''), /= C\+\+函数名/u, 'instructions 必须写明源码库命令的 ASCII 函数名映射语法');
   assert.match(String(client.getInstructions() || ''), /字节集返回必须按值返回/u, 'instructions 必须写明字节集按值返回的 ABI 口径');
