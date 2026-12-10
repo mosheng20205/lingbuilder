@@ -2625,12 +2625,11 @@ class BridgeBrowserEvent final : public FBroHsBroEvent {
             f != INVALID_HANDLE_VALUE) {
           const std::wstring line = L"auth: proxy 407 已自动应答 host=" + std::wstring(host.ToWString())
                                     + L" user_len=" + std::to_wstring(state->proxy_credential_user.size())
-                                    + L"
-";
+                                    + L"\n";
           const int size = ::WideCharToMultiByte(CP_UTF8, 0, line.c_str(),
                                                  static_cast<int>(line.size()), nullptr, 0,
                                                  nullptr, nullptr);
-          std::string utf8(static_cast<std::size_t>(size), ' ');
+          std::string utf8(static_cast<std::size_t>(size), '\0');
           if (size > 0) ::WideCharToMultiByte(CP_UTF8, 0, line.c_str(), size, utf8.data(), size,
                                               nullptr, nullptr);
           DWORD written = 0;
@@ -8879,7 +8878,10 @@ int __stdcall LB_FBro_GetCookies(LB_FBRO_HANDLE browser, const wchar_t* url, wch
   if (!manager) return -2;
   auto state = std::make_shared<CookieVisitState>();
   CefRefPtr<CookieVisitor> visitor = new CookieVisitor(state);
-  if (!manager->VisitUrlCookies(CefString(url ? url : L""), true, visitor)) return -3;
+  const bool ok = (url && *url)
+      ? manager->VisitUrlCookies(CefString(url), true, visitor)
+      : manager->VisitAllCookies(visitor);
+  if (!ok) return -3;
   std::unique_lock<std::mutex> lock(state->mutex);
   state->changed.wait_for(lock, std::chrono::seconds(2), [&] { return state->done; });
   return CopyResult(state->text, result, capacity);

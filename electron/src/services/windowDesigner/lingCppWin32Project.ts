@@ -5711,7 +5711,7 @@ struct LB_NE_FbroEventPacket {
 
 static std::wstring LB_NE_ReadFbroJsonField(const std::wstring& json, const wchar_t* fieldName) {
     if (!fieldName) return L"";
-    const std::wstring needle = L"\\\"" + std::wstring(fieldName) + L"\\\":";
+    const std::wstring needle = L"\"" + std::wstring(fieldName) + L"\":";
     size_t position = json.find(needle);
     if (position == std::wstring::npos) return L"";
     position += needle.size(); while (position < json.size() && iswspace(json[position])) ++position;
@@ -6189,7 +6189,18 @@ static int FBro_打开谷歌原生UI浏览器(const wchar_t* name, const std::ws
 static long long FBro_实例打开原生UI(long long instanceId, const wchar_t* address) {
 #if LINGBUILDER_NE_FBRO_AVAILABLE
     const LB_FBRO_HANDLE owner = static_cast<LB_FBRO_HANDLE>(instanceId);
-    if (!owner || !LB_FBro_IsInstanceAlive(owner)) return 0;
+    if (!owner) return 0;
+    // FBro_后台创建 底层异步初始化浏览器，刚返回时 IsInstanceAlive 短暂为假；
+    // 内置短时存活轮询（上限 3 秒），已存活时 0ms 直接通过，不影响批量并发多开。
+    bool alive = LB_FBro_IsInstanceAlive(owner) != 0;
+    for (int elapsed = 0; !alive && elapsed < 3000; elapsed += 25) {
+        Sleep(25);
+        alive = LB_FBro_IsInstanceAlive(owner) != 0;
+    }
+    if (!alive) {
+        调试输出(L"FBro 实例打开原生UI失败：后台实例未在 3 秒内就绪或已关闭。");
+        return 0;
+    }
     LB_FBRO_HANDLE popup = LB_FBro_CreateChromeUi(owner,
         address && address[0] ? address : L"about:blank", LB_NE_FbroEvent, nullptr);
     if (popup) {
@@ -6250,13 +6261,13 @@ static std::wstring FBro_实例取窗口边界JSON(long long instanceId) {
         if (GetWindowRect(reinterpret_cast<HWND>(window), &bounds)) {
             const UINT dpi = GetDpiForWindow(reinterpret_cast<HWND>(window));
             const UINT effectiveDpi = dpi ? dpi : 96;
-            std::wstring json = L"{\\"x\\":";
+            std::wstring json = L"{\"x\":";
             json += std::to_wstring(MulDiv(bounds.left, 96, static_cast<int>(effectiveDpi)));
-            json += L",\\"y\\":";
+            json += L",\"y\":";
             json += std::to_wstring(MulDiv(bounds.top, 96, static_cast<int>(effectiveDpi)));
-            json += L",\\"width\\":";
+            json += L",\"width\":";
             json += std::to_wstring(MulDiv(bounds.right - bounds.left, 96, static_cast<int>(effectiveDpi)));
-            json += L",\\"height\\":";
+            json += L",\"height\":";
             json += std::to_wstring(MulDiv(bounds.bottom - bounds.top, 96, static_cast<int>(effectiveDpi)));
             json += L"}";
             return json;
@@ -16117,8 +16128,19 @@ ${embeddedSiteRuntimeSection}
     long long FBro_实例打开原生UI(long long instanceId, const wchar_t* address) {
 #if LINGBUILDER_FBRO_AVAILABLE
         const LB_FBRO_HANDLE owner = static_cast<LB_FBRO_HANDLE>(instanceId);
-        if (!owner || !LB_FBro_IsInstanceAlive(owner)) {
+        if (!owner) {
             调试输出(L"FBro 实例打开原生UI失败：实例句柄无效或已关闭，请先用 FBro_后台创建 获取句柄。");
+            return 0;
+        }
+        // FBro_后台创建 底层异步初始化浏览器，刚返回时 IsInstanceAlive 短暂为假；
+        // 内置短时存活轮询（上限 3 秒），已存活时 0ms 直接通过，不影响批量并发多开。
+        bool alive = LB_FBro_IsInstanceAlive(owner) != 0;
+        for (int elapsed = 0; !alive && elapsed < 3000; elapsed += 25) {
+            Sleep(25);
+            alive = LB_FBro_IsInstanceAlive(owner) != 0;
+        }
+        if (!alive) {
+            调试输出(L"FBro 实例打开原生UI失败：实例句柄未在 3 秒内就绪或已关闭，请先用 FBro_后台创建 获取句柄。");
             return 0;
         }
         const LB_FBRO_HANDLE popup = LB_FBro_CreateChromeUi(owner,
