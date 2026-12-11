@@ -736,6 +736,62 @@ const vipEntries = [
       returnType: 'int',
       encoding: 'wide'
     } as ModuleCommandBinding
+  },
+  {
+    // 与 FBroVIP_DevTools输入_发送键盘事件 共用底层 LB_FBro_VipDevToolsCommandAsync + FBroHsVIPControl_DispatchKeyEvent
+    // （别名唯一性门禁不允许重复登记），不走 api() 工厂、不设别名；默认可见。
+    command: {
+      name: 'FBroVIP_实例发送键盘事件',
+      signature: 'FBroVIP_实例发送键盘事件(实例句柄, 参数JSON)',
+      description: '对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄发送 VIP 键盘按键事件（FBroHsVIPControl_DispatchKeyEvent，不依赖设计器控件）；参数JSON 支持 type/modifiers/text/unmodifiedText/keyIdentifier/code/key/windowsVirtualKeyCode/nativeVirtualKeyCode/autoRepeat/isKeypad/isSystemKey/location，异步结果用 FBro任务_* 读取。',
+      insertText: 'FBroVIP_实例发送键盘事件($1, "{\\"type\\":\\"char\\",\\"text\\":\\"a\\",\\"unmodifiedText\\":\\"a\\"}")',
+      returnType: '长整数型',
+      category: 'DevTools 与输入',
+      capabilityKind: 'single'
+    } as ModuleCommandContribution,
+    binding: {
+      command: 'FBroVIP_实例发送键盘事件',
+      runtimeName: 'FBroVIP_实例发送键盘事件',
+      parameters: [{ name: '实例句柄', type: 'longLong' }, { name: '参数JSON', type: 'wideString' }],
+      returnType: 'longLong',
+      encoding: 'wide'
+    } as ModuleCommandBinding
+  },
+  {
+    command: {
+      name: 'FBroVIP_实例发送鼠标事件',
+      signature: 'FBroVIP_实例发送鼠标事件(实例句柄, 参数JSON)',
+      description: '对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄发送 VIP 鼠标事件（FBroHsVIPControl_DispatchMouseEvent，支持鼠标移动/点击/单击/滚轮，不依赖设计器控件）；参数JSON 支持 type/x/y/modifiers/button/buttons/clickCount/deltaX/deltaY/pointerType，异步结果用 FBro任务_* 读取。',
+      insertText: 'FBroVIP_实例发送鼠标事件($1, "{\\"type\\":\\"mousePressed\\",\\"x\\":120,\\"y\\":240,\\"button\\":\\"left\\",\\"clickCount\\":1}")',
+      returnType: '长整数型',
+      category: 'DevTools 与输入',
+      capabilityKind: 'single'
+    } as ModuleCommandContribution,
+    binding: {
+      command: 'FBroVIP_实例发送鼠标事件',
+      runtimeName: 'FBroVIP_实例发送鼠标事件',
+      parameters: [{ name: '实例句柄', type: 'longLong' }, { name: '参数JSON', type: 'wideString' }],
+      returnType: 'longLong',
+      encoding: 'wide'
+    } as ModuleCommandBinding
+  },
+  {
+    command: {
+      name: 'FBroVIP_实例发送触摸事件',
+      signature: 'FBroVIP_实例发送触摸事件(实例句柄, 参数JSON)',
+      description: '对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄发送 VIP 触摸事件（FBroHsVIPControl_DispatchTouchEvent，不依赖设计器控件）；参数JSON 支持 type/modifiers/touchPoints（含 x/y/radiusX/radiusY/rotationAngle/force/id），异步结果用 FBro任务_* 读取。',
+      insertText: 'FBroVIP_实例发送触摸事件($1, "{\\"type\\":0,\\"modifiers\\":0,\\"touchPoints\\":[{\\"x\\":120,\\"y\\":240,\\"id\\":0}]}")',
+      returnType: '长整数型',
+      category: 'DevTools 与输入',
+      capabilityKind: 'single'
+    } as ModuleCommandContribution,
+    binding: {
+      command: 'FBroVIP_实例发送触摸事件',
+      runtimeName: 'FBroVIP_实例发送触摸事件',
+      parameters: [{ name: '实例句柄', type: 'longLong' }, { name: '参数JSON', type: 'wideString' }],
+      returnType: 'longLong',
+      encoding: 'wide'
+    } as ModuleCommandBinding
   }
 ];
 
@@ -746,5 +802,5 @@ export const FBRO_SUBMODULES: LingBuilderModuleManifest[] = [
   module('lingbuilder.fbro.automation', 'FBro自动化模块', '系统', '提供受管异步 JavaScript 任务与类型化 Frame 操作。', withParamDocs(FBRO_AUTOMATION_PARAM_DOCS, automationEntries)),
   module('lingbuilder.fbro.objects', 'FBro受管对象模块', '系统', '提供任务、缓冲及 Value、Dictionary、List、Stream、Image、Certificate、DragData 的类型化不透明句柄 API。', withParamDocs(FBRO_OBJECTS_PARAM_DOCS, objectEntries)),
   module('lingbuilder.fbro.network', 'FBro高级网络模块', '网络', '提供显式启用的代理与认证高级 API，以及基于 Chromium 网络栈的纯协议 HTTP 请求响应读取（下载块事件领取、响应对象/响应头读取）。', withParamDocs(FBRO_NETWORK_PARAM_DOCS, networkEntries), '2.2.0'),
-  module('lingbuilder.fbro.vip', 'FBro VIP 指纹模块', '系统', '提供不泄露授权信息的结构化 VIP 指纹入口。', withParamDocs(FBRO_VIP_PARAM_DOCS, vipEntries), '2.3.0')
+  module('lingbuilder.fbro.vip', 'FBro VIP 指纹模块', '系统', '提供不泄露授权信息的结构化 VIP 指纹入口。', withParamDocs(FBRO_VIP_PARAM_DOCS, vipEntries), '2.4.0')
 ];

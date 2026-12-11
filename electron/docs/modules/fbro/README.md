@@ -1,7 +1,7 @@
 <!-- 此文件由 electron/scripts/generate-cef3-fbro-event-docs.ts 生成。请修改 FBro 事件目录或模块 manifest 后运行 npm run module:fbro-docs。 -->
 # FBro 模块事件与接口参考
 
-本参考从 FBro C ABI v3 事件目录和实际模块 manifest 自动生成。FBro 模块族当前包含 8 个模块、174 个类方法事件槽位、158 个唯一事件签名、102 项公开可绑定事件和 707 条面向用户的中文接口。
+本参考从 FBro C ABI v3 事件目录和实际模块 manifest 自动生成。FBro 模块族当前包含 8 个模块、174 个类方法事件槽位、158 个唯一事件签名、102 项公开可绑定事件和 715 条面向用户的中文接口。
 
 ## 快速使用
 
@@ -229,21 +229,21 @@
 
 | 模块 | 模块 ID | 用户接口数 |
 |---|---|---:|
-| FBro指纹浏览器模块 | `lingbuilder.fbro.browser` | 145 |
+| FBro指纹浏览器模块 | `lingbuilder.fbro.browser` | 150 |
 | FBro事件模块 | `lingbuilder.fbro.events` | 13 |
 | FBro会话模块 | `lingbuilder.fbro.session` | 14 |
 | FBro传输模块 | `lingbuilder.fbro.transfer` | 22 |
 | FBro自动化模块 | `lingbuilder.fbro.automation` | 72 |
 | FBro受管对象模块 | `lingbuilder.fbro.objects` | 227 |
 | FBro高级网络模块 | `lingbuilder.fbro.network` | 23 |
-| FBro VIP 指纹模块 | `lingbuilder.fbro.vip` | 191 |
+| FBro VIP 指纹模块 | `lingbuilder.fbro.vip` | 194 |
 
-以下 707 条接口来自当前模块 manifest。另有 9 条 Bridge 自动管理或凭据安全替代命令标记为 `internal`，不进入本用户接口目录，也不进入 Monaco 普通补全。
+以下 715 条接口来自当前模块 manifest。另有 9 条 Bridge 自动管理或凭据安全替代命令标记为 `internal`，不进入本用户接口目录，也不进入 Monaco 普通补全。
 
 
 ### 1. FBro指纹浏览器模块
 
-通过隔离的 C ABI 桥接层使用 FBro/FBrowser CEF 135 x64，支持进程内、独立进程嵌入和独立顶层窗口三种宿主模式。 模块 ID：`lingbuilder.fbro.browser`；本节共 145 条用户接口。
+通过隔离的 C ABI 桥接层使用 FBro/FBrowser CEF 135 x64，支持进程内、独立进程嵌入和独立顶层窗口三种宿主模式。 模块 ID：`lingbuilder.fbro.browser`；本节共 150 条用户接口。
 
 | # | 接口 | 调用签名 | 返回值 | 级别 | 官方别名 | 说明 |
 |---:|---|---|---|---|---|---|
@@ -388,10 +388,15 @@
 | 139 | `FBro_区域取地址` | `FBro_区域取地址(实例编号)` | 文本型 | 常用 | - | 返回指定区域实例当前页面的地址；实例未创建返回空文本。 |
 | 140 | `FBro_区域调整` | `FBro_区域调整(实例编号, 左, 顶, 宽, 高)` | 整数型 | 常用 | - | 按实例编号移动并缩放区域承载矩形（窗口内逻辑坐标，按 DPI 自动缩放，随窗口缩放语义与 FBro_创建区域 一致）；宽高必须大于 0，返回 1 成功、0 实例不存在。 |
 | 141 | `FBro_关闭区域` | `FBro_关闭区域(实例编号)` | 整数型 | 常用 | - | 单独关闭并销毁指定区域实例（独立进程优雅退出后销毁承载窗），不影响其他区域；返回 1 表示已关闭、0 表示实例不存在。 |
-| 142 | `FBro_实例打开原生UI` | `FBro_实例打开原生UI(实例句柄, 地址)` | 长整数型 | 常用 | - | 以 FBro_后台创建 返回的后台实例句柄为会话来源，弹出 Chrome Runtime 独立顶层浏览器（谷歌原生 UI，不嵌入 LingBuilder 窗口，不需要任何设计器控件）；返回弹窗句柄（长整数型），可用 FBro_实例导航 / FBro_实例关闭 继续操作；弹窗与来源实例共用缓存目录=同一指纹档案；实例句柄无效或已关闭返回 0。弹窗顶层窗口可用 FBro_实例取窗口句柄 取 HWND、FBro_实例设置窗口边界 移动/缩放到指定屏幕位置。 |
+| 142 | `FBro_实例打开原生UI` | `FBro_实例打开原生UI(实例句柄, 地址)` | 长整数型 | 常用 | - | 以 FBro_后台创建 返回的后台实例句柄为会话来源，弹出 Chrome Runtime 独立顶层浏览器（谷歌原生 UI，不嵌入 LingBuilder 窗口，不需要任何设计器控件）；返回弹窗句柄（长整数型），可用 FBro_实例导航 / FBro_实例关闭 继续操作；弹窗与来源实例共用缓存目录=同一指纹档案；内部自动轮询等待后台实例就绪（上限 3 秒，已存活时零等待），实例句柄无效、超时未就绪或已关闭返回 0。弹窗顶层窗口可用 FBro_实例取窗口句柄 取 HWND、FBro_实例设置窗口边界 移动/缩放到指定屏幕位置。 |
 | 143 | `FBro_实例取窗口句柄` | `FBro_实例取窗口句柄(实例句柄)` | 长整数型 | 常用 | - | 返回后台实例/弹窗句柄的顶层（承载）窗口 HWND（长整数型），可交给 窗口_ 类句柄命令或自写 Win32 调用使用；后台实例与弹窗的浏览器都是异步启动，启动完成前返回 0，可延迟重试。弹窗返回 Chrome 原生 UI 顶层窗 HWND；后台实例返回离屏承载窗 HWND（通常无需操作）。 |
 | 144 | `FBro_实例取窗口边界JSON` | `FBro_实例取窗口边界JSON(实例句柄)` | 文本型 | 常用 | - | 返回后台实例/弹窗句柄顶层窗口的外框边界 JSON（{"x":..,"y":..,"width":..,"height":..}，逻辑坐标，按窗口所在显示器 DPI 换算，与 FBro_实例设置窗口边界 同一口径可往返）；实例浏览器尚未启动完成或窗口已无效返回 {}。边界控制以弹窗为目标，后台实例的离屏承载窗不具显示意义。 |
 | 145 | `FBro_实例设置窗口边界` | `FBro_实例设置窗口边界(实例句柄, X, Y, 宽度, 高度)` | 整数型 | 常用 | - | 把后台实例/弹窗句柄的顶层窗口移动并缩放到指定屏幕边界，返回 1 成功、0 失败；X/Y 为屏幕逻辑坐标、宽高为逻辑尺寸（按窗口所在显示器 DPI 自动缩放，宽高必须大于 0），与 FBro_创建区域/EdgeView_置实例大小 同口径。专为 FBro_实例打开原生UI 弹出的独立顶层浏览器设计：后台实例与弹窗的浏览器都异步启动，命令内部自动轮询等顶层窗口就绪（上限约 5 秒），设置后复核一次、边界被内核默认布局覆盖会补设。句柄无效或窗口超时未就绪返回 0；本命令同步等待，批量弹窗请逐个调用；后台实例的离屏承载窗虽可设置但无显示意义，请以弹窗为目标。 |
+| 146 | `FBro_实例发送鼠标单击事件` | `FBro_实例发送鼠标单击事件(实例句柄, 按钮类型, 横坐标, 纵坐标, 修饰键, 是否抬起, 单击次数)` | 整数型 | 常用 | - | 在后台实例或弹窗句柄的浏览器内指定坐标合成一次真实鼠标点击（走内核输入管线，等效真实用户点击，不依赖设计器控件）。按钮类型 0=左键 1=中键 2=右键；双击传单击次数 2。 |
+| 147 | `FBro_实例发送鼠标移动事件` | `FBro_实例发送鼠标移动事件(实例句柄, 横坐标, 纵坐标, 修饰键, 是否离开)` | 整数型 | 常用 | - | 在后台实例或弹窗句柄的浏览器内合成鼠标移动事件（不依赖设计器控件）；是否离开为真表示鼠标移出浏览器视图。 |
+| 148 | `FBro_实例发送鼠标滚轮事件` | `FBro_实例发送鼠标滚轮事件(实例句柄, 横坐标, 纵坐标, 修饰键, 横向增量, 纵向增量)` | 整数型 | 常用 | - | 在后台实例或弹窗句柄的浏览器内合成鼠标滚轮滚动（不依赖设计器控件）；增量正值向上/向左，负值向下/向右。 |
+| 149 | `FBro_实例发送按键事件` | `FBro_实例发送按键事件(实例句柄, 事件类型, 修饰键, Windows键码, 原生键码, 是否系统键, 字符编码, 未修改字符编码, 焦点在可编辑字段)` | 整数型 | 常用 | - | 向后台实例或弹窗句柄的浏览器合成键盘按键事件（真实输入管线，可触发 isTrusted 按键，不依赖设计器控件）。事件类型 0=原始按下 1=按下 2=释放 3=字符输入；字符编码低 8 位为低字节、高 8 位为高字节。 |
+| 150 | `FBro_实例发送触摸事件` | `FBro_实例发送触摸事件(实例句柄, 事件类型, 修饰键, 指针类型, 触点ID, 横坐标, 纵坐标, 半径X, 半径Y, 旋转角度, 压力)` | 整数型 | 常用 | - | 向后台实例或弹窗句柄的浏览器合成触摸事件（触点型输入，不依赖设计器控件）。压力范围 0~1；旋转角度单位为弧度。 |
 
 ### 2. FBro事件模块
 
@@ -808,7 +813,7 @@
 
 ### 8. FBro VIP 指纹模块
 
-提供不泄露授权信息的结构化 VIP 指纹入口。 模块 ID：`lingbuilder.fbro.vip`；本节共 191 条用户接口。
+提供不泄露授权信息的结构化 VIP 指纹入口。 模块 ID：`lingbuilder.fbro.vip`；本节共 194 条用户接口。
 
 | # | 接口 | 调用签名 | 返回值 | 级别 | 官方别名 | 说明 |
 |---:|---|---|---|---|---|---|
@@ -857,9 +862,9 @@
 | 43 | `FBroVIP_资源替换_删除实例资源替换` | `FBroVIP_资源替换_删除实例资源替换(控件名, 参数JSON)` | 长整数型 | 高级 | `FBroHsVIPControl_DeleteResourceHandlerChangeData` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DeleteResourceHandlerChangeData(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& url)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
 | 44 | `FBroVIP_响应过滤_清空实例响应替换` | `FBroVIP_响应过滤_清空实例响应替换(控件名, 参数JSON)` | 长整数型 | 高级 | `FBroHsVIPControl_DeleteResponseFilterAllData` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DeleteResponseFilterAllData(CefRefPtr<FBroVIPControl> vipcontrol)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
 | 45 | `FBroVIP_响应过滤_删除实例响应替换` | `FBroVIP_响应过滤_删除实例响应替换(控件名, 参数JSON)` | 长整数型 | 高级 | `FBroHsVIPControl_DeletResponseFiltereChangeData` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DeletResponseFiltereChangeData(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& url)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
-| 46 | `FBroVIP_DevTools输入_发送键盘事件` | `FBroVIP_DevTools输入_发送键盘事件(控件名, 参数JSON)` | 长整数型 | 高级 | `FBroHsVIPControl_DispatchKeyEvent` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DispatchKeyEvent(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& type, int modifiers, const CefString& text, const CefString& unmodifiedText, const CefString& keyIdentifier, const CefString& code, const CefString& key, int windowsVirtualKeyCode, int nativeVirtualKeyCode, BOOL autoRepeat, BOOL isKeypad, BOOL isSystemKey, int location)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
-| 47 | `FBroVIP_DevTools输入_发送鼠标事件` | `FBroVIP_DevTools输入_发送鼠标事件(控件名, 参数JSON)` | 长整数型 | 高级 | `FBroHsVIPControl_DispatchMouseEvent` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DispatchMouseEvent(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& type, int x, int y, int modifiers, const CefString& button, int buttons, int clickCount, int deltaX, int deltaY, const CefString& pointerType)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
-| 48 | `FBroVIP_DevTools输入_发送触摸事件` | `FBroVIP_DevTools输入_发送触摸事件(控件名, 参数JSON)` | 长整数型 | 高级 | `FBroHsVIPControl_DispatchTouchEvent` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DispatchTouchEvent(CefRefPtr<FBroVIPControl> vipcontrol, int type, E_DEV_TOUCHPOINT* touchPoints, int modifiers)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
+| 46 | `FBroVIP_DevTools输入_发送键盘事件` | `FBroVIP_DevTools输入_发送键盘事件(控件名, 参数JSON)` | 长整数型 | 常用 | `FBroHsVIPControl_DispatchKeyEvent` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DispatchKeyEvent(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& type, int modifiers, const CefString& text, const CefString& unmodifiedText, const CefString& keyIdentifier, const CefString& code, const CefString& key, int windowsVirtualKeyCode, int nativeVirtualKeyCode, BOOL autoRepeat, BOOL isKeypad, BOOL isSystemKey, int location)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
+| 47 | `FBroVIP_DevTools输入_发送鼠标事件` | `FBroVIP_DevTools输入_发送鼠标事件(控件名, 参数JSON)` | 长整数型 | 常用 | `FBroHsVIPControl_DispatchMouseEvent` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DispatchMouseEvent(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& type, int x, int y, int modifiers, const CefString& button, int buttons, int clickCount, int deltaX, int deltaY, const CefString& pointerType)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
+| 48 | `FBroVIP_DevTools输入_发送触摸事件` | `FBroVIP_DevTools输入_发送触摸事件(控件名, 参数JSON)` | 长整数型 | 常用 | `FBroHsVIPControl_DispatchTouchEvent` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DispatchTouchEvent(CefRefPtr<FBroVIPControl> vipcontrol, int type, E_DEV_TOUCHPOINT* touchPoints, int modifiers)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
 | 49 | `FBroVIP_浏览器指纹_设置启用WebSocket客户端钩子` | `FBroVIP_浏览器指纹_设置启用WebSocket客户端钩子(控件名, 参数JSON)` | 整数型 | 高级 | `FBroHsVIPControl_EnableWebsocketClientHook` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_EnableWebsocketClientHook(CefRefPtr<FBroVIPControl> vipcontrol)。这是独立的安全指纹命令；参数JSON为路径 enableWebsocketClientHook 对应的完整 JSON 值，Bridge 仍使用 UTF-16 JSON 和受控 VIP 实例。 |
 | 50 | `FBroVIP_DevTools输入_执行DevTools方法` | `FBroVIP_DevTools输入_执行DevTools方法(控件名, 参数JSON)` | 长整数型 | 高级 | `FBroHsVIPControl_ExecuteDevToolsMethod` | 官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_ExecuteDevToolsMethod(CefRefPtr<FBroVIPControl> vipcontrol, int message_id, const CefString& method, CefRefPtr<CefDictionaryValue> params)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。 |
 | 51 | `FBroVIP_调用统计_取调用次数` | `FBroVIP_调用统计_取调用次数(控件名, 参数JSON)` | 文本型 | 高级 | `FBroHsVIPControl_GetFingerCount` | 官方接口：DLLEXPORT CefRefPtr<FBroString> TEXPORTS FBroHsVIPControl_GetFingerCount(CefRefPtr<FBroVIPControl> vipcontrol)。复用受控 VIP 调用统计接口。 |
@@ -1003,6 +1008,9 @@
 | 189 | `FBroVIP_设置启动代理` | `FBroVIP_设置启动代理(地址, 用户名, 密码)` | 整数型 | 高级 | `LB_FBro_SetVipStartupProxy` | 配置 VIP 启动代理；必须在首个 FBro 运行时初始化前调用，凭据只保存在 Bridge 内存中。 |
 | 190 | `FBroVIP_实例设置新窗口转标签页` | `FBroVIP_实例设置新窗口转标签页(实例句柄, 开关)` | 整数型 | 常用 | `LB_FBro_SetPopupToTab` | 开启后（开关传 1，传 0 关闭），该实例内的新窗口（target=_blank、window.open）在 Chrome 原生UI 实例中自动转为本窗口新标签页（等价官方 C# OnBeforePopup+AddTabAt 示例），不再走"当前页加载"兜底；FBro_实例打开原生UI 弹出的窗口继承来源实例的开关，也可以直接把开关设置在弹窗句柄上。仅进程内实例有效；VIP 控制器不可用时自动回落当前页加载。 |
 | 191 | `FBroVIP_实例应用指纹JSON` | `FBroVIP_实例应用指纹JSON(实例句柄, JSON)` | 整数型 | 常用 | - | 对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄批量应用完整直接指纹配置，JSON 契约与 FBroVIP_应用指纹JSON 完全一致；指纹设置按浏览器生效，弹窗与来源实例共用缓存目录但是两个浏览器，需要各自应用一次。实例句柄无效返回 -1，浏览器尚未就绪返回 -1（可延迟重试），VIP 授权校验失败返回 -5、VIP 控制器不可用返回 -4。 |
+| 192 | `FBroVIP_实例发送键盘事件` | `FBroVIP_实例发送键盘事件(实例句柄, 参数JSON)` | 长整数型 | 常用 | - | 对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄发送 VIP 键盘按键事件（FBroHsVIPControl_DispatchKeyEvent，不依赖设计器控件）；参数JSON 支持 type/modifiers/text/unmodifiedText/keyIdentifier/code/key/windowsVirtualKeyCode/nativeVirtualKeyCode/autoRepeat/isKeypad/isSystemKey/location，异步结果用 FBro任务_* 读取。 |
+| 193 | `FBroVIP_实例发送鼠标事件` | `FBroVIP_实例发送鼠标事件(实例句柄, 参数JSON)` | 长整数型 | 常用 | - | 对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄发送 VIP 鼠标事件（FBroHsVIPControl_DispatchMouseEvent，支持鼠标移动/点击/单击/滚轮，不依赖设计器控件）；参数JSON 支持 type/x/y/modifiers/button/buttons/clickCount/deltaX/deltaY/pointerType，异步结果用 FBro任务_* 读取。 |
+| 194 | `FBroVIP_实例发送触摸事件` | `FBroVIP_实例发送触摸事件(实例句柄, 参数JSON)` | 长整数型 | 常用 | - | 对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄发送 VIP 触摸事件（FBroHsVIPControl_DispatchTouchEvent，不依赖设计器控件）；参数JSON 支持 type/modifiers/touchPoints（含 x/y/radiusX/radiusY/rotationAngle/force/id），异步结果用 FBro任务_* 读取。 |
 
 ## 运行、授权与兼容边界
 
@@ -1019,5 +1027,5 @@
 - 模块清单：`electron/src/services/modules/builtinModules.ts`、`electron/src/services/modules/fbroModules.ts`、`electron/src/services/modules/fbroVipApiCatalog.ts`
 - 原生 Bridge：`electron/native/fbro-bridge/`
 
-类方法事件槽位：174；唯一事件签名：158；公开事件：102；Bridge 托管：63；内部事件：8；不适用：1；模块数：8；用户接口数：707。
+类方法事件槽位：174；唯一事件签名：158；公开事件：102；Bridge 托管：63；内部事件：8；不适用：1；模块数：8；用户接口数：715。
 

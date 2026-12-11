@@ -5,9 +5,9 @@
 | 项目 | 内容 |
 | --- | --- |
 | 模块 ID | `lingbuilder.fbro.vip` |
-| 版本 | 2.3.0 |
+| 版本 | 2.4.0 |
 | 分类 | 系统 |
-| 命令数 | 200 |
+| 命令数 | 203 |
 
 提供不泄露授权信息的结构化 VIP 指纹入口。
 
@@ -17,7 +17,7 @@
 
 本模块为 LingBuilder 内置模块，随 IDE 一起分发，无需单独安装。在「模块」面板或解决方案树的模块节点确认其处于「已启用」状态后，即可在当前项目的 `.lcpp` 代码中直接调用下列命令；未启用时语言服务会给出带启用路径的中文诊断。
 
-## 命令参考（共 200 条）
+## 命令参考（共 203 条）
 
 ### 授权状态
 
@@ -874,7 +874,6 @@ FBroVIP_DevTools输入_删除消息观察器(FBro浏览器1, "{}")
 - 返回值：长整数型
 - 说明：官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DispatchKeyEvent(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& type, int modifiers, const CefString& text, const CefString& unmodifiedText, const CefString& keyIdentifier, const CefString& code, const CefString& key, int windowsVirtualKeyCode, int nativeVirtualKeyCode, BOOL autoRepeat, BOOL isKeypad, BOOL isSystemKey, int location)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。
 - 别名：`FBroHsVIPControl_DispatchKeyEvent`（兼容旧写法，生成代码使用主名）。
-- 高级命令：需在设置中开启「显示高级 API」后才会进入补全。
 - 参数：
   - 控件名（控件引用）：裸写的可视控件或设计器资源名称（不能加引号），只在当前窗口内解析、且类型必须是 FBroBrowser、FBroHeadlessBrowser；生成 C++ 时按对象名定位。对象不存在、同名歧义或类型不兼容会给出中文诊断，按住 Ctrl 单击可跳转到设计器选中该对象。
   - 参数JSON（文本型）：该固定接口的 UTF-16 JSON 参数；无参数时传 {}。
@@ -892,7 +891,6 @@ FBroVIP_DevTools输入_发送键盘事件(FBro浏览器1, "{}")
 - 返回值：长整数型
 - 说明：官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DispatchMouseEvent(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& type, int x, int y, int modifiers, const CefString& button, int buttons, int clickCount, int deltaX, int deltaY, const CefString& pointerType)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。
 - 别名：`FBroHsVIPControl_DispatchMouseEvent`（兼容旧写法，生成代码使用主名）。
-- 高级命令：需在设置中开启「显示高级 API」后才会进入补全。
 - 参数：
   - 控件名（控件引用）：裸写的可视控件或设计器资源名称（不能加引号），只在当前窗口内解析、且类型必须是 FBroBrowser、FBroHeadlessBrowser；生成 C++ 时按对象名定位。对象不存在、同名歧义或类型不兼容会给出中文诊断，按住 Ctrl 单击可跳转到设计器选中该对象。
   - 参数JSON（文本型）：该固定接口的 UTF-16 JSON 参数；无参数时传 {}。
@@ -910,7 +908,6 @@ FBroVIP_DevTools输入_发送鼠标事件(FBro浏览器1, "{}")
 - 返回值：长整数型
 - 说明：官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_DispatchTouchEvent(CefRefPtr<FBroVIPControl> vipcontrol, int type, E_DEV_TOUCHPOINT* touchPoints, int modifiers)。命令名已固定官方动作，调用时只需传参数JSON，不再手工填写分发命令字符串；异步结果使用 FBro任务_* 读取。
 - 别名：`FBroHsVIPControl_DispatchTouchEvent`（兼容旧写法，生成代码使用主名）。
-- 高级命令：需在设置中开启「显示高级 API」后才会进入补全。
 - 参数：
   - 控件名（控件引用）：裸写的可视控件或设计器资源名称（不能加引号），只在当前窗口内解析、且类型必须是 FBroBrowser、FBroHeadlessBrowser；生成 C++ 时按对象名定位。对象不存在、同名歧义或类型不兼容会给出中文诊断，按住 Ctrl 单击可跳转到设计器选中该对象。
   - 参数JSON（文本型）：该固定接口的 UTF-16 JSON 参数；无参数时传 {}。
@@ -1029,6 +1026,33 @@ FBroVIP_DevTools输入_按框架执行表达式(FBro浏览器1, "{}")
 FBroVIP_DevTools输入_发送DevTools消息(FBro浏览器1, "{}")
 ```
 
+
+#### FBroVIP_实例发送键盘事件
+
+- 签名：`FBroVIP_实例发送键盘事件(实例句柄, 参数JSON)`
+- 返回值：长整数型
+- 说明：对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄发送 VIP 键盘按键事件（FBroHsVIPControl_DispatchKeyEvent，不依赖设计器控件）；参数JSON 支持 type/modifiers/text/unmodifiedText/keyIdentifier/code/key/windowsVirtualKeyCode/nativeVirtualKeyCode/autoRepeat/isKeypad/isSystemKey/location，异步结果用 FBro任务_* 读取。
+- 参数：
+  - 实例句柄（长整数型）：FBro_后台创建 或 FBro_实例打开原生UI 返回的后台/弹窗实例句柄。
+  - 参数JSON（文本型）：子命令参数 JSON 对象文本。
+
+#### FBroVIP_实例发送鼠标事件
+
+- 签名：`FBroVIP_实例发送鼠标事件(实例句柄, 参数JSON)`
+- 返回值：长整数型
+- 说明：对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄发送 VIP 鼠标事件（FBroHsVIPControl_DispatchMouseEvent，支持鼠标移动/点击/单击/滚轮，不依赖设计器控件）；参数JSON 支持 type/x/y/modifiers/button/buttons/clickCount/deltaX/deltaY/pointerType，异步结果用 FBro任务_* 读取。
+- 参数：
+  - 实例句柄（长整数型）：FBro_后台创建 或 FBro_实例打开原生UI 返回的后台/弹窗实例句柄。
+  - 参数JSON（文本型）：子命令参数 JSON 对象文本。
+
+#### FBroVIP_实例发送触摸事件
+
+- 签名：`FBroVIP_实例发送触摸事件(实例句柄, 参数JSON)`
+- 返回值：长整数型
+- 说明：对 FBro_后台创建 / FBro_实例打开原生UI 返回的后台实例或弹窗句柄发送 VIP 触摸事件（FBroHsVIPControl_DispatchTouchEvent，不依赖设计器控件）；参数JSON 支持 type/modifiers/touchPoints（含 x/y/radiusX/radiusY/rotationAngle/force/id），异步结果用 FBro任务_* 读取。
+- 参数：
+  - 实例句柄（长整数型）：FBro_后台创建 或 FBro_实例打开原生UI 返回的后台/弹窗实例句柄。
+  - 参数JSON（文本型）：子命令参数 JSON 对象文本。
 
 ### 资源替换
 

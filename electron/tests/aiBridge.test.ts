@@ -4430,3 +4430,80 @@ test('收费模块门禁的旧式注入（恒抛出）在只读工具下整理�
     await grantedService.shutdown().catch(() => undefined);
   }
 });
+
+test('AI Bridge module.info 联想词搜索支持键盘/鼠标命中 FBro 键鼠命令，且 VIP 键鼠命令默认可见（2026-12-11）', async () => {
+  const workspaceRoot = await createTempWorkspace();
+  const service = new AiBridgeService(createOptions(workspaceRoot, 'preview'));
+  try {
+    const browserKey = await service.getModuleInfo({ moduleId: 'lingbuilder.fbro.browser', query: '键盘' });
+    const browserKeyNames = browserKey.commands.map(command => command.name);
+    assert.ok(browserKeyNames.includes('FBro_发送按键事件'), '按「键盘」必须联想到 FBro_发送按键事件');
+    assert.ok(browserKeyNames.includes('FBro_实例发送按键事件'), '按「键盘」必须命中 FBro_实例发送按键事件');
+
+    const browserMouse = await service.getModuleInfo({ moduleId: 'lingbuilder.fbro.browser', query: '鼠标' });
+    const browserMouseNames = browserMouse.commands.map(command => command.name);
+    for (const expected of [
+      'FBro_发送鼠标单击事件', 'FBro_发送鼠标移动事件', 'FBro_发送鼠标滚轮事件',
+      'FBro_实例发送鼠标单击事件', 'FBro_实例发送鼠标移动事件', 'FBro_实例发送鼠标滚轮事件'
+    ]) {
+      assert.ok(browserMouseNames.includes(expected), `按「鼠标」必须命中 ${expected}`);
+    }
+
+    const browserInstance = await service.getModuleInfo({ moduleId: 'lingbuilder.fbro.browser', query: '实例' });
+    const browserInstanceNames = browserInstance.commands.map(command => command.name);
+    for (const expected of [
+      'FBro_实例发送鼠标单击事件', 'FBro_实例发送鼠标移动事件', 'FBro_实例发送鼠标滚轮事件',
+      'FBro_实例发送按键事件', 'FBro_实例发送触摸事件'
+    ]) {
+      assert.ok(browserInstanceNames.includes(expected), `按「实例」必须命中 ${expected}`);
+    }
+
+    const browserInstanceKey = await service.getModuleInfo({ moduleId: 'lingbuilder.fbro.browser', query: '实例 键盘' });
+    assert.deepEqual(browserInstanceKey.commands.map(command => command.name), ['FBro_实例发送按键事件']);
+
+    // VIP 键鼠/触摸命令不传 includeAdvanced 也必须默认暴露，且按 键盘/鼠标/按键/键鼠 均可搜到
+    const vipDefault = await service.getModuleInfo({ moduleId: 'lingbuilder.fbro.vip' });
+    const vipDefaultNames = vipDefault.commands.map(command => command.name);
+    for (const expected of [
+      'FBroVIP_DevTools输入_发送键盘事件',
+      'FBroVIP_DevTools输入_发送鼠标事件',
+      'FBroVIP_DevTools输入_发送触摸事件',
+      'FBroVIP_实例发送键盘事件',
+      'FBroVIP_实例发送鼠标事件',
+      'FBroVIP_实例发送触摸事件'
+    ]) {
+      assert.ok(vipDefaultNames.includes(expected), `VIP 默认列表必须包含 ${expected}`);
+    }
+
+    const vipKey = await service.getModuleInfo({ moduleId: 'lingbuilder.fbro.vip', query: '键盘' });
+    assert.deepEqual(
+      vipKey.commands.map(command => command.name).sort(),
+      ['FBroVIP_DevTools输入_发送键盘事件', 'FBroVIP_实例发送键盘事件'].sort()
+    );
+
+    const vipKeyByAliasWord = await service.getModuleInfo({ moduleId: 'lingbuilder.fbro.vip', query: '按键' });
+    assert.deepEqual(
+      vipKeyByAliasWord.commands.map(command => command.name).sort(),
+      ['FBroVIP_DevTools输入_发送键盘事件', 'FBroVIP_实例发送键盘事件'].sort()
+    );
+
+    const vipMouse = await service.getModuleInfo({ moduleId: 'lingbuilder.fbro.vip', query: '鼠标' });
+    assert.deepEqual(
+      vipMouse.commands.map(command => command.name).sort(),
+      ['FBroVIP_DevTools输入_发送鼠标事件', 'FBroVIP_实例发送鼠标事件'].sort()
+    );
+
+    const vipKeyMouse = await service.getModuleInfo({ moduleId: 'lingbuilder.fbro.vip', query: '键鼠' });
+    assert.deepEqual(
+      vipKeyMouse.commands.map(command => command.name).sort(),
+      [
+        'FBroVIP_DevTools输入_发送键盘事件',
+        'FBroVIP_DevTools输入_发送鼠标事件',
+        'FBroVIP_实例发送键盘事件',
+        'FBroVIP_实例发送鼠标事件'
+      ].sort()
+    );
+  } finally {
+    await service.shutdown().catch(() => undefined);
+  }
+});

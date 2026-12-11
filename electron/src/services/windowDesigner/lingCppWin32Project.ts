@@ -6330,6 +6330,62 @@ static int FBroVIP_实例应用指纹JSON(long long instanceId, const wchar_t* j
     (void)instanceId; (void)json; return -1;
 #endif
 }
+static int FBro_实例发送鼠标单击事件(long long instanceId, int buttonType, int x, int y, long long modifiers, bool mouseUp, int clickCount) {
+#if LINGBUILDER_NE_FBRO_AVAILABLE
+    return instanceId > 0 ? LB_FBro_SendMouseClickEvent(static_cast<LB_FBRO_HANDLE>(instanceId), buttonType, x, y, modifiers, mouseUp ? 1 : 0, clickCount) : 0;
+#else
+    (void)instanceId; (void)buttonType; (void)x; (void)y; (void)modifiers; (void)mouseUp; (void)clickCount; return 0;
+#endif
+}
+static int FBro_实例发送鼠标移动事件(long long instanceId, int x, int y, long long modifiers, bool mouseLeave) {
+#if LINGBUILDER_NE_FBRO_AVAILABLE
+    return instanceId > 0 ? LB_FBro_SendMouseMoveEvent(static_cast<LB_FBRO_HANDLE>(instanceId), x, y, modifiers, mouseLeave ? 1 : 0) : 0;
+#else
+    (void)instanceId; (void)x; (void)y; (void)modifiers; (void)mouseLeave; return 0;
+#endif
+}
+static int FBro_实例发送鼠标滚轮事件(long long instanceId, int x, int y, long long modifiers, int deltaX, int deltaY) {
+#if LINGBUILDER_NE_FBRO_AVAILABLE
+    return instanceId > 0 ? LB_FBro_SendMouseWheelEvent(static_cast<LB_FBRO_HANDLE>(instanceId), x, y, modifiers, deltaX, deltaY) : 0;
+#else
+    (void)instanceId; (void)x; (void)y; (void)modifiers; (void)deltaX; (void)deltaY; return 0;
+#endif
+}
+static int FBro_实例发送按键事件(long long instanceId, int type, long long modifiers, int windowsKeyCode, int nativeKeyCode, bool systemKey, int character, int unmodifiedCharacter, bool focusEditable) {
+#if LINGBUILDER_NE_FBRO_AVAILABLE
+    return instanceId > 0 ? LB_FBro_SendKeyEvent(static_cast<LB_FBRO_HANDLE>(instanceId), type, modifiers, windowsKeyCode, nativeKeyCode, systemKey ? 1 : 0, character, unmodifiedCharacter, focusEditable ? 1 : 0) : 0;
+#else
+    (void)instanceId; (void)type; (void)modifiers; (void)windowsKeyCode; (void)nativeKeyCode; (void)systemKey; (void)character; (void)unmodifiedCharacter; (void)focusEditable; return 0;
+#endif
+}
+static int FBro_实例发送触摸事件(long long instanceId, int type, long long modifiers, int pointerType, int touchId, double x, double y, double radiusX, double radiusY, double rotation, double pressure) {
+#if LINGBUILDER_NE_FBRO_AVAILABLE
+    return instanceId > 0 ? LB_FBro_SendTouchEvent(static_cast<LB_FBRO_HANDLE>(instanceId), type, modifiers, pointerType, touchId, x, y, radiusX, radiusY, rotation, pressure) : 0;
+#else
+    (void)instanceId; (void)type; (void)modifiers; (void)pointerType; (void)touchId; (void)x; (void)y; (void)radiusX; (void)radiusY; (void)rotation; (void)pressure; return 0;
+#endif
+}
+static long long FBroVIP_实例发送键盘事件(long long instanceId, const wchar_t* argsJson) {
+#if LINGBUILDER_NE_FBRO_AVAILABLE
+    return instanceId > 0 ? static_cast<long long>(LB_FBro_VipDevToolsCommandAsync(static_cast<LB_FBRO_HANDLE>(instanceId), L"FBroHsVIPControl_DispatchKeyEvent", argsJson && *argsJson ? argsJson : L"{}", nullptr, nullptr)) : 0;
+#else
+    (void)instanceId; (void)argsJson; return 0;
+#endif
+}
+static long long FBroVIP_实例发送鼠标事件(long long instanceId, const wchar_t* argsJson) {
+#if LINGBUILDER_NE_FBRO_AVAILABLE
+    return instanceId > 0 ? static_cast<long long>(LB_FBro_VipDevToolsCommandAsync(static_cast<LB_FBRO_HANDLE>(instanceId), L"FBroHsVIPControl_DispatchMouseEvent", argsJson && *argsJson ? argsJson : L"{}", nullptr, nullptr)) : 0;
+#else
+    (void)instanceId; (void)argsJson; return 0;
+#endif
+}
+static long long FBroVIP_实例发送触摸事件(long long instanceId, const wchar_t* argsJson) {
+#if LINGBUILDER_NE_FBRO_AVAILABLE
+    return instanceId > 0 ? static_cast<long long>(LB_FBro_VipDevToolsCommandAsync(static_cast<LB_FBRO_HANDLE>(instanceId), L"FBroHsVIPControl_DispatchTouchEvent", argsJson && *argsJson ? argsJson : L"{}", nullptr, nullptr)) : 0;
+#else
+    (void)instanceId; (void)argsJson; return 0;
+#endif
+}
 static int FBro_区域提示不可用() {
     调试输出(L"FBro 区域命令不支持 new_emoji 后端：请改用标准 Win32 窗口项目。");
     return 0;
@@ -17018,6 +17074,62 @@ ${embeddedSiteFbroSection}
         return instanceId > 0 && json ? LB_FBro_ApplyFingerprintJson(static_cast<LB_FBRO_HANDLE>(instanceId), json) : -1;
 #else
         (void)instanceId; (void)json; return -1;
+#endif
+    }
+    int FBro_实例发送鼠标单击事件(long long instanceId, int buttonType, int x, int y, long long modifiers, bool mouseUp, int clickCount) {
+#if LINGBUILDER_FBRO_AVAILABLE
+        return instanceId > 0 ? LB_FBro_SendMouseClickEvent(static_cast<LB_FBRO_HANDLE>(instanceId), buttonType, x, y, modifiers, mouseUp ? 1 : 0, clickCount) : 0;
+#else
+        (void)instanceId; (void)buttonType; (void)x; (void)y; (void)modifiers; (void)mouseUp; (void)clickCount; return 0;
+#endif
+    }
+    int FBro_实例发送鼠标移动事件(long long instanceId, int x, int y, long long modifiers, bool mouseLeave) {
+#if LINGBUILDER_FBRO_AVAILABLE
+        return instanceId > 0 ? LB_FBro_SendMouseMoveEvent(static_cast<LB_FBRO_HANDLE>(instanceId), x, y, modifiers, mouseLeave ? 1 : 0) : 0;
+#else
+        (void)instanceId; (void)x; (void)y; (void)modifiers; (void)mouseLeave; return 0;
+#endif
+    }
+    int FBro_实例发送鼠标滚轮事件(long long instanceId, int x, int y, long long modifiers, int deltaX, int deltaY) {
+#if LINGBUILDER_FBRO_AVAILABLE
+        return instanceId > 0 ? LB_FBro_SendMouseWheelEvent(static_cast<LB_FBRO_HANDLE>(instanceId), x, y, modifiers, deltaX, deltaY) : 0;
+#else
+        (void)instanceId; (void)x; (void)y; (void)modifiers; (void)deltaX; (void)deltaY; return 0;
+#endif
+    }
+    int FBro_实例发送按键事件(long long instanceId, int type, long long modifiers, int windowsKeyCode, int nativeKeyCode, bool systemKey, int character, int unmodifiedCharacter, bool focusEditable) {
+#if LINGBUILDER_FBRO_AVAILABLE
+        return instanceId > 0 ? LB_FBro_SendKeyEvent(static_cast<LB_FBRO_HANDLE>(instanceId), type, modifiers, windowsKeyCode, nativeKeyCode, systemKey ? 1 : 0, character, unmodifiedCharacter, focusEditable ? 1 : 0) : 0;
+#else
+        (void)instanceId; (void)type; (void)modifiers; (void)windowsKeyCode; (void)nativeKeyCode; (void)systemKey; (void)character; (void)unmodifiedCharacter; (void)focusEditable; return 0;
+#endif
+    }
+    int FBro_实例发送触摸事件(long long instanceId, int type, long long modifiers, int pointerType, int touchId, double x, double y, double radiusX, double radiusY, double rotation, double pressure) {
+#if LINGBUILDER_FBRO_AVAILABLE
+        return instanceId > 0 ? LB_FBro_SendTouchEvent(static_cast<LB_FBRO_HANDLE>(instanceId), type, modifiers, pointerType, touchId, x, y, radiusX, radiusY, rotation, pressure) : 0;
+#else
+        (void)instanceId; (void)type; (void)modifiers; (void)pointerType; (void)touchId; (void)x; (void)y; (void)radiusX; (void)radiusY; (void)rotation; (void)pressure; return 0;
+#endif
+    }
+    long long FBroVIP_实例发送键盘事件(long long instanceId, const wchar_t* argsJson) {
+#if LINGBUILDER_FBRO_AVAILABLE
+        return instanceId > 0 ? static_cast<long long>(LB_FBro_VipDevToolsCommandAsync(static_cast<LB_FBRO_HANDLE>(instanceId), L"FBroHsVIPControl_DispatchKeyEvent", argsJson && *argsJson ? argsJson : L"{}", nullptr, nullptr)) : 0;
+#else
+        (void)instanceId; (void)argsJson; return 0;
+#endif
+    }
+    long long FBroVIP_实例发送鼠标事件(long long instanceId, const wchar_t* argsJson) {
+#if LINGBUILDER_FBRO_AVAILABLE
+        return instanceId > 0 ? static_cast<long long>(LB_FBro_VipDevToolsCommandAsync(static_cast<LB_FBRO_HANDLE>(instanceId), L"FBroHsVIPControl_DispatchMouseEvent", argsJson && *argsJson ? argsJson : L"{}", nullptr, nullptr)) : 0;
+#else
+        (void)instanceId; (void)argsJson; return 0;
+#endif
+    }
+    long long FBroVIP_实例发送触摸事件(long long instanceId, const wchar_t* argsJson) {
+#if LINGBUILDER_FBRO_AVAILABLE
+        return instanceId > 0 ? static_cast<long long>(LB_FBro_VipDevToolsCommandAsync(static_cast<LB_FBRO_HANDLE>(instanceId), L"FBroHsVIPControl_DispatchTouchEvent", argsJson && *argsJson ? argsJson : L"{}", nullptr, nullptr)) : 0;
+#else
+        (void)instanceId; (void)argsJson; return 0;
 #endif
     }
     std::wstring FBro_读取文本(const wchar_t* controlName, int kind) {

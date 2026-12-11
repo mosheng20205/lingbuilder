@@ -58,6 +58,13 @@ const DEVTOOLS_ACTIONS = new Set([
   'FBroHsVIPControl_SendDevToolsMessage'
 ]);
 
+/** VIP 键鼠/触摸输入派发命令属于高频常用能力，默认可见（不标 advanced、不被 MCP module.info 默认过滤）。 */
+const DEFAULT_VISIBLE_VIP_INPUT_ACTIONS = new Set([
+  'FBroHsVIPControl_DispatchKeyEvent',
+  'FBroHsVIPControl_DispatchMouseEvent',
+  'FBroHsVIPControl_DispatchTouchEvent'
+]);
+
 const CONFIG_PATHS: Record<string, string> = {
   FBroHsVIPControl_SetVirProductSub: 'productSub',
   FBroHsVIPControl_SetVirVendor: 'vendor',
@@ -427,7 +434,11 @@ export const FBRO_VIP_API_CATALOG: FbroVipApiCatalogEntry[] = vipSignatures.map(
       category,
       capabilityKind,
       officialCapability: true,
-      visibility: capabilityKind === 'single' ? 'advanced' : 'internal'
+      ...(capabilityKind !== 'single'
+        ? { visibility: 'internal' as const }
+        : DEFAULT_VISIBLE_VIP_INPUT_ACTIONS.has(signature.officialName)
+          ? {}
+          : { visibility: 'advanced' as const })
     },
     binding: {
       command: commandName,

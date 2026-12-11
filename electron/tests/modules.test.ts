@@ -642,12 +642,18 @@ test('全部内置方法的控件参数统一使用 controlRef、裸补全和明
       // 基线 2026-11-27 三写回（用户定案补 列表视图_清空）：win32.common-controls +1 命令
       // +1 controlRef（专用清空，运行时与 控件_清空项目 的 ListView 分支同语义）
       //（实算摘要 d1f4e48f/0e807bf5）。
+      // 基线 2026-12-11 写回（FBro 实例键鼠/触摸派发 + VIP 键鼠默认可见）：
+      // lingbuilder.fbro.browser 2.13.0→2.14.0 新增 FBro_实例发送鼠标单击/移动/滚轮/按键/触摸事件
+      // 5 命令 38 参数（直调 LB_FBro_Send*，无新增 controlRef）；
+      // lingbuilder.fbro.vip 2.3.0→2.4.0 新增 FBroVIP_实例发送键盘/鼠标/触摸事件 3 命令 6 参数
+      //（直调 LB_FBro_VipDevToolsCommandAsync，无新增 controlRef），且 6 条 VIP 键鼠/触摸命令均默认可见。
+      // 合计 +8 命令 +44 参数，无 controlRef（实算摘要 5b0b5db7/556d2222）。
       modules: 108,
-      commands: 4654,
-      parameters: 8678,
+      commands: 4662,
+      parameters: 8722,
       controlReferences: 1503,
-      commandDigest: 'd1f4e48f',
-      parameterDigest: '0e807bf5'
+      commandDigest: '5b0b5db7',
+      parameterDigest: '556d2222'
     },
     '内置模块的每个方法和每个参数必须进入稳定 controlRef 审计目录'
   );
@@ -1257,12 +1263,15 @@ test('工作区已安装模块全部通过 controlRef 清单和示例门禁', as
       // 基线 2026-12-03 二写回（Interception 二期拦截/改写命令族）：同模块 +9 命令 +14 参数
       //（拦截_启动过滤/启动过滤掩码/停止过滤/取事件/事件信息/事件类型/转发事件/丢弃事件/积压数量，
       // 含拦截事件自定义类型，无 controlRef），实算摘要 d1d3cbb9/1307529a。
+      // 基线 2026-12-11 写回（FBro 实例键鼠/触摸派发批次）：内置 +8 命令 +44 参数
+      //（FBro_实例发送鼠标单击/移动/滚轮/按键/触摸事件 + FBroVIP_实例发送键盘/鼠标/触摸事件，
+      // 无新增 controlRef），磁盘侧无独立变化（实算摘要 c75f3465/b53f8f3f）。
       modules: 124,
-      commands: 8868,
-      parameters: 21305,
-      commandDigest: 'd1d3cbb9',
+      commands: 8876,
+      parameters: 21349,
+      commandDigest: 'c75f3465',
       controlReferences: 5285,
-      parameterDigest: '1307529a'
+      parameterDigest: 'b53f8f3f'
   }, '内置、官方和当前工作区第三方模块的每个方法与参数都必须进入全量审计');
   // OpenCV 以内置清单为准：本机未装 SDK 时磁盘上的同名清单是只有骨架的占位包（0 命令、无 targets）。
   const manifest = BUILTIN_MODULES.find(module => module.id === OPENCV_MODULE_ID) || auditedManifests.get('lingbuilder.opencv.sdk');
@@ -3047,9 +3056,10 @@ test('FBro browser 2.5 keeps 2.1 submodules compatible with the v3 event core', 
   // 子模块除 vip 2.2.0（新窗口转标签页）→ 2.3.0（实例级指纹应用）、
   // network 2.1.0→2.2.0（纯协议响应读取族）外仍为 2.1.0。
   // 基线 2026-10-29 写回：fbro.browser 2.13.0（弹窗顶层窗口控制三命令）。
-  assert.equal(callable.find(module => module.id === 'lingbuilder.fbro.browser')?.version, '2.13.0');
+  // 基线 2026-12-11 写回：fbro.browser 2.14.0（实例键鼠/触摸 5 命令）、fbro.vip 2.4.0（VIP 实例键鼠/触摸 3 命令）。
+  assert.equal(callable.find(module => module.id === 'lingbuilder.fbro.browser')?.version, '2.14.0');
   assert.ok(callable.filter(module => module.id !== 'lingbuilder.fbro.browser' && module.id !== 'lingbuilder.fbro.vip' && module.id !== 'lingbuilder.fbro.network').every(module => module.version === '2.1.0'));
-  assert.equal(callable.find(module => module.id === 'lingbuilder.fbro.vip')?.version, '2.3.0');
+  assert.equal(callable.find(module => module.id === 'lingbuilder.fbro.vip')?.version, '2.4.0');
   assert.equal(callable.find(module => module.id === 'lingbuilder.fbro.network')?.version, '2.2.0');
   assert.ok(callable.filter(module => module.id !== 'lingbuilder.fbro.browser').every(module =>
     module.dependencies?.some(dependency => dependency.moduleId === 'lingbuilder.fbro.browser'
@@ -3069,7 +3079,8 @@ test('FBro module family exposes one manager entry and atomically enables the st
   // 基线 2026-09-29 再写回：纯协议响应读取族（707→712，fbro.network +5，取响应对象/取消也归 network）。
   // 2026-09-29 六写回：FBro_实例取Cookie（fbro.browser 2.12.0，后台实例收割登录态 Cookie）。
   // 2026-10-29 写回：弹窗顶层窗口控制三命令（fbro.browser 2.13.0，713→716）。
-  assert.equal(countModuleCommands(family), 716);
+  // 2026-12-11 写回：实例键鼠/触摸派发 8 命令（fbro.browser +5 / fbro.vip +3，716→724）。
+  assert.equal(countModuleCommands(family), 724);
   assert.equal(isModuleHiddenByFamily('lingbuilder.fbro.browser'), false);
   assert.equal(isModuleHiddenByFamily('lingbuilder.fbro.objects'), true);
   assert.equal(isModuleHiddenByFamily('lingbuilder.fbro.sdk'), true);
@@ -3242,9 +3253,10 @@ test('FBro VIP 188 项逐项公开并通过安全 C ABI、模块 binding 与双�
   // LB_FBro_SetPopupToTab：Chrome 原生UI 的新窗口自动转本窗口新标签页），总数 198→199。
   // 2026-09-29：2.3.0 新增 FBroVIP_实例应用指纹JSON（共用 LB_FBro_ApplyFingerprintJson，对后台
   // 实例/弹窗句柄应用指纹，不登记别名），总数 199→200。
-  assert.equal(manifest.contributes?.commands?.length, 200);
+  // 2026-12-11：2.4.0 新增 FBroVIP_实例发送键盘/鼠标/触摸事件 3 条实例句柄命令，总数 200→203，single 181→184。
+  assert.equal(manifest.contributes?.commands?.length, 203);
   assert.equal(manifest.contributes?.commands?.filter(item => item.officialCapability).length, 188);
-  assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'single').length, 181);
+  assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'single').length, 184);
   assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'managed').length, 6);
   assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'secureReplacement').length, 3);
   assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'aggregate').length, 10);
@@ -4984,7 +4996,8 @@ test('FBro user documentation covers public events, classified slots and public 
   // 基线 2026-09-29 三写回：703 → 704（FBro_实例取Cookie，后台实例收割登录态 Cookie）。
   // 基线 2026-10-29 写回：704 → 707（fbro.browser 2.13.0 弹窗顶层窗口控制三命令：
   // FBro_实例取窗口句柄/取窗口边界JSON/设置窗口边界，随 fbro README 命令表同步）。
-  assert.equal(publicCommands.length, 707);
+  // 基线 2026-12-11 写回：707 → 715（fbro.browser 2.14.0 实例键鼠/触摸 5 命令 + fbro.vip 2.4.0 实例键鼠/触摸 3 命令）。
+  assert.equal(publicCommands.length, 715);
   assert.equal(internalCommands.length, 9);
   assert.ok(document.includes('FBro_绑定事件(FBro浏览器1, "新窗口打开前", &处理新窗口)'));
   assert.ok(document.includes(
@@ -9762,4 +9775,55 @@ test('内置模块文档门禁对 CRLF 检出不误报：比对前归一行尾�
   } finally {
     await fs.rm(electronRoot, { recursive: true, force: true });
   }
+});
+
+test('FBro 实例键鼠/触摸 8 条命令与 VIP 6 条键鼠/触摸命令默认可见且直连 C ABI 桥接层（2026-12-11）', async () => {
+  const browser = BUILTIN_MODULES.find(item => item.id === 'lingbuilder.fbro.browser');
+  const vip = BUILTIN_MODULES.find(item => item.id === 'lingbuilder.fbro.vip');
+  assert.ok(browser && vip);
+
+  const browserInstanceInputCommands = [
+    'FBro_实例发送鼠标单击事件',
+    'FBro_实例发送鼠标移动事件',
+    'FBro_实例发送鼠标滚轮事件',
+    'FBro_实例发送按键事件',
+    'FBro_实例发送触摸事件'
+  ];
+  for (const name of browserInstanceInputCommands) {
+    const contribution = browser.contributes?.commands?.find(item => item.name === name);
+    const binding = browser.bindings?.commands?.find(item => item.command === name);
+    assert.ok(contribution, `缺少 contribution：${name}`);
+    assert.ok(binding, `缺少 binding：${name}`);
+    assert.notEqual(contribution.visibility, 'advanced', `${name} 不应默认隐藏`);
+    assert.equal(binding.parameters?.[0]?.name, '实例句柄');
+    assert.equal(binding.parameters?.[0]?.type, 'longLong');
+  }
+
+  const vipDefaultVisibleInputCommands = [
+    'FBroVIP_DevTools输入_发送键盘事件',
+    'FBroVIP_DevTools输入_发送鼠标事件',
+    'FBroVIP_DevTools输入_发送触摸事件',
+    'FBroVIP_实例发送键盘事件',
+    'FBroVIP_实例发送鼠标事件',
+    'FBroVIP_实例发送触摸事件'
+  ];
+  for (const name of vipDefaultVisibleInputCommands) {
+    const contribution = vip.contributes?.commands?.find(item => item.name === name);
+    const binding = vip.bindings?.commands?.find(item => item.command === name);
+    assert.ok(contribution, `缺少 VIP contribution：${name}`);
+    assert.ok(binding, `缺少 VIP binding：${name}`);
+    assert.notEqual(contribution.visibility, 'advanced', `VIP 键鼠/触摸命令 ${name} 不应被默认过滤`);
+    assert.notEqual(contribution.visibility, 'internal', `VIP 键鼠/触摸命令 ${name} 不应为 internal`);
+  }
+
+  const generator = await fs.readFile(path.resolve(import.meta.dirname, '..', 'src', 'services', 'windowDesigner', 'lingCppWin32Project.ts'), 'utf8');
+  for (const fn of [...browserInstanceInputCommands, 'FBroVIP_实例发送键盘事件', 'FBroVIP_实例发送鼠标事件', 'FBroVIP_实例发送触摸事件']) {
+    const matches = generator.match(new RegExp(`${fn}\\(long long instanceId`, 'gu')) || [];
+    assert.equal(matches.length, 2, `${fn} 必须在 Win32 与 new_emoji 双后端都生成 C++ 包装`);
+  }
+  assert.match(generator, /LB_FBro_SendMouseClickEvent\(static_cast<LB_FBRO_HANDLE>\(instanceId\)/u);
+  assert.match(generator, /LB_FBro_SendKeyEvent\(static_cast<LB_FBRO_HANDLE>\(instanceId\)/u);
+  assert.match(generator, /LB_FBro_VipDevToolsCommandAsync\(static_cast<LB_FBRO_HANDLE>\(instanceId\), L"FBroHsVIPControl_DispatchKeyEvent"/u);
+  assert.match(generator, /LB_FBro_VipDevToolsCommandAsync\(static_cast<LB_FBRO_HANDLE>\(instanceId\), L"FBroHsVIPControl_DispatchMouseEvent"/u);
+  assert.match(generator, /LB_FBro_VipDevToolsCommandAsync\(static_cast<LB_FBRO_HANDLE>\(instanceId\), L"FBroHsVIPControl_DispatchTouchEvent"/u);
 });

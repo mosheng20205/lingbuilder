@@ -994,9 +994,7 @@ export class AiBridgeService {
     const filteredCommands = (manifest.contributes?.commands || [])
       .filter(command => command.visibility !== 'internal')
       .filter(command => request.includeAdvanced === true || command.visibility !== 'advanced')
-      .filter(command => !query
-        || command.name.toLowerCase().includes(query)
-        || (command.description || '').toLowerCase().includes(query));
+      .filter(command => matchesModuleCommandQuery(command, query));
     // 真实调用示例只在结果集有限时逐条附带：整模块全量查询时它会白白撑爆响应。
     const demoCorpus = await loadDemoCorpus(this.workspaceRoot, manifest.id);
     const withDemoExamples = filteredCommands.length <= DEMO_EXAMPLE_MAX_COMMANDS;
@@ -3538,6 +3536,49 @@ function collectSimilarModuleIds(availableModules: Array<{ manifest: { id: strin
     .sort((left, right) => right.score - left.score || left.id.localeCompare(right.id))
     .slice(0, 8)
     .map(item => item.id);
+}
+
+/** MCP module.info 命令搜索联想词表：同义词/常见口语写法互相展开，避免「键盘 vs 按键」「鼠标 vs 点击/滚轮」零命中。 */
+const MODULE_COMMAND_QUERY_SYNONYMS: ReadonlyArray<readonly string[]> = [
+  ['键盘', '键盘事件', '按键', '按键事件', '键码', 'keyevent', 'dispatchkeyevent', 'sendkeyevent', 'keyboard'],
+  ['鼠标', '鼠标事件', '单击', '双击', '滚轮', '左键', '右键', '中键', '点击', 'mouseevent', 'dispatchmouseevent', 'sendmouse'],
+  ['触摸', '触摸事件', '触控', 'touchevent', 'dispatchtouchevent', 'sendtouchevent']
+];
+
+/** 复合词单向展开：查「键鼠/键盘鼠标」同时命中键盘与鼠标，但单查「键盘」或「鼠标」不会互相污染。 */
+const MODULE_COMMAND_QUERY_COMPOUND_EXPANSIONS: Readonly<Record<string, readonly string[]>> = {
+  键鼠: ['键鼠', '键盘', '按键', '键码', '鼠标', '单击', '滚轮', '点击', 'keyevent', 'mouseevent', 'dispatchkeyevent', 'dispatchmouseevent'],
+  键盘鼠标: ['键盘', '按键', '键码', '鼠标', '单击', '滚轮', '点击', 'keyevent', 'mouseevent', 'dispatchkeyevent', 'dispatchmouseevent'],
+  鼠标键盘: ['键盘', '按键', '键码', '鼠标', '单击', '滚轮', '点击', 'keyevent', 'mouseevent', 'dispatchkeyevent', 'dispatchmouseevent']
+};
+
+export function expandModuleCommandQueryTerms(token: string): string[] {
+  const normalized = token.trim().toLowerCase();
+  if (!normalized) return [];
+  const terms = new Set<string>([normalized]);
+  const compound = MODULE_COMMAND_QUERY_COMPOUND_EXPANSIONS[normalized];
+  if (compound) {
+    for (const item of compound) terms.add(item);
+  }
+  for (const group of MODULE_COMMAND_QUERY_SYNONYMS) {
+    if (group.includes(normalized)) {
+      for (const item of group) terms.add(item);
+    }
+  }
+  return [...terms];
+}
+
+function matchesModuleCommandQuery(command: ModuleCommandContribution, rawQuery: string): boolean {
+  const trimmed = rawQuery.trim().toLowerCase();
+  if (!trimmed) return true;
+  const haystack = [
+    command.name,
+    command.description || '',
+    ...(command.aliases || [])
+  ].join('\n').toLowerCase();
+  // 支持空格分隔多词（如 "实例 键盘"、"VIP 鼠标"）：每个词组经联想展开后至少命中一个词。
+  const tokens = trimmed.split(/\s+/u).filter(Boolean);
+  return tokens.every(token => expandModuleCommandQueryTerms(token).some(term => haystack.includes(term)));
 }
 
 /** 从命令 signature 与 binding 提取逐参数中文说明；供 lingbuilder.module.info 返回。 */

@@ -1,8 +1,8 @@
 # LingBuilder 模块封装清单
 
-更新时间：2026-11-27
+更新时间：2026-12-11
 
-本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **108 个内置模块、4654 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
+本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **108 个内置模块、4662 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
 
 - `schemaVersion: 2`。
 - `contributes.commands` 与 `bindings.commands` 一一对应。
@@ -166,14 +166,14 @@ OpenCV 模块保留基础 GDI+ 图像模块并作为新增高级能力。公开�
 | 3.0预览 | `lingbuilder.cef3.views` | CEF3 Chrome Runtime视图模块 | 1 |
 | 3.0预览 | `lingbuilder.cef3.osr` | CEF3无头渲染（OSR）重绘、帧率与回调订阅模块 | 5 |
 | 3.0预览 | `lingbuilder.cef3.platform` | CEF3版本、MIME、命令行与Chrome Variations工具模块 | 72 |
-| 已封装（2.13.0 弹窗顶层窗口控制） | `lingbuilder.fbro.browser` | FBro核心浏览器模块（CEF 135 x64/C ABI v3，兼容 v1/v2） | 144 |
+| 已封装（2.14.0 实例键鼠/触摸派发） | `lingbuilder.fbro.browser` | FBro核心浏览器模块（CEF 135 x64/C ABI v3，兼容 v1/v2） | 150 |
 | 已封装 | `lingbuilder.fbro.events` | FBro 174 槽位事件目录、同步/延迟决策与受管事件对象模块 | 12 |
 | 已封装 | `lingbuilder.fbro.session` | FBro会话、Cookie 与代理认证模块 | 10 |
 | 已封装 | `lingbuilder.fbro.transfer` | FBro下载、打印、PDF、文件对话框与截图模块 | 5 |
 | 已封装 | `lingbuilder.fbro.automation` | FBro受管异步及 Frame 自动化模块 | 25 |
 | 已封装 | `lingbuilder.fbro.objects` | FBro任务、缓冲及 Value/Dictionary/List/Stream/Image/Certificate/DragData 受管对象模块 | 132 |
 | 已封装（2.2.0 纯协议响应读取） | `lingbuilder.fbro.network` | FBro高级网络模块（代理/认证 + Chromium 网络栈纯协议请求响应读取） | 23 |
-| 已封装（2.3.0 实例级指纹应用） | `lingbuilder.fbro.vip` | FBro VIP 指纹模块（188 项官方能力逐项公开，另保留 10 个批量入口 + LingBuilder 扩展命令） | 200 |
+| 已封装（2.4.0 实例键鼠/触摸派发与默认可见） | `lingbuilder.fbro.vip` | FBro VIP 指纹模块（188 项官方能力逐项公开，另保留 10 个批量入口 + LingBuilder 扩展命令） | 203 |
 | 已封装 | `lingbuilder.new_emoji.fbro-shell` | new_emoji FBro x64 多标签浏览器外壳模块 | 50 |
 | 已有 | `lingbuilder.threading` | 多线程模块 | 67 | 2026-11-27 2.2.0 新增 界面_执行并等待（工作线程同步投递到界面线程执行并等待） |
  已有 | `lingbuilder.cron` | 定时任务模块 | 29 |
