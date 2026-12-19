@@ -1692,6 +1692,17 @@
       "configRoot": "config/interception-humanoid-demo",
       "designerPath": ".lingbuilder/projects/interception-humanoid-demo/window-designer.json",
       "references": []
+    },
+    {
+      "type": "visual-cpp",
+      "id": "module-demo-lingbuilder.net.microsoft-graph",
+      "name": "Microsoft Graph 邮箱模块完整演示",
+      "sourceRoot": "examples/module-demos/lingbuilder.net.microsoft-graph/src",
+      "configRoot": "examples/module-demos/lingbuilder.net.microsoft-graph/config",
+      "designerPath": ".lingbuilder/projects/module-demo-lingbuilder.net.microsoft-graph/window-designer.json",
+      "isDefault": false,
+      "references": [],
+      "solutionFolderId": "module-complete-demos"
     }
   ]
 }

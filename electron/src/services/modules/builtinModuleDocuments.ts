@@ -35,6 +35,7 @@ export const BUILTIN_MODULE_DOCUMENT_PATHS: Readonly<Record<string, string>> = {
   'lingbuilder.net.dns': 'docs/modules/net-dns/README.md',
   'lingbuilder.net.ftp': 'docs/modules/net-ftp/README.md',
   'lingbuilder.net.imap': 'docs/modules/imap/README.md',
+  'lingbuilder.net.microsoft-graph': 'docs/modules/microsoft-graph/README.md',
   'lingbuilder.net.mail': 'docs/modules/net-mail/README.md',
   'lingbuilder.net.pop3': 'docs/modules/pop3/README.md',
   'lingbuilder.net.tcp': 'docs/modules/net-tcp/README.md',

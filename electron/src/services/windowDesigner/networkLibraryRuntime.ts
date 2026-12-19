@@ -1,5 +1,6 @@
 import { InstalledModule } from '../modules/types';
 import { MAIL_CLIENT_RUNTIME } from './mailClientRuntime';
+import { MICROSOFT_GRAPH_RUNTIME } from './microsoftGraphRuntime';
 
 const SOCKET_SUPPORT = String.raw`
 static bool LB_EnsureSockets() {
@@ -1138,6 +1139,7 @@ const RUNTIMES: Record<string, string> = {
   'lingbuilder.net.dns': DNS_RUNTIME,
   'lingbuilder.net.pop3': MAIL_CLIENT_RUNTIME,
   'lingbuilder.net.imap': MAIL_CLIENT_RUNTIME,
+  'lingbuilder.net.microsoft-graph': MICROSOFT_GRAPH_RUNTIME,
   'lingbuilder.net.url': URL_RUNTIME,
   'lingbuilder.net.cookie': COOKIE_RUNTIME,
   'lingbuilder.net.ftp': FTP_RUNTIME,

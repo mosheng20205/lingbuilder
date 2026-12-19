@@ -1,6 +1,6 @@
 # LingBuilder 全模块演示项目
 
-本目录由 `npm run module:demos -w lingbuilder-electron` 根据实际模块清单生成，共 112 个独立项目。
+本目录由 `npm run module:demos -w lingbuilder-electron` 根据实际模块清单生成，共 113 个独立项目。
 
 每个项目逐条覆盖目标模块全部 binding 命令；命令较多时使用 TabControl 分组。源码包输出到仓库根目录 `exports/`。
 
@@ -77,6 +77,7 @@
 | `lingbuilder.net.http-client` HTTP 客户端模块 | `module-demo-lingbuilder.net.http-client` | 84 | 0 | 5 | `HTTP客户端模块完整演示.lcpppkg` |
 | `lingbuilder.net.imap` IMAP邮件接收模块 | `module-demo-lingbuilder.net.imap` | 16 | 0 | 1 | `IMAP邮件接收模块完整演示.lcpppkg` |
 | `lingbuilder.net.mail` SMTP邮件模块 | `module-demo-lingbuilder.net.mail` | 4 | 0 | 1 | `SMTP邮件模块完整演示.lcpppkg` |
+| `lingbuilder.net.microsoft-graph` Microsoft Graph 邮箱模块 | `module-demo-lingbuilder.net.microsoft-graph` | 21 | 0 | 2 | `MicrosoftGraph邮箱模块完整演示.lcpppkg` |
 | `lingbuilder.net.pop3` 邮件接收模块 | `module-demo-lingbuilder.net.pop3` | 18 | 0 | 1 | `邮件接收模块完整演示.lcpppkg` |
 | `lingbuilder.net.tcp` TCP通信模块 | `module-demo-lingbuilder.net.tcp` | 6 | 0 | 1 | `TCP通信模块完整演示.lcpppkg` |
 | `lingbuilder.net.udp` UDP通信模块 | `module-demo-lingbuilder.net.udp` | 9 | 0 | 1 | `UDP通信模块完整演示.lcpppkg` |

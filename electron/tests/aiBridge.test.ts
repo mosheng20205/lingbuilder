@@ -505,6 +505,9 @@ test('AI Bridge shared MCP HTTP authenticates clients, exposes tools, and report
     assert.match(String(client.getInstructions() || ''), /失败原因读 HTTP客户端_取请求错误/u, 'instructions 必须说明 SOCKS5 失败原因的读取口');
     assert.match(String(client.getInstructions() || ''), /不要写成「局部 逻辑型 已执行 = HTTP客户端_执行同步\(请求\)」/u, 'instructions 必须写明同步执行的声明提升红线');
     assert.match(String(client.getInstructions() || ''), /CLI project diagnose 只传 \{"projectId":"x"\} 即可按项目诊断/u, 'instructions 必须说明 project diagnose 只传 projectId');
+    assert.match(String(client.getInstructions() || ''), /lingbuilder\.net\.microsoft-graph/u, 'instructions 必须登记 Microsoft Graph 邮箱模块');
+    assert.match(String(client.getInstructions() || ''), /Graph_登录\(客户端ID, 租户, 监听端口\)/u, 'instructions 必须给出 Microsoft Graph 登录调用形态');
+    assert.match(String(client.getInstructions() || ''), /Graph_发送附件邮件/u, 'instructions 必须给出 Microsoft Graph 附件发信入口');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.workspace.list')?.description || ''), /workspaceRoot/u, 'workspace.list 工具描述必须声明首项含工作区根绝对路径');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.workspace.list')?.description || ''), /projects\[\]/u, 'workspace.list 工具描述必须声明首项 projects[] 项目注册表视图（外部 AI 项目消歧）');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.edit.propose')?.description || ''), /必须显式传 projectId/u, 'edit.propose 工具描述必须要求多项目工作区显式传 projectId');

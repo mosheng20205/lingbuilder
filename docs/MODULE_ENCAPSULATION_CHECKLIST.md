@@ -2,7 +2,7 @@
 
 更新时间：2026-12-19
 
-本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **108 个内置模块、4663 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
+本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **109 个内置模块、4684 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
 
 - `schemaVersion: 2`。
 - `contributes.commands` 与 `bindings.commands` 一一对应。
@@ -128,6 +128,7 @@ MySQL 数据库模块 1.1 通过原生客户端/服务器协议直连 MySQL/Mari
 | 已封装 | `lingbuilder.media.audio` | 基础音频模块 | 7 |
 | 已封装（1.0.1 编译修复） | `lingbuilder.net.pop3` | 邮件接收模块 | 18 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664），命令面不变 |
 | 已封装（1.1.0） | `lingbuilder.net.imap` | IMAP邮件接收模块 | 16 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664）；同日新增 IMAP_搜索（SEARCH 条件 → 序号 JSON 数组，非 ASCII 条件走 CHARSET UTF-8 同步字面量） |
+| 已封装（2026-12-19，OAuth 2.0 授权码+PKCE） | `lingbuilder.net.microsoft-graph` | Microsoft Graph 邮箱模块 | 21 | OAuth 2.0 授权码+PKCE 登录、DPAPI 令牌持久化与自动刷新，支持文件夹/邮件/附件读取、普通发信、小附件直传、大附件上传会话、回复/全部回复/转发/标记/移动/删除；需 Microsoft Entra 公共客户端应用 |
 
 基础识图使用确定性像素遍历，适合找色和小模板。它不是 OCR 或机器学习识别模块。
 

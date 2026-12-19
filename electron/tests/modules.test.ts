@@ -648,14 +648,16 @@ test('全部内置方法的控件参数统一使用 controlRef、裸补全和明
       // lingbuilder.fbro.vip 2.3.0→2.4.0 新增 FBroVIP_实例发送键盘/鼠标/触摸事件 3 命令 6 参数
       //（直调 LB_FBro_VipDevToolsCommandAsync，无新增 controlRef），且 6 条 VIP 键鼠/触摸命令均默认可见。
       // 合计 +8 命令 +44 参数，无 controlRef（实算摘要 5b0b5db7/556d2222）。
-      // 基线 2026-12-19 写回（FBro 5.43.62 GPUFeaturesList）：lingbuilder.fbro.vip 2.5.0 新增
-      // FBroVIP_GPUWebGL_设置GPU功能列表 +1 命令 +2 参数 +1 controlRef（控件名+参数JSON），实算摘要 253c47d5/aea9cd61。
-      modules: 108,
-      commands: 4663,
-      parameters: 8724,
+      // 基线 2026-12-19 写回（Microsoft Graph 邮箱模块）：新增 lingbuilder.net.microsoft-graph 1.0.0，
+      // 21 命令 40 参数（OAuth 2.0 授权码+PKCE、DPAPI 令牌、邮件/附件/发信/回复等，无 controlRef），实算摘要 34bab214/5bf1c9c0。
+      // 基线 2026-12-19 再写回（FBro 5.43.62 GPUFeaturesList）：lingbuilder.fbro.vip 2.5.0 新增
+      // FBroVIP_GPUWebGL_设置GPU功能列表 +1 命令 +2 参数 +1 controlRef（控件名+参数JSON），实算摘要 c17447ba/2f26cd85。
+      modules: 109,
+      commands: 4684,
+      parameters: 8764,
       controlReferences: 1504,
-      commandDigest: '253c47d5',
-      parameterDigest: 'aea9cd61'
+      commandDigest: 'c17447ba',
+      parameterDigest: '2f26cd85'
     },
     '内置模块的每个方法和每个参数必须进入稳定 controlRef 审计目录'
   );
@@ -818,7 +820,8 @@ test('模块源目录中的 controlRef 补全、示例和代码片段全部保�
   //（当时漏改本计数；MySQL TLS 证书校验批次重新确认全量字面量扫描 0 违规后补写回）。
   // 2026-11-05 写回 78→79：新增 paidModuleInstall.ts（收费模块安装命中 402 时换发授权后重试的唯一口径，
   // 纯服务层，无任何 controlRef 字面量；全量字面量扫描 0 违规）。
-  assert.equal(sourceFiles.length, 79, '模块源文件数量变化时必须重新确认 controlRef 源字面量覆盖范围（2026-11-05 补写回 +paidModuleInstall.ts）');
+  // 2026-12-19 写回 79→80：新增 microsoftGraphModule.ts（Microsoft Graph 邮箱模块清单，无 controlRef 字面量；全量扫描 0 违规）。
+  assert.equal(sourceFiles.length, 80, '模块源文件数量变化时必须重新确认 controlRef 源字面量覆盖范围（2026-12-19 补写回 +microsoftGraphModule.ts）');
   assert.deepEqual(violations, []);
 
   const unsafe = 'const command = { insertText: \'控件_设置文本("操作结果", "$2")\' };';
@@ -1268,14 +1271,16 @@ test('工作区已安装模块全部通过 controlRef 清单和示例门禁', as
       // 基线 2026-12-11 写回（FBro 实例键鼠/触摸派发批次）：内置 +8 命令 +44 参数
       //（FBro_实例发送鼠标单击/移动/滚轮/按键/触摸事件 + FBroVIP_实例发送键盘/鼠标/触摸事件，
       // 无新增 controlRef），磁盘侧无独立变化（实算摘要 c75f3465/b53f8f3f）。
+      // 基线 2026-12-19 写回（Microsoft Graph 邮箱模块）：内置 +1 模块 +21 命令 +40 参数，
+      // 无新增 controlRef，磁盘侧无独立变化（实算摘要 2e6c7c1c/1c9571d3）。
       // 基线 2026-12-19 再写回（FBro 5.43.62 GPUFeaturesList）：内置 +1 命令 +2 参数 +1 controlRef，
-      // 磁盘侧无独立变化（实算摘要 3a557447/9fa91f10）。
-      modules: 124,
-      commands: 8877,
-      parameters: 21351,
-      commandDigest: '3a557447',
+      // 磁盘侧无独立变化（实算摘要 6843233e/6583e1b2）。
+      modules: 125,
+      commands: 8898,
+      parameters: 21391,
+      commandDigest: '6843233e',
       controlReferences: 5286,
-      parameterDigest: '9fa91f10'
+      parameterDigest: '6583e1b2'
   }, '内置、官方和当前工作区第三方模块的每个方法与参数都必须进入全量审计');
   // OpenCV 以内置清单为准：本机未装 SDK 时磁盘上的同名清单是只有骨架的占位包（0 命令、无 targets）。
   const manifest = BUILTIN_MODULES.find(module => module.id === OPENCV_MODULE_ID) || auditedManifests.get('lingbuilder.opencv.sdk');
@@ -2136,7 +2141,7 @@ test('网络基础模块提供请求、状态、错误和关闭闭环', () => {
   assert.deepEqual(NETWORK_LIBRARY_MODULES.map(module => module.id), [
     'lingbuilder.net.http-client', 'lingbuilder.cdp.client', 'lingbuilder.web.http', 'lingbuilder.notify', 'lingbuilder.net.tcp', 'lingbuilder.net.udp',
     'lingbuilder.net.dns', 'lingbuilder.net.url', 'lingbuilder.net.cookie', 'lingbuilder.net.ftp',
-        'lingbuilder.net.pop3', 'lingbuilder.net.imap'
+        'lingbuilder.net.pop3', 'lingbuilder.net.imap', 'lingbuilder.net.microsoft-graph'
   ]);
   for (const manifest of NETWORK_LIBRARY_MODULES) {
     assert.equal(validateModuleManifest(manifest).diagnostics.length, 0, `${manifest.id} manifest 应通过校验`);

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-27T15:18:47.076Z",
+  "generatedAt": "2026-12-19T07:14:49.542Z",
   "modules": [
     {
       "moduleId": "lingbuilder.advanced.assembly",
@@ -851,6 +851,18 @@
       "sourceRoot": "examples/module-demos/lingbuilder.net.mail/src",
       "packageName": "SMTP邮件模块完整演示.lcpppkg",
       "packageBytes": 10424
+    },
+    {
+      "moduleId": "lingbuilder.net.microsoft-graph",
+      "moduleName": "Microsoft Graph 邮箱模块",
+      "projectId": "module-demo-lingbuilder.net.microsoft-graph",
+      "commandCount": 21,
+      "controlCount": 0,
+      "groupCount": 2,
+      "builtin": true,
+      "sourceRoot": "examples/module-demos/lingbuilder.net.microsoft-graph/src",
+      "packageName": "MicrosoftGraph邮箱模块完整演示.lcpppkg",
+      "packageBytes": 16552
     },
     {
       "moduleId": "lingbuilder.net.pop3",
