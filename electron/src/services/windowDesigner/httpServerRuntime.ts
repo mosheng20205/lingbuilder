@@ -526,6 +526,12 @@ private:
         long long id = 0; std::wstring address = L"127.0.0.1", defaultHandler, lastError; int configuredPort = 0, actualPort = 0, workerCount = 4, queueLimit = 256, timeoutMs = 30000;
         size_t maxHeaderBytes = 64 * 1024, maxBodyBytes = 16 * 1024 * 1024; bool allowExternal = false, legacy = false;
         std::vector<Route> routes; std::atomic<bool> running{false}, stopping{false}; std::atomic<int> activeConnections{0}; std::atomic<long long> totalRequests{0}; std::atomic<long long> rotationLimit{100}; std::atomic<int> sseSessions{0};
+        // 安全选项（2026-12-19）：访问令牌、允许来源、严格 Host 校验、一次性请求上限。
+        std::wstring accessToken;
+        std::vector<std::wstring> allowedOrigins;
+        bool strictHost = false;
+        long long autoStopAfter = 0;
+        std::atomic<long long> securityHandled{0};
         DocInfo doc;
         SOCKET listenSocket = INVALID_SOCKET; std::thread acceptThread; std::vector<std::thread> workers; std::deque<Connection> queue; std::set<SOCKET> activeSockets;
         std::deque<long long> legacyRequests; mutable std::mutex mutex, lifecycleMutex; std::condition_variable queueChanged, legacyChanged;
@@ -539,6 +545,166 @@ private:
     static bool ServerFail(const std::shared_ptr<Server>& server, const std::wstring& message) { server->lastError = message; return false; }
 
 public:
+    // —— 安全选项：访问令牌 / 允许来源（CORS）/ 严格 Host / 一次性请求上限 ——
+    bool SetAccessToken(long long id, const wchar_t* token) {
+        auto server = FindServer(id);
+        if (!server) return Fail(L"HTTP 服务端句柄无效。");
+        const std::wstring value = token ? token : L"";
+        if (value.size() > 256) return Fail(L"HTTP 访问令牌不能超过 256 个字符。");
+        std::lock_guard<std::mutex> lock(server->mutex);
+        server->accessToken = value;
+        return true;
+    }
+
+    bool SetAllowedOrigins(long long id, const wchar_t* origins) {
+        auto server = FindServer(id);
+        if (!server) return Fail(L"HTTP 服务端句柄无效。");
+        std::vector<std::wstring> parsed;
+        const std::wstring text = origins ? origins : L"";
+        size_t position = 0;
+        while (position <= text.size()) {
+            size_t end = text.find_first_of(L";,", position);
+            std::wstring item = text.substr(position, end == std::wstring::npos ? std::wstring::npos : end - position);
+            while (!item.empty() && (item.front() == L' ' || item.front() == L'\t')) item.erase(item.begin());
+            while (!item.empty() && (item.back() == L' ' || item.back() == L'\t')) item.pop_back();
+            if (!item.empty()) {
+                if (item.find(L'*') != std::wstring::npos) return Fail(L"HTTP 允许来源不支持通配符，请逐个列出完整 origin。");
+                if (item.rfind(L"http://", 0) != 0 && item.rfind(L"https://", 0) != 0) return Fail(L"HTTP 允许来源必须是完整 http(s) origin，例如 http://127.0.0.1:5173。");
+                parsed.push_back(item);
+            }
+            if (end == std::wstring::npos) break;
+            position = end + 1;
+        }
+        std::lock_guard<std::mutex> lock(server->mutex);
+        server->allowedOrigins = std::move(parsed);
+        return true;
+    }
+
+    bool SetStrictHost(long long id, bool enabled) {
+        auto server = FindServer(id);
+        if (!server) return Fail(L"HTTP 服务端句柄无效。");
+        std::lock_guard<std::mutex> lock(server->mutex);
+        server->strictHost = enabled;
+        return true;
+    }
+
+    bool SetAutoStopAfter(long long id, long long requests) {
+        auto server = FindServer(id);
+        if (!server) return Fail(L"HTTP 服务端句柄无效。");
+        if (requests < 0 || requests > 1000000) return Fail(L"HTTP 一次性请求上限必须在 0 到 1000000 之间；0 表示不自动停止。");
+        std::lock_guard<std::mutex> lock(server->mutex);
+        server->autoStopAfter = requests;
+        server->securityHandled.store(0);
+        return true;
+    }
+
+    std::wstring SecurityConfig(long long id) const {
+        auto server = FindServer(id);
+        if (!server) { return L"{}"; }
+        std::wstring json = L"{";
+        {
+            std::lock_guard<std::mutex> lock(server->mutex);
+            json += L"\"tokenConfigured\":" + std::wstring(server->accessToken.empty() ? L"false" : L"true");
+            json += L",\"strictHost\":" + std::wstring(server->strictHost ? L"true" : L"false");
+            json += L",\"autoStopAfter\":" + std::to_wstring(server->autoStopAfter);
+            json += L",\"allowedOrigins\":[";
+            for (size_t index = 0; index < server->allowedOrigins.size(); ++index) {
+                if (index) json += L",";
+                json += L"\\\"" + server->allowedOrigins[index] + L"\\\"";
+            }
+            json += L"]";
+        }
+        json += L",\"handled\":" + std::to_wstring(server->securityHandled.load());
+        json += L",\"running\":" + std::wstring(server->running.load() ? L"true" : L"false");
+        json += L"}";
+        return json;
+    }
+
+    static bool OriginAllowedLocked(const Server& server, const std::wstring& origin) {
+        for (const std::wstring& item : server.allowedOrigins) {
+            if (_wcsicmp(item.c_str(), origin.c_str()) == 0) return true;
+        }
+        return false;
+    }
+
+    static bool QueryHasToken(const Request& request, const std::wstring& expected) {
+        size_t position = 0;
+        while (position <= request.query.size()) {
+            size_t end = request.query.find(L'&', position);
+            const std::wstring pair = request.query.substr(position, end == std::wstring::npos ? std::wstring::npos : end - position);
+            const size_t equal = pair.find(L'=');
+            if (equal != std::wstring::npos && pair.substr(0, equal) == L"token") {
+                std::wstring decoded;
+                if (TryUrlDecode(pair.substr(equal + 1), true, decoded) && decoded == expected) return true;
+            }
+            if (end == std::wstring::npos) break;
+            position = end + 1;
+        }
+        return false;
+    }
+
+    static bool TokenAccepted(const Request& request, const std::wstring& expected) {
+        if (expected.empty()) return true;
+        for (const auto& header : request.headers) {
+            if (header.first == L"x-lingbuilder-token" && header.second == expected) return true;
+        }
+        return QueryHasToken(request, expected);
+    }
+
+    static bool HostAccepted(const Server& server, const Request& request) {
+        if (!server.strictHost) return true;
+        auto found = request.headers.find(L"host");
+        if (found == request.headers.end()) return false;
+        std::wstring host = Lower(found->second);
+        const std::wstring port = std::to_wstring(server.actualPort);
+        const std::wstring expected[] = {
+            Lower(server.address) + L":" + port,
+            L"127.0.0.1:" + port,
+            L"localhost:" + port,
+            L"[::1]:" + port
+        };
+        for (const std::wstring& item : expected) {
+            if (host == item) return true;
+        }
+        return false;
+    }
+
+    static void SendSecurityError(SOCKET socketValue, int status, const char* reason, const std::string& extraHeaders) {
+        std::string response = "HTTP/1.1 " + std::to_string(status) + " " + reason + "\r\n" + extraHeaders +
+            "Content-Type: text/plain; charset=utf-8\r\nContent-Length: " + std::to_string(std::string(reason).size()) +
+            "\r\nConnection: close\r\n\r\n" + reason;
+        SendAll(socketValue, response.data(), response.size());
+    }
+
+    static void AddCorsHeaders(const Request& request, Response& response) {
+        auto found = request.headers.find(L"origin");
+        if (found == request.headers.end() || found->second.empty()) return;
+        response.headers.push_back({ L"Access-Control-Allow-Origin", found->second });
+        response.headers.push_back({ L"Vary", L"Origin" });
+    }
+
+    // 响应已写出后按一次性上限停服：不在工作线程里 JoinThreads（会自锁），只置停止位并关监听套接字释放端口。
+    void MaybeAutoStop(const std::shared_ptr<Server>& server) {
+        long long limit = 0;
+        {
+            std::lock_guard<std::mutex> lock(server->mutex);
+            limit = server->autoStopAfter;
+        }
+        if (limit <= 0) return;
+        if (server->securityHandled.fetch_add(1) + 1 < limit) return;
+        server->stopping.store(true);
+        server->running.store(false);
+        {
+            std::lock_guard<std::mutex> lock(server->mutex);
+            if (server->listenSocket != INVALID_SOCKET) {
+                closesocket(server->listenSocket);
+                server->listenSocket = INVALID_SOCKET;
+            }
+        }
+        server->queueChanged.notify_all();
+    }
+
+
     // —— 接口文档（OpenAPI 3.0.3 + 离线 Swagger UI，HTTP_启用接口文档 命令族）——
     static std::wstring DocInLabel(int position) { return position == 1 ? L"path" : position == 2 ? L"query" : L"header"; }
     static bool DocPrefixPatternHits(const std::wstring& pattern, const std::wstring& path) {
@@ -884,6 +1050,43 @@ private:
             int parseStatus = ParseRequest(connection.socket, pending, server, *request);
             if (parseStatus == 0) break;
             if (parseStatus != 200) { SendSimpleError(connection.socket, parseStatus, Reason(parseStatus)); break; }
+            // 安全闸（2026-12-19）：CORS 预检 → 访问令牌 → 严格 Host。
+            {
+                std::wstring accessToken;
+                std::vector<std::wstring> allowedOrigins;
+                bool strictHost = false;
+                {
+                    std::lock_guard<std::mutex> lock(server->mutex);
+                    accessToken = server->accessToken;
+                    allowedOrigins = server->allowedOrigins;
+                    strictHost = server->strictHost;
+                }
+                const std::wstring origin = RequestHeaderValue(*request, L"origin");
+                if (!origin.empty() && !allowedOrigins.empty()) {
+                    bool allowed = false;
+                    for (const std::wstring& item : allowedOrigins) {
+                        if (_wcsicmp(item.c_str(), origin.c_str()) == 0) { allowed = true; break; }
+                    }
+                    if (!allowed) { SendSecurityError(connection.socket, 403, "Forbidden", std::string()); break; }
+                    if (request->method == L"OPTIONS") {
+                        const std::string extra = "Access-Control-Allow-Origin: " + LB_WideToUtf8(origin.c_str()) + "\r\n"
+                            "Access-Control-Allow-Methods: GET,POST,PUT,PATCH,DELETE,OPTIONS\r\n"
+                            "Access-Control-Allow-Headers: Content-Type, Authorization, X-LingBuilder-Token\r\n"
+                            "Access-Control-Max-Age: 600\r\n"
+                            "Vary: Origin\r\n";
+                        SendSecurityError(connection.socket, 204, "No Content", extra);
+                        break;
+                    }
+                }
+                if (!TokenAccepted(*request, accessToken)) {
+                    SendSecurityError(connection.socket, 401, "Unauthorized", std::string("WWW-Authenticate: Bearer\r\n"));
+                    break;
+                }
+                if (strictHost && !HostAccepted(*server, *request)) {
+                    SendSecurityError(connection.socket, 403, "Forbidden", std::string());
+                    break;
+                }
+            }
             Route route = MatchRoute(server, request->method, request->path);
             request->handler = route.handler;
             server->totalRequests.fetch_add(1);
@@ -893,6 +1096,7 @@ private:
                 request->response.filePath = value.filePath; request->response.contentType = value.contentType;
                 if (!value.downloadName.empty()) request->response.headers.push_back({ L"Content-Disposition", L"attachment; filename*=UTF-8''" + UrlEncode(value.downloadName) });
                 if (!SendResponse(connection.socket, *request, allowKeepAlive)) break;
+                MaybeAutoStop(server);
                 continue;
             }
             { std::lock_guard<std::mutex> lock(mutex_); requests_[request->id] = request; }
@@ -912,6 +1116,7 @@ private:
                 if (server->stopping.load() && !request->completed) { request->aborted = true; request->completed = true; }
             }
             bool keepAlive = SendResponse(connection.socket, *request, allowKeepAlive);
+            MaybeAutoStop(server);
             { std::lock_guard<std::mutex> lock(mutex_); requests_.erase(request->id); }
             if (!keepAlive) break;
         }
@@ -998,6 +1203,15 @@ private:
         Response response; bool aborted = false;
         { std::lock_guard<std::mutex> lock(request.mutex); response = request.response; aborted = request.aborted; }
         if (aborted) return false;
+        // 允许来源命中时给普通响应补 CORS 头（预检在 HandleConnection 里直接回 204）。
+        {
+            auto server = FindServer(request.serverId);
+            const std::wstring origin = RequestHeaderValue(request, L"origin");
+            if (server && !origin.empty()) {
+                std::lock_guard<std::mutex> lock(server->mutex);
+                if (!server->allowedOrigins.empty() && OriginAllowedLocked(*server, origin)) AddCorsHeaders(request, response);
+            }
+        }
         std::ifstream file; unsigned long long contentLength = response.body.size();
         if (!response.filePath.empty()) {
             file.open(std::filesystem::path(response.filePath), std::ios::binary); if (!file) { response.status = 404; response.body = "File Not Found"; response.filePath.clear(); response.contentType = L"text/plain; charset=utf-8"; contentLength = response.body.size(); }
@@ -1166,6 +1380,11 @@ const HTTP_SERVER_WINDOW_METHODS = String.raw`
     bool HTTP_配置服务(long long server, const wchar_t* address, int port, int workers, int queueLimit) { return httpServerRuntime_.Configure(server, address, port, workers, queueLimit); }
     bool HTTP_设置请求限制(long long server, int headerKb, int bodyMb, int timeoutMs) { return httpServerRuntime_.SetLimits(server, headerKb, bodyMb, timeoutMs); }
     bool HTTP_允许外部监听(long long server, bool allowed) { return httpServerRuntime_.AllowExternal(server, allowed); }
+    bool HTTP_设置访问令牌(long long server, const wchar_t* token) { return httpServerRuntime_.SetAccessToken(server, token); }
+    bool HTTP_设置允许来源(long long server, const wchar_t* origins) { return httpServerRuntime_.SetAllowedOrigins(server, origins); }
+    bool HTTP_设置严格Host校验(long long server, bool enabled) { return httpServerRuntime_.SetStrictHost(server, enabled); }
+    bool HTTP_设置一次性请求上限(long long server, long long requests) { return httpServerRuntime_.SetAutoStopAfter(server, requests); }
+    const wchar_t* HTTP_取安全配置(long long server) { return httpServerRuntime_.ReturnText(httpServerRuntime_.SecurityConfig(server)); }
     bool HTTP_绑定请求处理器(long long server, const wchar_t* handler) { return httpServerRuntime_.BindHandler(server, handler); }
     bool HTTP_添加路由(long long server, const wchar_t* method, const wchar_t* path, const wchar_t* handler) { return httpServerRuntime_.AddRoute(server, method, path, handler); }
     bool HTTP_添加静态路由(long long server, const wchar_t* method, const wchar_t* path, const wchar_t* content, const wchar_t* contentType) { return httpServerRuntime_.AddStaticRoute(server, method, path, content, contentType); }

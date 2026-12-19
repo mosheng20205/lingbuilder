@@ -274,3 +274,12 @@ source.onmessage = e => console.log(e.data);
 ## Range 断点续传（2026-09-26 起）
 
 所有文件响应（`HTTP_添加静态文件路由` 与 `HTTP_发送文件`）自动支持 HTTP Range 断点续传：请求带 `Range: bytes=start-`（或 `bytes=start-end` / `bytes=-后缀`）时返回 `206 Partial Content` + `Content-Range`，只发送请求区间；`start` 超出文件大小时返回 `416`（附 `Content-Range: bytes */大小`）；语法非法或多段 Range 按 `200` 全量处理；文件响应一律携带 `Accept-Ranges: bytes`。配合 HTTP 客户端模块的 `HTTP客户端_设置请求头(请求, "Range", "bytes=已有大小-")` + `HTTP客户端_设置续传文件(请求, 路径)` 即可实现局域网/远端大文件断点续传。
+
+## 访问安全选项（2.4.0，2026-12-19）
+
+- `HTTP_设置访问令牌(服务, 令牌)`：请求必须带 `X-LingBuilder-Token` 请求头或 `token` 查询参数，否则返回 401；令牌只驻内存。
+- `HTTP_设置允许来源(服务, 来源列表)`：完整 http(s) origin，分号/逗号分隔；命中时普通响应自动补 CORS 头，OPTIONS 预检直接返回 204；未命中返回 403；不支持通配符。
+- `HTTP_设置严格Host校验(服务, 启用)`：Host 必须是监听地址、127.0.0.1、localhost 或 [::1] 加实际端口，防 DNS 重绑定。
+- `HTTP_设置一次性请求上限(服务, 请求数)`：处理满 N 个请求后停止接受新连接并释放监听端口；0 表示不自动停止。
+- `HTTP_取安全配置(服务)`：返回 JSON 快照（tokenConfigured/strictHost/autoStopAfter/allowedOrigins/handled/running），不含令牌原文。
+- 建议顺序：配置服务（端口可传 0）→ 设置安全选项 → 启动 → `HTTP_取监听端口` 取实际端口。

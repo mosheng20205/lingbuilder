@@ -2463,3 +2463,11 @@ C++ 解析时前两个合成一个字面反斜杠，第三个与后面的字母 
 - **MCP `lingbuilder.lingcpp.diagnostics` 的 schema 仍把 `filePath` 列为必填**（`additionalProperties:false`）：项目级诊断口径目前只在 CLI `project diagnose` 与内嵌 REST 开放。要放开需同步 schema、工具描述、`MCP_INSTRUCTIONS`、`tests/aiBridge.test.ts` 关键词断言、skill-kit（推进 sequence + sha256）、规则手册，并重建 `dist/cli.cjs` 做 stdio 冒烟。
 - **`列表视图_取列数` 删到 0 列仍返回 1**（实现里有 `std::max(1, …)`），与表头真实列数 0 不一致。`列表视图_清空` 专用命令已按用户定案补上（与通用命令 `控件_清空项目` 并存，后者对 ListBox/ComboBox/ListView/TreeView/TabControl 通吃）。
 - **线程模块的零碎既有问题（未改）**：`LingThreadPlatformReportError` 里的 `L"\n"` 实际输出的是反斜杠加 n；带单个整数型形参的方法会被生成器顺带塞进 cron 派发链，产生 C4244；`electron/docs/modules/threading/README.md` 的「完整交互演示」仍写 54 条命令（`threading-api-demo` 没覆盖 2.1.0 的队列族与 2.2.0 的 `界面_执行并等待`）。
+
+## 2026-12-19 P1–P4 能力补全的边界
+
+- IMAP：`IMAP_连接` 为兼容旧项目默认不校验证书；公网邮箱新代码应显式传真 `校验证书`。OAuth2 只实现 XOAUTH2 初始响应，不包含令牌获取/刷新（调用方负责拿 access token，可配合 Microsoft Graph 模块的登录链）。
+- CDP 纯协议：提供方法级白名单与通用调用入口，未逐条封装 DOM/Input 便捷命令；白名单之外的域（Runtime/Debugger/脚本注入/UA 改写）固定拒绝，需要放宽时改代码而不是运行期配置。
+- 打码平台：只实现 2Captcha 与 CapSolver 两类兼容协议；其他供应商需新增适配分支。同步轮询会阻塞调用线程，界面事件里应放后台线程。
+- HTTP 服务端：一次性请求上限按「已写出响应的请求」计数，SSE 会话不计；严格 Host 只接受监听地址/localhost/[::1] 加实际端口；CORS 只做允许来源精确匹配，不支持通配符与按路径细分。
+- 尚缺：IMAP 多连接压力测试、真实 Entra/Graph 外部联调、打码供应商真机余额/费用对拍，均需外部账号或凭据，未纳入自动门禁。

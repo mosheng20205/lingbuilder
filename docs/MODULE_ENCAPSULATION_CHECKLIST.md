@@ -2,7 +2,7 @@
 
 更新时间：2026-12-19
 
-本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **109 个内置模块、4684 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
+本清单以 `electron/src/services/modules/builtinModules.ts` 的实际注册结果为准。（门禁总表与基线写回规则见 `docs/QUALITY_GATES.md`；本清单计数行由 `tests/modules.test.ts` 的「模块封装清单覆盖实际内置模块注册表」用例按 `BUILTIN_MODULES` 实算校验。）当前共注册 **110 个内置模块、4715 条中文命令**；其中参考精易模块分类新增 **51 个模块、336 条命令**。所有新增模块均满足：
 
 - `schemaVersion: 2`。
 - `contributes.commands` 与 `bindings.commands` 一一对应。
@@ -73,7 +73,7 @@ WebSocket 服务端模块 `2.0.0` 已从 6 条同步单连接原型升级为 50 
 | 状态 | 模块 ID | 名称 | 命令数 |
 |---|---|---|---:|
 | 已完整封装 | `lingbuilder.net.http-client` | HTTP 客户端模块 2.4（受管 WinHTTP、异步回调与双 UI 后端，含断点续传响应落盘；2.4 起未设 TLS 指纹的纯 WinHTTP 路径经内置本地中继支持 SOCKS5） | 84 |
-| 已完成 | `lingbuilder.cdp.client` | CDP 客户端模块 3.2（多连接、Target/Session、binding、Debugger、Storage、严格证书裁决、性能长任务、画面串流、录制自动采集与确定性回放、等待类命令、导航前注入、Cookie 完整属性） | 169 |
+| 已完成 | `lingbuilder.cdp.client` | CDP 客户端模块 3.3（多连接、Target/Session、binding、Debugger、Storage、严格证书裁决、性能长任务、画面串流、录制自动采集与确定性回放、等待类命令、导航前注入、Cookie 完整属性、纯协议模式与白名单） | 174 |
 | 已封装 | `lingbuilder.net.tcp` | TCP 通信模块 | 6 |
 | 已封装 | `lingbuilder.net.udp` | UDP 通信模块（含广播/端口复用开关，支撑局域网自动发现；IPv4/IPv6 双栈收发） | 9 |
 | 已封装 | `lingbuilder.net.dns` | DNS 与 IP 模块 | 5 |
@@ -127,8 +127,9 @@ MySQL 数据库模块 1.1 通过原生客户端/服务器协议直连 MySQL/Mari
 | 已封装（2026-10-24，随包内置上游 WallBreaker2/op 0.4.8.3 MIT 运行库） | `lingbuilder.op` | OP 后台图色模块（后台绑定 GDI/DXGI/WGC/D3D9-12/OpenGL + 后台键鼠 + 找图找色 + OpenCV + 大漠兼容点阵字库识字 + 内存读写 + YOLO/A星，详见 `electron/docs/modules/op/README.md`） | 214 |
 | 已封装 | `lingbuilder.media.audio` | 基础音频模块 | 7 |
 | 已封装（1.0.1 编译修复） | `lingbuilder.net.pop3` | 邮件接收模块 | 18 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664），命令面不变 |
-| 已封装（1.1.0） | `lingbuilder.net.imap` | IMAP邮件接收模块 | 16 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664）；同日新增 IMAP_搜索（SEARCH 条件 → 序号 JSON 数组，非 ASCII 条件走 CHARSET UTF-8 同步字面量） |
+| 已封装（1.2.0） | `lingbuilder.net.imap` | IMAP邮件接收模块 | 24 | 2026-11-27 修复共用邮件运行时启用即编译失败（Schannel `UNISP_NAME_W` 触发 C2664）；同日新增 IMAP_搜索（SEARCH 条件 → 序号 JSON 数组，非 ASCII 条件走 CHARSET UTF-8 同步字面量） |
 | 已封装（2026-12-19，OAuth 2.0 授权码+PKCE） | `lingbuilder.net.microsoft-graph` | Microsoft Graph 邮箱模块 | 21 | OAuth 2.0 授权码+PKCE 登录、DPAPI 令牌持久化与自动刷新，支持文件夹/邮件/附件读取、普通发信、小附件直传、大附件上传会话、回复/全部回复/转发/标记/移动/删除；需 Microsoft Entra 公共客户端应用 |
+| 已封装（1.0.0） | `lingbuilder.captcha.platform` | 通用打码平台模块 | 13 | 2Captcha / CapSolver 兼容协议，图片验证码、Turnstile、cf_clearance、Arkose；同步轮询、错误分类、请求计数与令牌脱敏 |
 
 基础识图使用确定性像素遍历，适合找色和小模板。它不是 OCR 或机器学习识别模块。
 
@@ -179,7 +180,7 @@ OpenCV 模块保留基础 GDI+ 图像模块并作为新增高级能力。公开�
 | 已有 | `lingbuilder.threading` | 多线程模块 | 67 | 2026-11-27 2.2.0 新增 界面_执行并等待（工作线程同步投递到界面线程执行并等待） |
  已有 | `lingbuilder.cron` | 定时任务模块 | 29 |
 | 已完整封装 | `lingbuilder.websocket.client` | WebSocket 客户端模块 2.0（WinHTTP 受管多连接、wss/TLS 与自动重连） | 51 |
-| 已完整封装 | `lingbuilder.http.server` | HTTP 服务端模块 2.3（受管多连接 HTTP/1.1、动态/静态路由、SSE 单向推送、离线接口文档 OpenAPI 3.0.3 + Swagger UI、连接轮转与完整请求/响应） | 63 |
+| 已完整封装 | `lingbuilder.http.server` | HTTP 服务端模块 2.4（受管多连接 HTTP/1.1、动态/静态路由、SSE 单向推送、离线接口文档 OpenAPI 3.0.3 + Swagger UI、连接轮转、完整请求/响应与安全选项（令牌 / 允许来源 / 严格 Host / 一次性上限）） | 68 |
 | 已完整封装 | `lingbuilder.websocket.server` | WebSocket 服务端模块 2.0（RFC 6455 受管多客户端） | 50 |
 | 已完整封装 | `lingbuilder.sunnynet` | 网络中间件模块 1.0（SunnyNet 抓包改写：HTTP/HTTPS/WS/TCP/UDP、根证书解密、全量请求/响应头枚举与请求/响应体字节集、进程代理/SOCKS 按进程/上游代理（全局与按请求、socks5 可带账密）/系统代理；驱动常驻免重启） | 73 |
 

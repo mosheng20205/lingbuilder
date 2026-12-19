@@ -652,12 +652,17 @@ test('全部内置方法的控件参数统一使用 controlRef、裸补全和明
       // 21 命令 40 参数（OAuth 2.0 授权码+PKCE、DPAPI 令牌、邮件/附件/发信/回复等，无 controlRef），实算摘要 34bab214/5bf1c9c0。
       // 基线 2026-12-19 再写回（FBro 5.43.62 GPUFeaturesList）：lingbuilder.fbro.vip 2.5.0 新增
       // FBroVIP_GPUWebGL_设置GPU功能列表 +1 命令 +2 参数 +1 controlRef（控件名+参数JSON），实算摘要 c17447ba/2f26cd85。
-      modules: 109,
-      commands: 4684,
-      parameters: 8764,
+      // 基线 2026-12-19 三写回（P1–P4 能力补全批次）：新增 lingbuilder.captcha.platform 1.0.0（+1 模块 +13 命令）；
+      // net.imap 1.1.0→1.2.0（+8 命令：打开连接/关闭连接/连接是否可用/取UID有效性/取邮件UID/搜索UID/接收邮件UID/取错误类别，
+      // 既有命令尾部补 连接 句柄参数）；cdp.client +5 命令（纯协议模式/查询/调用/拒绝日志）；http.server +5 命令
+      //（访问令牌/允许来源/严格Host/一次性请求上限/取安全配置）；合计 +31 命令 +87 参数，无新增 controlRef
+      //（实算摘要 744a162e/5e9c9607）。
+      modules: 110,
+      commands: 4715,
+      parameters: 8851,
       controlReferences: 1504,
-      commandDigest: 'c17447ba',
-      parameterDigest: '2f26cd85'
+      commandDigest: '744a162e',
+      parameterDigest: '5e9c9607'
     },
     '内置模块的每个方法和每个参数必须进入稳定 controlRef 审计目录'
   );
@@ -821,7 +826,8 @@ test('模块源目录中的 controlRef 补全、示例和代码片段全部保�
   // 2026-11-05 写回 78→79：新增 paidModuleInstall.ts（收费模块安装命中 402 时换发授权后重试的唯一口径，
   // 纯服务层，无任何 controlRef 字面量；全量字面量扫描 0 违规）。
   // 2026-12-19 写回 79→80：新增 microsoftGraphModule.ts（Microsoft Graph 邮箱模块清单，无 controlRef 字面量；全量扫描 0 违规）。
-  assert.equal(sourceFiles.length, 80, '模块源文件数量变化时必须重新确认 controlRef 源字面量覆盖范围（2026-12-19 补写回 +microsoftGraphModule.ts）');
+  // 2026-12-19 再写回 80→81：新增 captchaPlatformModule.ts（通用打码平台清单，无 controlRef 字面量；全量扫描 0 违规）。
+  assert.equal(sourceFiles.length, 81, '模块源文件数量变化时必须重新确认 controlRef 源字面量覆盖范围（2026-12-19 再写回 +captchaPlatformModule.ts）');
   assert.deepEqual(violations, []);
 
   const unsafe = 'const command = { insertText: \'控件_设置文本("操作结果", "$2")\' };';
@@ -1275,12 +1281,16 @@ test('工作区已安装模块全部通过 controlRef 清单和示例门禁', as
       // 无新增 controlRef，磁盘侧无独立变化（实算摘要 2e6c7c1c/1c9571d3）。
       // 基线 2026-12-19 再写回（FBro 5.43.62 GPUFeaturesList）：内置 +1 命令 +2 参数 +1 controlRef，
       // 磁盘侧无独立变化（实算摘要 6843233e/6583e1b2）。
-      modules: 125,
-      commands: 8898,
-      parameters: 21391,
-      commandDigest: '6843233e',
+      // 基线 2026-12-19 三写回（P1–P4 能力补全批次）：内置新增 captcha.platform 1.0.0（+1 模块 +13 命令），
+      // net.imap 1.2.0 +8 命令（OAuth2/XOAUTH2、连接句柄、UID、错误分类），cdp.client +5 命令（纯协议），
+      // http.server +5 命令（令牌/CORS/严格 Host/一次性上限），合计 +31 命令 +87 参数，无新增 controlRef；
+      // 磁盘侧无独立变化（实算摘要 da60495a/095aa906）。
+      modules: 126,
+      commands: 8929,
+      parameters: 21478,
+      commandDigest: 'da60495a',
       controlReferences: 5286,
-      parameterDigest: '6583e1b2'
+      parameterDigest: '095aa906'
   }, '内置、官方和当前工作区第三方模块的每个方法与参数都必须进入全量审计');
   // OpenCV 以内置清单为准：本机未装 SDK 时磁盘上的同名清单是只有骨架的占位包（0 命令、无 targets）。
   const manifest = BUILTIN_MODULES.find(module => module.id === OPENCV_MODULE_ID) || auditedManifests.get('lingbuilder.opencv.sdk');
@@ -2141,7 +2151,8 @@ test('网络基础模块提供请求、状态、错误和关闭闭环', () => {
   assert.deepEqual(NETWORK_LIBRARY_MODULES.map(module => module.id), [
     'lingbuilder.net.http-client', 'lingbuilder.cdp.client', 'lingbuilder.web.http', 'lingbuilder.notify', 'lingbuilder.net.tcp', 'lingbuilder.net.udp',
     'lingbuilder.net.dns', 'lingbuilder.net.url', 'lingbuilder.net.cookie', 'lingbuilder.net.ftp',
-        'lingbuilder.net.pop3', 'lingbuilder.net.imap', 'lingbuilder.net.microsoft-graph'
+        'lingbuilder.net.pop3', 'lingbuilder.net.imap', 'lingbuilder.net.microsoft-graph',
+        'lingbuilder.captcha.platform'
   ]);
   for (const manifest of NETWORK_LIBRARY_MODULES) {
     assert.equal(validateModuleManifest(manifest).diagnostics.length, 0, `${manifest.id} manifest 应通过校验`);
@@ -5604,10 +5615,10 @@ test('built-in HTTP and WebSocket server modules contribute managed commands and
 
   const httpCommands = httpManifest.contributes?.commands || [];
   const httpBindings = httpManifest.bindings?.commands || [];
-  assert.equal(httpManifest.version, '2.3.0');
-  assert.equal(HTTP_SERVER_COMMAND_SPECS.length, 63);
-  assert.equal(httpCommands.length, 63);
-  assert.equal(httpBindings.length, 63);
+  assert.equal(httpManifest.version, '2.4.0');
+  assert.equal(HTTP_SERVER_COMMAND_SPECS.length, 68);
+  assert.equal(httpCommands.length, 68);
+  assert.equal(httpBindings.length, 68);
   assert.deepEqual(httpManifest.contributes?.constants?.map(item => item.name), ['接口参数_路径', '接口参数_查询', '接口参数_请求头']);
   assert.deepEqual(new Set(httpCommands.map(item => item.name)), new Set(httpBindings.map(item => item.command)));
   assert.deepEqual(httpManifest.contributes?.types?.map(item => item.name), ['HTTP服务端', 'HTTP请求']);

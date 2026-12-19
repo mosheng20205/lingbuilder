@@ -835,3 +835,11 @@ new_emoji 数据类控件属性在属性面板不再直接暴露原始 JSON/分�
 - **Graph API 与附件**：WinHTTP 直连 `https://graph.microsoft.com/v1.0`，关闭重定向，禁止将 Bearer Token 自动带到其它主机；返回原始 Graph JSON（列表/详情）或解码后的正文/附件。`Graph_发送附件邮件` 对不超过 3 MiB 的文件走草稿附件直传，超过时走 `createUploadSession` + 10 MiB（32×320 KiB）分块 PUT，单文件上限 100 MiB，失败时删除草稿；`Graph_发送邮件` 支持多收件人、抄送与「显示名 <地址>」。
 - **安全与已知边界**：不把 Access/Refresh Token 写入源码、日志或示例；`Graph_登录` 与所有 Graph API 命令为同步阻塞，窗口事件中应放后台线程；仍需用户在 Microsoft Entra 注册公共客户端应用并登记 `http://localhost` 重定向 URI，默认作用域 `offline_access User.Read Mail.ReadWrite Mail.Send`。不改变现有 SMTP/IMAP/POP3 模块行为。
 - **验证**：`tests/microsoftGraphModule.test.ts`（清单、命令、targets、运行时注入/裁剪与 `.lcpp` 生成）；`npm run smoke:microsoft-graph-native -w lingbuilder-electron`（假 OAuth/Graph 服务，Win32+x64 各 24 条断言，覆盖自动刷新、401 重试、DPAPI 令牌重载/删除、读取、附件保存、普通发信、小附件直传、大附件上传会话、回复/转发/标记/移动/删除）。相关基线写回 `tests/modules.test.ts` 与 `docs/MODULE_ENCAPSULATION_CHECKLIST.md`。
+
+## P1–P4 能力补全（2026-12-19）
+
+- `lingbuilder.net.imap` 1.2.0：新增 OAuth2/XOAUTH2 登录（`IMAP_连接` 尾部 认证方式/访问令牌/校验证书，`IMAP_打开连接` 返回连接句柄），严格证书校验（手工证书链 + SSL 主机名策略），句柄级多账号并发（每连接一把递归锁），UIDVALIDITY/UID 增量取信（`IMAP_取UID有效性`/`IMAP_搜索UID`/`IMAP_接收邮件UID`/`IMAP_取邮件UID`）与错误分类（`IMAP_取错误类别`）。旧命令尾部新增可选 `连接`（0=默认连接），旧调用保持兼容。删除运行时里 `IMAP_保存附件` 多余的隐藏首参，使 C++ 签名与 binding 一致。
+- `lingbuilder.cdp.client` 3.3.0：新增纯协议模式 `CDP_设置纯协议模式`/`CDP_是否纯协议模式`；开启后新页面/附加目标不再自动 `Runtime.enable`，依赖 Runtime 的命令与脚本注入被拒绝并记录；`CDP_纯协议调用` 按方法级白名单直接发 CDP 域命令（DOM/Accessibility/Input/Storage/Network/Page/Target 等），`CDP_取纯协议拒绝日志`/`CDP_清空纯协议拒绝日志` 提供审计。
+- `lingbuilder.captcha.platform` 1.0.0（新增）：2Captcha 兼容与 CapSolver 兼容两种协议，覆盖图片验证码、Turnstile、cf_clearance、Arkose；同步轮询、错误分类、请求计数、费用读取与 API Key/令牌脱敏。
+- `lingbuilder.http.server` 2.4.0：新增 `HTTP_设置访问令牌`、`HTTP_设置允许来源`（CORS 预检与响应头）、`HTTP_设置严格Host校验`（防 DNS 重绑定）、`HTTP_设置一次性请求上限`（处理满 N 个请求自动释放端口）、`HTTP_取安全配置`。
+- 验证：`smoke-imap-search-native`（35 项，双架构）、CDP 原生冒烟 22 项、打码运行时双架构编译探针、HTTP 安全选项双架构编译探针；模块门禁与文档门禁通过。

@@ -37,3 +37,11 @@ lingbuilder module pack . --out com.example.electron.lbmod
 - 字符串转义语义全发射点统一（2026-10-01 根治）：`.lcpp` 字面量转义解释唯一实现是 `src/services/windowDesigner/lingCppWin32Project.ts` 的 `interpretLingCppStringEscapes`（单趟扫描、`\\` 先于 `\t/\n/\r` 消费，其余 `\X` 原样保留），宽字面量发射必须经统一出口 `toCppWideStringLiteral`；表达式、`调试输出` 单实参、`信息框` 文本/标题、`打开窗口`、模块 wideString 纯字面量实参五类发射点全部收敛，同一字面量任一路径生成相同 C++ 字面量，禁止新增「原文直出」旁路。历史缺陷：`"\\runtime"` 曾生成 `L"\\\runtime"`（反斜杠被折叠成回车转义）致写文件静默失败。回归在 `tests/stringLiteralRegions.test.ts`。
 - 语言内置常量（2026-10-14 起）：`#换行符` 开箱可用，值 = 回车+换行（CRLF，2 字符），与易语言 `#换行符` 同义，不需要项目常量表或模块声明；`#` 触发的补全、悬停、常量值提示与引用诊断全覆盖。解析优先级 项目常量 > 模块常量 > 内置常量，同名只物化一份；生成端与模块常量同形物化为 `inline const std::wstring`（未用常量表的项目也能直接编译 `#换行符`）。内置表唯一实现 `src/services/lingCpp/builtinConstants.ts`；语言服务消费点在 `languageService.ts`（补全/悬停/诊断）与 `generateProjectGlobalsDefinition`（物化），新手编辑器消费点在 `DiffViewer.tsx` 补全目录与 `beginnerHoverInfo.ts`。回归在 `tests/lingcpp.test.ts`「内置常量」两条用例。
 - 生成 exe 的崩溃取证：`scripts/analyze-lbdump.ps1`（LocalDumps 已对 `LingBuilderPreview.exe` 开启全内存转储，目录 `%TEMP%\lbdumps`；脚本用 cdb 提取异常码、出错线程调用栈与堆状态）。
+
+### P1–P4 能力补全（2026-12-19）
+
+- IMAP 1.2.0：XOAUTH2、严格证书校验、连接句柄多账号并发、UIDVALIDITY/UID 增量取信、错误分类。
+- CDP 3.3.0：纯协议模式（零 Runtime）、方法级白名单、拒绝日志。
+- 新增 `lingbuilder.captcha.platform` 1.0.0：2Captcha/CapSolver 兼容，图片/Turnstile/cf_clearance/Arkose。
+- HTTP 服务端 2.4.0：访问令牌、CORS 允许来源、严格 Host、一次性请求上限、安全配置快照。
+- 回归：`tests/p1p4Capabilities.test.ts`、`tests/imapSearch.test.ts`、`tests/mailClientRuntime.test.ts`、`tests/cdpClientRuntime.test.ts`、`tests/modules.test.ts`；原生探针见 `scripts/tmp-compile-captcha.ts` 与 `scripts/tmp-compile-http-security.ts`（临时脚本）。

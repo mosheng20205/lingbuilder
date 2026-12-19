@@ -10,7 +10,7 @@ import {
 export const CDP_CLIENT_MODULE_ID = 'lingbuilder.cdp.client';
 
 type CdpClientCategory = '连接' | '页面' | '导航' | '脚本' | '元素' | '输入' | '网络' | '事件' | '截图' | '快照'
-  | '目标' | '会话' | '绑定' | '调试' | '性能' | '存储' | '录制' | '任务' | '串流';
+  | '目标' | '会话' | '绑定' | '调试' | '性能' | '存储' | '录制' | '任务' | '串流' | '纯协议';
 
 interface CdpClientCommandSpec {
   name: string;
@@ -888,6 +888,28 @@ const specs: CdpClientCommandSpec[] = [
   {
     name: 'CDP_取当前页面', signature: 'CDP_取当前页面()', description: '返回当前事件对应的受管页面 ID；连接级事件返回 0。',
     parameters: [], returnType: 'CDP页面', returnLabel: 'CDP页面', category: '快照'
+  },
+  {
+    name: 'CDP_设置纯协议模式', signature: 'CDP_设置纯协议模式(连接, 启用)', description: '开启或关闭纯协议模式。开启后新建页面/附加目标不再自动发送 Runtime.enable，依赖 Runtime.* 的命令（执行脚本、查询后点击/输入/取文本、截图元素、高亮、轮询等待、新文档脚本注入）直接被拒绝并记入拒绝日志；协议域命令改用 CDP_纯协议调用。开关只影响后续行为。',
+    parameters: [parameter('连接', 'CDP连接'), parameter('启用', 'bool', '真=纯协议（零 Runtime），假=标准模式。')],
+    returnType: 'bool', returnLabel: '逻辑型', category: '纯协议'
+  },
+  {
+    name: 'CDP_是否纯协议模式', signature: 'CDP_是否纯协议模式(连接)', description: '返回连接当前是否处于纯协议模式。',
+    parameters: [parameter('连接', 'CDP连接')], returnType: 'bool', returnLabel: '逻辑型', category: '纯协议'
+  },
+  {
+    name: 'CDP_纯协议调用', signature: 'CDP_纯协议调用(页面, 方法, 参数JSON, 完成处理器)', description: '按协议方法名直接调用 CDP，返回 result 整段 JSON。方法级白名单：允许 DOM.*、Accessibility.*、Input.*、Storage.*、Network.*、Page.*、Target.*、Browser.*、Log.*、Security.*、Emulation.*、Fetch.*、Overlay.*、CSS.*；Runtime.*、Debugger.*、Page.addScriptToEvaluateOnNewDocument/addScriptToEvaluateOnLoad/createIsolatedWorld/setBypassCSP、Network.setUserAgentOverride/setExtraHTTPHeaders 一律拒绝并记账。参数必须是 JSON 对象文本，例如 DOM.getDocument 传 {"depth":0}；完成事件文本是协议 result 的 JSON（不是裸值）。',
+    parameters: [parameter('页面', 'CDP页面'), parameter('方法', 'wideString', 'CDP 协议方法名，例如 DOM.getDocument、DOM.querySelector、DOM.getBoxModel、Input.dispatchMouseEvent、Accessibility.getFullAXTree、Storage.getCookies。'), parameter('参数JSON', 'wideString', '协议参数 JSON 对象文本；无参数传 "{}"。'), handlerParameter('完成处理器', '必须使用 &处理器名；成功时事件文本为 result JSON，失败时事件文本为中文拒绝/协议错误原因。')],
+    returnType: 'bool', returnLabel: '逻辑型', category: '纯协议'
+  },
+  {
+    name: 'CDP_取纯协议拒绝日志', signature: 'CDP_取纯协议拒绝日志(连接)', description: '返回该连接最近被纯协议白名单拒绝的方法记录（JSON 数组，每项含 method 与 at 毫秒时间戳，最多保留 256 条）。',
+    parameters: [parameter('连接', 'CDP连接')], returnType: 'wideString', returnLabel: '文本型', category: '纯协议'
+  },
+  {
+    name: 'CDP_清空纯协议拒绝日志', signature: 'CDP_清空纯协议拒绝日志(连接)', description: '清空该连接的纯协议拒绝记录。',
+    parameters: [parameter('连接', 'CDP连接')], returnType: 'bool', returnLabel: '逻辑型', category: '纯协议'
   }
 ];
 
@@ -970,7 +992,7 @@ export const CDP_CLIENT_MODULE: LingBuilderModuleManifest = {
   schemaVersion: 2,
   id: CDP_CLIENT_MODULE_ID,
   name: 'CDP 客户端模块',
-  version: '3.2.0',
+  version: '3.3.0',
   minLingBuilderVersion: '0.6.0',
   category: '网络',
   description: '提供 Chrome DevTools Protocol 受管客户端：多连接多调试端口并存、页面与 Target/Session flatten 路由、OOPIF/Worker、Runtime binding、Debugger、性能长任务（堆快照/追踪/CPU 分析/精确覆盖率）、画面串流、请求拦截、严格证书裁决、自动化录制与确定性回放执行器，以及等待类命令、导航前脚本注入与 Cookie 完整属性写入。',

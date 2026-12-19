@@ -50,7 +50,7 @@ test('IMAP_连接 命令表条目仍存在', () => {
   const connect = commands.find(item => item.command === 'IMAP_连接');
   assert.ok(connect, '缺少 IMAP_连接 命令绑定');
   assert.equal(connect.returnType, 'bool');
-  assert.deepEqual(connect.parameters?.map(item => item.name), ['服务器', '端口', '用户名', '密码', '是否SSL']);
+  assert.deepEqual(connect.parameters?.map(item => item.name), ['服务器', '端口', '用户名', '密码', '是否SSL', '认证方式', '访问令牌', '校验证书']);
   assert.ok(manifest.contributes?.commands?.some(item => item.name === 'IMAP_连接'));
   assert.ok(commands.some(item => item.command === 'IMAP_取错误'));
 });

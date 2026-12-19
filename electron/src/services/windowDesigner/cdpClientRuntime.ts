@@ -762,6 +762,7 @@ public:
         if (!page) return Fail(L"CDP 页面 ID 无效。");
         const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        if (RejectRuntimeCommand(connection, L"Runtime.evaluate")) return false;
         if (code.empty()) return Fail(L"CDP 脚本代码不能为空。");
         const std::wstring params = L"{\"expression\":" + LingCdpJson::Escape(code) + L",\"awaitPromise\":true,\"returnByValue\":true}";
         return SendCommand(connection, L"Runtime.evaluate", params, PendingKind::TextResult, handler, std::to_wstring(page->id), page->sessionId, 0, replayId);
@@ -799,6 +800,7 @@ public:
         if (!page) return Fail(L"CDP 页面 ID 无效。");
         const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        if (RejectRuntimeCommand(connection, L"CDP_点击元素")) return false;
         const std::wstring script = L"(function(){var e=document.querySelector(" + LingCdpJson::Escape(element.second) +
             L");if(!e)return null;e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();return JSON.stringify([r.left+r.width/2,r.top+r.height/2]);})()";
         const std::wstring params = L"{\"expression\":" + LingCdpJson::Escape(script) + L",\"returnByValue\":true}";
@@ -821,6 +823,7 @@ public:
         if (!page) return Fail(L"CDP 页面 ID 无效。");
         const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        if (RejectRuntimeCommand(connection, L"CDP_输入文本")) return false;
         const std::wstring params = L"{\"expression\":" + LingCdpJson::Escape(script) + L",\"returnByValue\":true}";
         return SendCommand(connection, L"Runtime.evaluate", params, PendingKind::FocusThenType, handler,
                            std::to_wstring(page->id) + L"\t" + text, page->sessionId, 0, replayId);
@@ -1322,6 +1325,7 @@ public:
         if (!page) return Fail(L"CDP 页面 ID 无效。");
         const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        if (RejectRuntimeCommand(connection, L"CDP_设置元素文件")) return false;
         if (path.empty()) return Fail(L"CDP 上传文件路径不能为空。");
         const DWORD attributes = GetFileAttributesW(path.c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY))
@@ -1339,6 +1343,104 @@ public:
         if (ok) AutoRecordStep(element.first, L"上传文件",
             L"{\"选择器\":" + LingCdpJson::Escape(element.second) + L",\"文件\":" + LingCdpJson::Escape(path) + L"}");
         return ok;
+    }
+
+    // ===== 纯协议模式（零 Runtime） =====
+    // 模式只影响自动行为与 Runtime 类命令：新页面/附加目标不再自动 Runtime.enable；
+    // Runtime.* 与脚本注入命令被拒绝并记入审计；协议域命令经 CDP_纯协议调用 白名单放行。
+    bool SetPureProtocol(long long connectionId, bool enabled) {
+        const std::shared_ptr<Connection> connection = FindConnection(connectionId);
+        if (!connection) return Fail(L"CDP 连接 ID 无效。");
+        connection->pureProtocol = enabled;
+        return true;
+    }
+
+    bool IsPureProtocol(long long connectionId) const {
+        const std::shared_ptr<Connection> connection = FindConnection(connectionId);
+        return connection && connection->pureProtocol;
+    }
+
+    static bool PureMethodAllowed(const std::wstring& method) {
+        if (method.rfind(L"Runtime.", 0) == 0) return false;
+        if (method.rfind(L"Debugger.", 0) == 0) return false;
+        if (method == L"Page.addScriptToEvaluateOnNewDocument" || method == L"Page.addScriptToEvaluateOnLoad" ||
+            method == L"Page.createIsolatedWorld" || method == L"Page.setBypassCSP") return false;
+        if (method == L"Network.setUserAgentOverride" || method == L"Network.setExtraHTTPHeaders") return false;
+        static const wchar_t* const allowedPrefixes[] = {
+            L"DOM.", L"Accessibility.", L"Input.", L"Storage.", L"Network.", L"Page.", L"Target.",
+            L"Browser.", L"Log.", L"Security.", L"Emulation.", L"Fetch.", L"Overlay.", L"CSS."
+        };
+        for (const wchar_t* prefix : allowedPrefixes) {
+            if (method.rfind(prefix, 0) == 0) return true;
+        }
+        return false;
+    }
+
+    // 形参列表里不能出现尚未声明的 Connection，用模板延迟到实例化时再解析类型。
+    template <typename ConnectionPtr>
+    void RecordPureRejection(const ConnectionPtr& connection, const std::wstring& method) {
+        if (!connection) return;
+        const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        const std::wstring entry = L"{\"method\":" + LingCdpJson::Escape(method) + L",\"at\":" + std::to_wstring(milliseconds) + L"}";
+        std::lock_guard<std::mutex> lock(connection->pureRejectionMutex);
+        if (connection->pureRejections.size() >= 256) connection->pureRejections.erase(connection->pureRejections.begin());
+        connection->pureRejections.push_back(entry);
+    }
+
+    // 纯协议下拒绝依赖 Runtime 的命令；返回假表示已拒绝（错误已写入 lastError）。
+    template <typename ConnectionPtr>
+    bool RejectRuntimeCommand(const ConnectionPtr& connection, const wchar_t* label) {
+        if (!connection || !connection->pureProtocol) return false;
+        const std::wstring name = label ? label : L"Runtime.evaluate";
+        RecordPureRejection(connection, name);
+        Fail(L"纯协议模式拒绝执行 " + name + L"：该命令依赖 Runtime.*，请改用 CDP_纯协议调用 走 DOM/Accessibility/Input/Storage 等协议域。");
+        return true;
+    }
+
+    bool PureCall(long long pageId, const wchar_t* method, const wchar_t* paramsJson, const wchar_t* handler) {
+        const std::shared_ptr<PageSession> page = FindPage(pageId);
+        if (!page) return Fail(L"CDP 页面 ID 无效。");
+        const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
+        if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        const std::wstring name = method ? method : L"";
+        const std::wstring trimmed = TrimWhitespace(name);
+        if (trimmed.empty()) return Fail(L"CDP 协议方法名不能为空。");
+        if (!PureMethodAllowed(trimmed)) {
+            RecordPureRejection(connection, trimmed);
+            return Fail(L"CDP 纯协议拒绝调用 " + trimmed +
+                L"：Runtime.*、Debugger.*、脚本注入与 UA/请求头改写默认拒绝；仅允许 DOM/Accessibility/Input/Storage/Network/Page/Target/Browser 等协议域。");
+        }
+        const std::wstring rawParams = paramsJson && *paramsJson ? TrimWhitespace(paramsJson) : L"{}";
+        std::string utf8;
+        if (!LingCdpJson::WideToUtf8(rawParams, utf8)) return Fail(L"CDP 协议参数包含无效字符，无法转换为 UTF-8。");
+        std::wstring parseError;
+        const LingCdpJson::ValuePtr parsed = LingCdpJson::Parser::Parse(utf8.data(), utf8.size(), parseError);
+        if (!parsed || parsed->kind != LingCdpJson::Value::Kind::Object)
+            return Fail(L"CDP 协议参数必须是 JSON 对象文本，例如 {\"nodeId\":1}；解析失败：" + parseError);
+        return SendCommand(connection, trimmed, rawParams, PendingKind::RawResult, handler ? handler : L"",
+                           std::to_wstring(page->id), page->sessionId);
+    }
+
+    std::wstring PureRejectionLog(long long connectionId) const {
+        const std::shared_ptr<Connection> connection = FindConnection(connectionId);
+        if (!connection) return L"[]";
+        std::lock_guard<std::mutex> lock(connection->pureRejectionMutex);
+        std::wstring json = L"[";
+        for (size_t index = 0; index < connection->pureRejections.size(); ++index) {
+            if (index) json += L",";
+            json += connection->pureRejections[index];
+        }
+        json += L"]";
+        return json;
+    }
+
+    bool ClearPureRejectionLog(long long connectionId) {
+        const std::shared_ptr<Connection> connection = FindConnection(connectionId);
+        if (!connection) return Fail(L"CDP 连接 ID 无效。");
+        std::lock_guard<std::mutex> lock(connection->pureRejectionMutex);
+        connection->pureRejections.clear();
+        return true;
     }
 
     // ===== 阶段 2：导航生命周期等待 =====
@@ -1518,6 +1620,7 @@ public:
         if (!page) return Fail(L"CDP 页面 ID 无效。");
         const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        if (RejectRuntimeCommand(connection, L"CDP_截图元素")) return false;
         const std::wstring filePath = path ? path : L"";
         if (filePath.empty()) return Fail(L"CDP 截图文件路径不能为空。");
         const std::wstring script = L"(function(){var e=document.querySelector(" + LingCdpJson::Escape(element.second) +
@@ -1722,6 +1825,7 @@ public:
     bool HighlightElement(long long elementId, const wchar_t* fillColor) {
         std::pair<long long,std::wstring> element; if(!FindElement(elementId,element)) return Fail(L"CDP 元素 ID 无效。");
         const auto page=FindPage(element.first); if(!page) return false; const auto connection=FindConnection(page->connectionId); if(!connection) return false;
+        if (connection->pureProtocol) { RejectRuntimeCommand(connection, L"CDP_高亮元素"); return false; }
         const std::wstring color=fillColor&&fillColor[0]?fillColor:L"rgba(111,168,220,0.35)";
         SendCommand(connection,L"DOM.enable",L"{}",PendingKind::Internal,L"",L"",page->sessionId);
         SendCommand(connection,L"Overlay.enable",L"{}",PendingKind::Internal,L"",L"",page->sessionId);
@@ -2245,7 +2349,8 @@ private:
         WaitPoll = 32,                   // 等待类命令的轮询 Runtime.evaluate 响应（aux=等待ID）
         CookieBatchItem = 33,            // Cookie 批量写入的逐条 Network.setCookie 响应（aux=批次ID）
         NewDocumentScript = 34,          // Page.addScriptToEvaluateOnNewDocument 响应（aux=页面ID\t安装序号）
-        MainFrameLoader = 35             // Page.getFrameTree 响应：播种主帧当前 loaderId（aux=页面ID；仅当尚未观察到 frameNavigated）
+        MainFrameLoader = 35,            // Page.getFrameTree 响应：播种主帧当前 loaderId（aux=页面ID；仅当尚未观察到 frameNavigated）
+        RawResult = 36                   // 纯协议调用：把 result 整段序列化为 JSON 文本回投
     };
 
     struct Event {
@@ -2738,6 +2843,10 @@ private:
         std::wstring certificateHandler;
         int commandTimeoutMs = 30000;
         bool autoAttachEnabled = false;
+        // 纯协议模式：新页面/附加目标不再自动 Runtime.enable，Runtime 类命令直接拒绝并记账。
+        bool pureProtocol = false;
+        std::mutex pureRejectionMutex;
+        std::vector<std::wstring> pureRejections;
         bool certificateOverrideEnabled = false;
         std::set<std::wstring> certificateOrigins;
         std::chrono::steady_clock::time_point certificateOverrideDeadline{};
@@ -3685,6 +3794,10 @@ private:
                 EmitCommand(connection, pending, true, text, 0);
                 return;
             }
+            case PendingKind::RawResult: {
+                EmitCommand(connection, pending, true, LingCdpJson::Serialize(result), 0);
+                return;
+            }
             case PendingKind::WriteBase64File: {
                 const auto dataField = result->Find(L"data");
                 if (!dataField || dataField->kind != LingCdpJson::Value::Kind::String || dataField->text.empty()) {
@@ -3738,7 +3851,7 @@ private:
                     page->sessionId = sessionField->text;
                 }
                 SendCommand(connection, L"Page.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
-                SendCommand(connection, L"Runtime.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
+                if (!connection->pureProtocol) SendCommand(connection, L"Runtime.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
                 SendCommand(connection, L"Network.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
                 SendCommand(connection, L"Log.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
                 RegisterPageSessionState(connection, page, sessionField->text);
@@ -3769,7 +3882,7 @@ private:
                     targetUrl = page->url;
                 }
                 SendCommand(connection, L"Page.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
-                SendCommand(connection, L"Runtime.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
+                if (!connection->pureProtocol) SendCommand(connection, L"Runtime.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
                 SendCommand(connection, L"Network.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
                 SendCommand(connection, L"Log.enable", L"{}", PendingKind::Internal, L"", L"", sessionField->text);
                 RegisterPageSessionState(connection, page, sessionField->text);
@@ -3873,7 +3986,7 @@ private:
                 SendCommand(connection,L"Overlay.highlightRect",L"{\"x\":"+LingCdpJson::NumberText(rect[0])+L",\"y\":"+LingCdpJson::NumberText(rect[1])+L",\"width\":"+LingCdpJson::NumberText(rect[2])+L",\"height\":"+LingCdpJson::NumberText(rect[3])+L",\"color\":{\"r\":111,\"g\":168,\"b\":220,\"a\":0.35}}",PendingKind::Internal,L"",color,pending.expectedSessionId);return;
             }
             case PendingKind::AttachGenericTargetResult: {
-                const long long sessionHandle=_wtoi64(pending.aux.c_str());auto session=FindSession(sessionHandle);auto sid=result->Find(L"sessionId");if(!session||!sid||sid->kind!=LingCdpJson::Value::Kind::String){EmitCommand(connection,pending,false,L"CDP 附加目标失败。",0);return;}{std::lock_guard<std::mutex> lock(stage3Mutex_);session->sessionId=sid->text;session->attached=true;sessionByProtocolId_[sid->text]=session->id;auto target=targets_.find(session->targetHandle);if(target!=targets_.end()){target->second->sessionHandle=session->id;target->second->attached=true;}}SendCommand(connection,L"Runtime.enable",L"{}",PendingKind::Internal,L"",L"",sid->text);EmitCommand(connection,pending,true,std::to_wstring(sessionHandle),0);return;
+                const long long sessionHandle=_wtoi64(pending.aux.c_str());auto session=FindSession(sessionHandle);auto sid=result->Find(L"sessionId");if(!session||!sid||sid->kind!=LingCdpJson::Value::Kind::String){EmitCommand(connection,pending,false,L"CDP 附加目标失败。",0);return;}{std::lock_guard<std::mutex> lock(stage3Mutex_);session->sessionId=sid->text;session->attached=true;sessionByProtocolId_[sid->text]=session->id;auto target=targets_.find(session->targetHandle);if(target!=targets_.end()){target->second->sessionHandle=session->id;target->second->attached=true;}}if(!connection->pureProtocol)SendCommand(connection,L"Runtime.enable",L"{}",PendingKind::Internal,L"",L"",sid->text);EmitCommand(connection,pending,true,std::to_wstring(sessionHandle),0);return;
             }
             case PendingKind::AddBindingResult: EmitCommand(connection,pending,true,pending.aux,0); return;
             case PendingKind::SetBreakpointResult: {
@@ -4654,7 +4767,7 @@ private:
         target->sessionHandle = sessionHandle;
     }
 
-    void HandleAttachedTarget(const std::shared_ptr<Connection>& connection,const LingCdpJson::ValuePtr& params,const std::wstring& parentProtocolSession){if(!params)return;auto sid=params->Find(L"sessionId");auto info=params->Find(L"targetInfo");if(!sid||sid->kind!=LingCdpJson::Value::Kind::String||!info)return;auto targetId=info->Find(L"targetId");auto type=info->Find(L"type");if(!targetId||targetId->kind!=LingCdpJson::Value::Kind::String)return;std::shared_ptr<TargetState> target;std::shared_ptr<SessionState> session;{std::lock_guard<std::mutex> lock(stage3Mutex_);long long targetHandle=0;auto indexed=targetByProtocolId_.find(targetId->text);if(indexed!=targetByProtocolId_.end())targetHandle=indexed->second;else{targetHandle=nextTargetHandle_.fetch_add(1);target=std::make_shared<TargetState>();target->id=targetHandle;target->connectionId=connection->id;target->targetId=targetId->text;targets_[targetHandle]=target;targetByProtocolId_[targetId->text]=targetHandle;}if(!target)target=targets_[targetHandle];target->type=type&&type->kind==LingCdpJson::Value::Kind::String?type->text:L"unknown";auto url=info->Find(L"url");auto title=info->Find(L"title");if(url&&url->kind==LingCdpJson::Value::Kind::String)target->url=url->text;if(title&&title->kind==LingCdpJson::Value::Kind::String)target->title=title->text;target->attached=true;long long sessionHandle=target->sessionHandle?target->sessionHandle:nextSessionHandle_.fetch_add(1);session=target->sessionHandle?sessions_[sessionHandle]:std::make_shared<SessionState>();session->id=sessionHandle;session->connectionId=connection->id;session->targetHandle=target->id;session->sessionId=sid->text;session->targetType=target->type;session->attached=true;auto parent=sessionByProtocolId_.find(parentProtocolSession);session->parentSessionHandle=parent==sessionByProtocolId_.end()?0:parent->second;sessions_[sessionHandle]=session;sessionByProtocolId_[sid->text]=sessionHandle;target->sessionHandle=sessionHandle;}SendCommand(connection,L"Runtime.enable",L"{}",PendingKind::Internal,L"",L"",sid->text);if(target->type==L"page"||target->type==L"iframe")SendCommand(connection,L"Page.enable",L"{}",PendingKind::Internal,L"",L"",sid->text);ReplayBindingsForConnection(connection->id);auto waiting=params->Find(L"waitingForDebugger");if(waiting&&waiting->kind==LingCdpJson::Value::Kind::Bool&&waiting->boolean)SendCommand(connection,L"Runtime.runIfWaitingForDebugger",L"{}",PendingKind::Internal,L"",L"",sid->text);std::wstring handler;{std::lock_guard<std::mutex> lock(connection->mutex);handler=connection->targetHandler;}auto event=std::make_shared<Event>();event->id=nextEventId_.fetch_add(1);event->connectionId=connection->id;event->handler=handler;event->type=L"目标已附加";event->targetHandle=target->id;event->sessionHandle=session->id;event->text=target->url;event->detail=target->type;PublishEvent(event);}
+    void HandleAttachedTarget(const std::shared_ptr<Connection>& connection,const LingCdpJson::ValuePtr& params,const std::wstring& parentProtocolSession){if(!params)return;auto sid=params->Find(L"sessionId");auto info=params->Find(L"targetInfo");if(!sid||sid->kind!=LingCdpJson::Value::Kind::String||!info)return;auto targetId=info->Find(L"targetId");auto type=info->Find(L"type");if(!targetId||targetId->kind!=LingCdpJson::Value::Kind::String)return;std::shared_ptr<TargetState> target;std::shared_ptr<SessionState> session;{std::lock_guard<std::mutex> lock(stage3Mutex_);long long targetHandle=0;auto indexed=targetByProtocolId_.find(targetId->text);if(indexed!=targetByProtocolId_.end())targetHandle=indexed->second;else{targetHandle=nextTargetHandle_.fetch_add(1);target=std::make_shared<TargetState>();target->id=targetHandle;target->connectionId=connection->id;target->targetId=targetId->text;targets_[targetHandle]=target;targetByProtocolId_[targetId->text]=targetHandle;}if(!target)target=targets_[targetHandle];target->type=type&&type->kind==LingCdpJson::Value::Kind::String?type->text:L"unknown";auto url=info->Find(L"url");auto title=info->Find(L"title");if(url&&url->kind==LingCdpJson::Value::Kind::String)target->url=url->text;if(title&&title->kind==LingCdpJson::Value::Kind::String)target->title=title->text;target->attached=true;long long sessionHandle=target->sessionHandle?target->sessionHandle:nextSessionHandle_.fetch_add(1);session=target->sessionHandle?sessions_[sessionHandle]:std::make_shared<SessionState>();session->id=sessionHandle;session->connectionId=connection->id;session->targetHandle=target->id;session->sessionId=sid->text;session->targetType=target->type;session->attached=true;auto parent=sessionByProtocolId_.find(parentProtocolSession);session->parentSessionHandle=parent==sessionByProtocolId_.end()?0:parent->second;sessions_[sessionHandle]=session;sessionByProtocolId_[sid->text]=sessionHandle;target->sessionHandle=sessionHandle;}if(!connection->pureProtocol)SendCommand(connection,L"Runtime.enable",L"{}",PendingKind::Internal,L"",L"",sid->text);if(target->type==L"page"||target->type==L"iframe")SendCommand(connection,L"Page.enable",L"{}",PendingKind::Internal,L"",L"",sid->text);ReplayBindingsForConnection(connection->id);auto waiting=params->Find(L"waitingForDebugger");if(waiting&&waiting->kind==LingCdpJson::Value::Kind::Bool&&waiting->boolean)SendCommand(connection,L"Runtime.runIfWaitingForDebugger",L"{}",PendingKind::Internal,L"",L"",sid->text);std::wstring handler;{std::lock_guard<std::mutex> lock(connection->mutex);handler=connection->targetHandler;}auto event=std::make_shared<Event>();event->id=nextEventId_.fetch_add(1);event->connectionId=connection->id;event->handler=handler;event->type=L"目标已附加";event->targetHandle=target->id;event->sessionHandle=session->id;event->text=target->url;event->detail=target->type;PublishEvent(event);}
 
     void HandleDetachedTarget(const std::shared_ptr<Connection>& connection,const LingCdpJson::ValuePtr& params){if(!params)return;auto sid=params->Find(L"sessionId");if(!sid||sid->kind!=LingCdpJson::Value::Kind::String)return;std::shared_ptr<SessionState> session;{std::lock_guard<std::mutex> lock(stage3Mutex_);auto indexed=sessionByProtocolId_.find(sid->text);if(indexed==sessionByProtocolId_.end())return;session=sessions_[indexed->second];session->attached=false;++session->generation;sessionByProtocolId_.erase(indexed);for(long long frame:session->debugger.currentFrameHandles)callFrames_.erase(frame);session->debugger.currentFrameHandles.clear();session->debugger.paused=false;}FailPendingForSession(connection,sid->text,L"CDP 目标会话已分离。");std::wstring handler;{std::lock_guard<std::mutex> lock(connection->mutex);handler=connection->targetHandler;}auto event=std::make_shared<Event>();event->id=nextEventId_.fetch_add(1);event->connectionId=connection->id;event->handler=handler;event->type=L"目标已分离";event->sessionHandle=session->id;event->targetHandle=session->targetHandle;PublishEvent(event);}
 
@@ -5086,6 +5199,7 @@ private:
         if (!page) return Fail(L"CDP 页面 ID 无效。");
         const std::shared_ptr<Connection> connection = FindConnection(page->connectionId);
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        if (RejectRuntimeCommand(connection, kind == 1 ? L"CDP_等待脚本为真" : (kind == 2 ? L"CDP_等待元素可用" : L"CDP_等待选择器"))) return false;
         if (payload.empty()) return Fail(kind == 1 ? L"CDP 等待脚本不能为空。" : L"CDP 等待选择器不能为空。");
         if (timeoutSeconds < 1 || timeoutSeconds > 600) return Fail(L"CDP 等待超时必须在 1 到 600 秒之间。");
         const std::wstring callback = handler ? handler : L"";
@@ -5359,6 +5473,7 @@ private:
         if (!page) return Fail(L"CDP 页面 ID 无效。");
         connection = FindConnection(page->connectionId);
         if (!connection || !connection->connected.load()) return Fail(L"CDP 连接尚未就绪。");
+        if (RejectRuntimeCommand(connection, L"CDP_注入新文档脚本")) return false;
         source = script ? script : L"";
         if (source.empty()) return Fail(L"CDP 注入脚本不能为空。");
         return true;
@@ -5844,6 +5959,11 @@ const CDP_CLIENT_WINDOW_METHODS = String.raw`
     bool CDP_前进页面(long long page, const wchar_t* handler) { return cdpClientRuntime_.GoForward(page, handler); }
     bool CDP_停止加载(long long page) { return cdpClientRuntime_.StopLoad(page); }
     bool CDP_执行脚本(long long page, const wchar_t* code, const wchar_t* handler) { return cdpClientRuntime_.Evaluate(page, code, handler); }
+    bool CDP_设置纯协议模式(long long connection, bool enabled) { return cdpClientRuntime_.SetPureProtocol(connection, enabled); }
+    bool CDP_是否纯协议模式(long long connection) { return cdpClientRuntime_.IsPureProtocol(connection); }
+    bool CDP_纯协议调用(long long page, const wchar_t* method, const wchar_t* paramsJson, const wchar_t* handler) { return cdpClientRuntime_.PureCall(page, method, paramsJson, handler); }
+    const wchar_t* CDP_取纯协议拒绝日志(long long connection) { return cdpClientRuntime_.ReturnText(cdpClientRuntime_.PureRejectionLog(connection)); }
+    bool CDP_清空纯协议拒绝日志(long long connection) { return cdpClientRuntime_.ClearPureRejectionLog(connection); }
     long long CDP_查询元素(long long page, const wchar_t* selector) { return cdpClientRuntime_.QueryElement(page, selector); }
     bool CDP_点击元素(long long element, const wchar_t* handler) { return cdpClientRuntime_.ClickElement(element, handler); }
     bool CDP_输入文本(long long element, const wchar_t* text, const wchar_t* handler) { return cdpClientRuntime_.InputTextElement(element, text, handler); }

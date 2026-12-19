@@ -508,6 +508,13 @@ test('AI Bridge shared MCP HTTP authenticates clients, exposes tools, and report
     assert.match(String(client.getInstructions() || ''), /lingbuilder\.net\.microsoft-graph/u, 'instructions 必须登记 Microsoft Graph 邮箱模块');
     assert.match(String(client.getInstructions() || ''), /Graph_登录\(客户端ID, 租户, 监听端口\)/u, 'instructions 必须给出 Microsoft Graph 登录调用形态');
     assert.match(String(client.getInstructions() || ''), /Graph_发送附件邮件/u, 'instructions 必须给出 Microsoft Graph 附件发信入口');
+    assert.match(String(client.getInstructions() || ''), /IMAP_打开连接\(服务器, 端口, 用户名, 密码, 认证方式, 访问令牌, 是否SSL, 校验证书\)/u, 'instructions 必须给出 IMAP 句柄连接与 OAuth2 参数');
+    assert.match(String(client.getInstructions() || ''), /AUTHENTICATE XOAUTH2/u, 'instructions 必须说明 IMAP OAuth2 登录');
+    assert.match(String(client.getInstructions() || ''), /CDP_设置纯协议模式/u, 'instructions 必须说明 CDP 纯协议模式');
+    assert.match(String(client.getInstructions() || ''), /CDP_纯协议调用\(页面, 方法, 参数JSON/u, 'instructions 必须给出纯协议调用形态');
+    assert.match(String(client.getInstructions() || ''), /lingbuilder\.captcha\.platform/u, 'instructions 必须登记通用打码平台模块');
+    assert.match(String(client.getInstructions() || ''), /HTTP_设置访问令牌/u, 'instructions 必须说明 HTTP 服务端访问令牌');
+    assert.match(String(client.getInstructions() || ''), /HTTP_设置一次性请求上限/u, 'instructions 必须说明 HTTP 一次性请求上限');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.workspace.list')?.description || ''), /workspaceRoot/u, 'workspace.list 工具描述必须声明首项含工作区根绝对路径');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.workspace.list')?.description || ''), /projects\[\]/u, 'workspace.list 工具描述必须声明首项 projects[] 项目注册表视图（外部 AI 项目消歧）');
     assert.match(String(tools.tools.find(tool => tool.name === 'lingbuilder.edit.propose')?.description || ''), /必须显式传 projectId/u, 'edit.propose 工具描述必须要求多项目工作区显式传 projectId');

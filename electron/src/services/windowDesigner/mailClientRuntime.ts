@@ -22,6 +22,8 @@ struct LbTlsChannel {
 
 struct LbMailSession {
     bool ssl = false;
+    // 为真时 TLS 握手后按主机名校验服务器证书；旧命令默认关闭以保持历史行为。
+    bool verifyCertificate = false;
     SOCKET socket = INVALID_SOCKET;
     LbTlsChannel tls;
     std::string rbuf;
@@ -130,6 +132,46 @@ static bool LB_MailReadLine(LbMailSession& s, std::string& line) {
 }
 
 // ===== Schannel TLS 握手 =====
+// 严格证书校验：手工完成（SCH_CRED_MANUAL_CRED_VALIDATION），先建证书链，再按 SSL 服务器策略
+// 校验链与主机名。任何一步失败都写入中文错误并拒绝继续收发。
+static bool LB_MailVerifyServerCertificate(LbMailSession& s, const wchar_t* host) {
+    PCCERT_CONTEXT remote = nullptr;
+    if (QueryContextAttributesW(&s.tls.context, SECPKG_ATTR_REMOTE_CERT_CONTEXT, &remote) != SEC_E_OK || !remote) {
+        s.error = L"服务器证书校验失败：无法读取服务器证书。";
+        return false;
+    }
+    bool ok = false;
+    CERT_CHAIN_PARA chainPara = {};
+    chainPara.cbSize = sizeof(chainPara);
+    LPSTR serverAuthOid = const_cast<LPSTR>(szOID_PKIX_KP_SERVER_AUTH);
+    chainPara.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
+    chainPara.RequestedUsage.Usage.cUsageIdentifier = 1;
+    chainPara.RequestedUsage.Usage.rgpszUsageIdentifier = &serverAuthOid;
+    PCCERT_CHAIN_CONTEXT chain = nullptr;
+    if (CertGetCertificateChain(nullptr, remote, nullptr, remote->hCertStore, &chainPara, 0, nullptr, &chain)) {
+        CERT_CHAIN_POLICY_PARA policyPara = {};
+        policyPara.cbSize = sizeof(policyPara);
+        SSL_EXTRA_CERT_CHAIN_POLICY_PARA sslPolicy = {};
+        sslPolicy.cbSize = sizeof(sslPolicy);
+        sslPolicy.dwAuthType = AUTHTYPE_SERVER;
+        sslPolicy.pwszServerName = const_cast<LPWSTR>(host);
+        policyPara.pvExtraPolicyPara = &sslPolicy;
+        CERT_CHAIN_POLICY_STATUS policyStatus = {};
+        policyStatus.cbSize = sizeof(policyStatus);
+        if (CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policyPara, &policyStatus)) {
+            ok = policyStatus.dwError == 0;
+            if (!ok) s.error = L"服务器证书校验失败：证书链或主机名不匹配（证书错误码 " + std::to_wstring(static_cast<unsigned long>(policyStatus.dwError)) + L"）。";
+        } else {
+            s.error = L"服务器证书校验失败：无法执行证书链策略校验。";
+        }
+        CertFreeCertificateChain(chain);
+    } else {
+        s.error = L"服务器证书校验失败：无法构建证书链。";
+    }
+    CertFreeCertificateContext(remote);
+    return ok;
+}
+
 static bool LB_MailTlsHandshake(LbMailSession& s, const wchar_t* host) {
     s.tls.socket = s.socket;
     SCHANNEL_CRED credentialData = {}; credentialData.dwVersion = SCHANNEL_CRED_VERSION;
@@ -178,7 +220,9 @@ static bool LB_MailTlsHandshake(LbMailSession& s, const wchar_t* host) {
         pending.append(chunk, received);
     }
     FreeCredentialsHandle(&credential);
-    return ok;
+    if (!ok) return false;
+    if (s.verifyCertificate) return LB_MailVerifyServerCertificate(s, host);
+    return true;
 }
 
 // ===== MIME 解析 =====
@@ -198,6 +242,23 @@ static std::vector<unsigned char> LB_MailBase64Decode(const std::string& input) 
         bits += 6;
         if (bits >= 8) { bits -= 8; out.push_back(static_cast<unsigned char>((accumulator >> bits) & 0xFF)); }
     }
+    return out;
+}
+
+static std::string LB_MailBase64Encode(const std::string& input) {
+    static const char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    int accumulator = 0, bits = 0;
+    for (unsigned char ch : input) {
+        accumulator = (accumulator << 8) | ch;
+        bits += 8;
+        while (bits >= 6) {
+            bits -= 6;
+            out += table[(accumulator >> bits) & 0x3F];
+        }
+    }
+    if (bits > 0) out += table[(accumulator << (6 - bits)) & 0x3F];
+    while (out.size() % 4 != 0) out += '=';
     return out;
 }
 
@@ -508,9 +569,26 @@ struct LbImapSession : LbMailSession {
     bool haveMessage = false;
     bool folderSelected = false;
     int tagSequence = 0;
+    // SELECT 响应里的 UIDVALIDITY 与最近一次取件的 UID；0 表示未知。
+    unsigned long long uidValidity = 0;
+    unsigned long long messageUid = 0;
+    // 每个连接一把锁：句柄族允许不同线程各用各的连接并发收发。
+    std::recursive_mutex mutex;
 };
 
+// 兼容旧命令的默认连接：IMAP_连接 / IMAP_断开 与不带 连接 参数的命令都作用于它。
 static LbImapSession g_lbImapSession;
+// 句柄连接表：IMAP_打开连接 分配 ID（从 1 起），由 IMAP_关闭连接 回收。
+static std::map<long long, std::shared_ptr<LbImapSession>> g_lbImapSessions;
+static std::mutex g_lbImapSessionsMutex;
+static long long g_lbImapNextConnectionId = 1;
+
+static std::shared_ptr<LbImapSession> LB_ImapAcquire(long long connection) {
+    if (connection <= 0) return std::shared_ptr<LbImapSession>(&g_lbImapSession, [](LbImapSession*) {});
+    std::lock_guard<std::mutex> lock(g_lbImapSessionsMutex);
+    const auto found = g_lbImapSessions.find(connection);
+    return found == g_lbImapSessions.end() ? nullptr : found->second;
+}
 
 static bool LB_ImapReadLine(LbImapSession& s, std::string& line) { return LB_MailReadLine(s, line); }
 
@@ -532,7 +610,13 @@ static bool LB_ImapCommand(LbImapSession& s, const std::string& command, std::st
     for (;;) {
         if (!LB_ImapReadLine(s, line)) { s.error = L"连接中断：服务端无响应。"; return false; }
         // 续行请求：轮到下一个字面量就接着发；没有待发字面量却收到续行，说明服务器在等一段本命令没承诺的数据，连接已经错位，拆掉重连。
-        if (!line.empty() && line[0] == '+' && literalPieces) {
+        if (!line.empty() && line[0] == '+') {
+            if (!literalPieces) {
+                // 无字面量的命令收到续行：典型是 AUTHENTICATE XOAUTH2 认证失败——服务器先回
+                // "+ <base64 错误>"，随后等客户端回一个空行才给出带 tag 的 NO。回空行让流程收敛。
+                if (!LB_MailSendAll(s, "\r\n")) { s.error = L"发送失败：连接已中断。"; return false; }
+                continue;
+            }
             if (nextLiteral >= literalPieces->size()) {
                 s.error = L"IMAP 服务端要求续行数据，但本命令没有待发送的字面量；连接已错位，请重新连接。";
                 s.connected = false;
@@ -717,15 +801,29 @@ bool POP3_保存附件(int attachmentIndex, const wchar_t* path) {
 const wchar_t* POP3_取错误() { return LB_ReturnText(g_lbPop3Session.error); }
 
 // ===== IMAP 命令 =====
-bool IMAP_连接(const wchar_t* host, int port, const wchar_t* username, const wchar_t* password, bool useSSL) {
-    g_lbImapSession.error.clear();
-    g_lbImapSession.connected = false;
-    g_lbImapSession.folderSelected = false;
-    if (!LB_MailEnsureSockets()) { g_lbImapSession.error = L"Winsock 初始化失败。"; return false; }
+// ===== IMAP 连接与登录 =====
+// 认证方式：0=LOGIN 账号密码；1=AUTHENTICATE XOAUTH2（OAuth2 访问令牌，scope 需含 IMAP.AccessAsUser.All + offline_access）。
+// 所有失败都写中文错误；verifyCertificate 为真时按主机名校验服务器证书。
+static void LB_ImapCloseSocket(LbImapSession& s);
+static bool LB_ImapOpenSession(LbImapSession& s, const wchar_t* host, int port, const wchar_t* username, const wchar_t* secret, int authMode, bool useSSL, bool verifyCertificate) {
+    s.error.clear();
+    s.connected = false;
+    s.folderSelected = false;
+    s.existsCount = -1;
+    s.haveMessage = false;
+    s.message = LbMailMessage();
+    s.uidValidity = 0;
+    s.messageUid = 0;
+    s.tagSequence = 0;
+    s.ssl = useSSL;
+    s.verifyCertificate = verifyCertificate;
+    if (!LB_MailEnsureSockets()) { s.error = L"Winsock 初始化失败。"; return false; }
+    if (!host || !*host) { s.error = L"服务器地址不能为空。"; return false; }
+    if (port <= 0 || port > 65535) { s.error = L"端口必须在 1 到 65535 之间。"; return false; }
     ADDRINFOW hints = {}; hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM; hints.ai_protocol = IPPROTO_TCP;
     ADDRINFOW* addresses = nullptr;
     const std::wstring service = std::to_wstring(port);
-    if (GetAddrInfoW(host, service.c_str(), &hints, &addresses) != 0) { g_lbImapSession.error = L"主机解析失败。"; return false; }
+    if (GetAddrInfoW(host, service.c_str(), &hints, &addresses) != 0) { s.error = L"主机解析失败。"; return false; }
     SOCKET socketHandle = INVALID_SOCKET;
     for (auto address = addresses; address; address = address->ai_next) {
         socketHandle = socket(address->ai_family, address->ai_socktype, address->ai_protocol);
@@ -734,48 +832,186 @@ bool IMAP_连接(const wchar_t* host, int port, const wchar_t* username, const w
         socketHandle = INVALID_SOCKET;
     }
     FreeAddrInfoW(addresses);
-    if (socketHandle == INVALID_SOCKET) { g_lbImapSession.error = L"连接 IMAP 服务器失败。"; return false; }
+    if (socketHandle == INVALID_SOCKET) { s.error = L"连接 IMAP 服务器失败。"; return false; }
     DWORD timeout = 30000;
     setsockopt(socketHandle, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
-    g_lbImapSession.socket = socketHandle;
-    g_lbImapSession.ssl = useSSL;
+    s.socket = socketHandle;
     if (useSSL) {
-        if (!LB_MailTlsHandshake(g_lbImapSession, host)) { g_lbImapSession.error = L"TLS 握手失败。"; closesocket(socketHandle); return false; }
+        if (!LB_MailTlsHandshake(s, host)) {
+            if (s.error.empty()) s.error = L"TLS 握手失败。";
+            LB_ImapCloseSocket(s);
+            return false;
+        }
     }
     std::string greeting;
-    if (!LB_ImapReadLine(g_lbImapSession, greeting) || greeting.find("* OK") == std::string::npos) { g_lbImapSession.error = L"连接后未收到服务端问候。"; closesocket(socketHandle); return false; }
-    std::string user = LB_WideToUtf8(username), pass = LB_WideToUtf8(password);
+    if (!LB_ImapReadLine(s, greeting) || greeting.find("* OK") == std::string::npos) {
+        s.error = L"连接后未收到服务端问候。";
+        LB_ImapCloseSocket(s);
+        return false;
+    }
+    const std::string user = LB_WideToUtf8(username ? username : L"");
+    const std::string secretText = LB_WideToUtf8(secret ? secret : L"");
     std::string response;
-    std::string quotedUser = "\"" + user + "\"";
-    std::string quotedPass = "\"" + pass + "\"";
-    std::string loginCommand = "LOGIN " + quotedUser + " " + quotedPass;
-    if (!LB_ImapCommand(g_lbImapSession, loginCommand, response)) return false;
-    g_lbImapSession.connected = true;
+    if (authMode == 1) {
+        if (secretText.empty()) { s.error = L"OAuth2 认证需要访问令牌。"; LB_ImapCloseSocket(s); return false; }
+        // SASL XOAUTH2 初始响应：base64("user=<账号>\x01auth=Bearer <令牌>\x01\x01")
+        const std::string payload = "user=" + user + "\x01" + "auth=Bearer " + secretText + "\x01\x01";
+        if (!LB_ImapCommand(s, "AUTHENTICATE XOAUTH2 " + LB_MailBase64Encode(payload), response)) {
+            LB_ImapCloseSocket(s);
+            return false;
+        }
+    } else {
+        if (!LB_ImapCommand(s, "LOGIN \"" + user + "\" \"" + secretText + "\"", response)) {
+            LB_ImapCloseSocket(s);
+            return false;
+        }
+    }
+    s.connected = true;
     return true;
 }
 
-void IMAP_断开() {
-    if (!g_lbImapSession.connected) return;
-    std::string response;
-    LB_ImapCommand(g_lbImapSession, "LOGOUT", response);
-    g_lbImapSession.connected = false;
-    if (g_lbImapSession.socket != INVALID_SOCKET) { closesocket(g_lbImapSession.socket); g_lbImapSession.socket = INVALID_SOCKET; }
+// 清掉套接字与 TLS 缓冲，保留 error 供调用方读取。
+static void LB_ImapCloseSocket(LbImapSession& s) {
+    s.connected = false;
+    s.folderSelected = false;
+    if (s.socket != INVALID_SOCKET) { closesocket(s.socket); s.socket = INVALID_SOCKET; }
+    s.tls.socket = INVALID_SOCKET;
+    s.rbuf.clear();
+    s.tls.plaintext.clear();
+    s.tls.ciphertext.clear();
 }
 
-bool IMAP_是否已连接() { return g_lbImapSession.connected; }
+bool IMAP_连接(const wchar_t* host, int port, const wchar_t* username, const wchar_t* password, bool useSSL,
+    int authMode = 0, const wchar_t* accessToken = L"", bool verifyCertificate = false) {
+    std::lock_guard<std::recursive_mutex> lock(g_lbImapSession.mutex);
+    LB_ImapCloseSocket(g_lbImapSession);
+    g_lbImapSession.error.clear();
+    const wchar_t* secret = authMode == 1 ? accessToken : password;
+    return LB_ImapOpenSession(g_lbImapSession, host, port, username, secret, authMode, useSSL, verifyCertificate);
+}
 
-bool IMAP_选择文件夹(const wchar_t* name) {
-    if (!g_lbImapSession.connected) { g_lbImapSession.error = L"尚未连接 IMAP 服务器。"; return false; }
+// 句柄连接：多账号/多线程各自一条连接，失败返回 0，原因写入默认连接供 IMAP_取错误() 读取。
+long long IMAP_打开连接(const wchar_t* host, int port, const wchar_t* username, const wchar_t* password,
+    int authMode, const wchar_t* accessToken, bool useSSL, bool verifyCertificate) {
+    auto session = std::make_shared<LbImapSession>();
+    const wchar_t* secret = authMode == 1 ? accessToken : password;
+    bool opened = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(session->mutex);
+        opened = LB_ImapOpenSession(*session, host, port, username, secret, authMode, useSSL, verifyCertificate);
+    }
+    if (!opened) {
+        std::lock_guard<std::recursive_mutex> lock(g_lbImapSession.mutex);
+        g_lbImapSession.error = L"IMAP 打开连接失败：" + session->error;
+        return 0;
+    }
+    std::lock_guard<std::mutex> lock(g_lbImapSessionsMutex);
+    const long long id = g_lbImapNextConnectionId++;
+    g_lbImapSessions[id] = session;
+    return id;
+}
+
+void IMAP_关闭连接(long long connection) {
+    if (connection <= 0) {
+        std::lock_guard<std::recursive_mutex> lock(g_lbImapSession.mutex);
+        if (g_lbImapSession.connected) { std::string response; LB_ImapCommand(g_lbImapSession, "LOGOUT", response); }
+        LB_ImapCloseSocket(g_lbImapSession);
+        return;
+    }
+    std::shared_ptr<LbImapSession> session;
+    {
+        std::lock_guard<std::mutex> lock(g_lbImapSessionsMutex);
+        const auto found = g_lbImapSessions.find(connection);
+        if (found == g_lbImapSessions.end()) return;
+        session = found->second;
+        g_lbImapSessions.erase(found);
+    }
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    if (session->connected) { std::string response; LB_ImapCommand(*session, "LOGOUT", response); }
+    LB_ImapCloseSocket(*session);
+}
+
+void IMAP_断开(long long connection = 0) {
+    if (connection <= 0) {
+        std::lock_guard<std::recursive_mutex> lock(g_lbImapSession.mutex);
+        if (!g_lbImapSession.connected) return;
+        std::string response;
+        LB_ImapCommand(g_lbImapSession, "LOGOUT", response);
+        LB_ImapCloseSocket(g_lbImapSession);
+        return;
+    }
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    if (!session->connected) return;
+    std::string response;
+    LB_ImapCommand(*session, "LOGOUT", response);
+    LB_ImapCloseSocket(*session);
+}
+
+bool IMAP_是否已连接(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return false;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return session->connected;
+}
+
+bool IMAP_连接是否可用(long long connection) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return false;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return session->connected;
+}
+
+static unsigned long long LB_ImapParseUidValue(const std::string& response, const char* markerText) {
+    const std::string marker = markerText;
+    size_t position = response.find(marker);
+    if (position == std::string::npos) return 0;
+    position += marker.size();
+    unsigned long long value = 0;
+    bool digits = false;
+    while (position < response.size() && response[position] >= '0' && response[position] <= '9') {
+        value = value * 10 + static_cast<unsigned long long>(response[position] - '0');
+        ++position;
+        digits = true;
+    }
+    return digits ? value : 0;
+}
+
+bool IMAP_选择文件夹(const wchar_t* name, long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return false;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    LbImapSession& s = *session;
+    if (!s.connected) { s.error = L"尚未连接 IMAP 服务器。"; return false; }
     std::string response;
     const std::wstring folder = LB_Wide(name);
-    if (!LB_ImapCommand(g_lbImapSession, "SELECT \"" + std::string(folder.begin(), folder.end()) + "\"", response)) return false;
-    g_lbImapSession.folderSelected = true;
+    if (!LB_ImapCommand(s, "SELECT \"" + std::string(folder.begin(), folder.end()) + "\"", response)) return false;
+    s.folderSelected = true;
+    s.uidValidity = LB_ImapParseUidValue(response, "UIDVALIDITY ");
     return true;
 }
 
-int IMAP_取邮件数量() {
-    if (!g_lbImapSession.folderSelected) return -1;
-    return g_lbImapSession.existsCount;
+int IMAP_取邮件数量(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return -1;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    if (!session->folderSelected) return -1;
+    return session->existsCount;
+}
+
+long long IMAP_取UID有效性(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return 0;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return static_cast<long long>(session->uidValidity);
+}
+
+long long IMAP_取邮件UID(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return 0;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return static_cast<long long>(session->messageUid);
 }
 
 // ===== IMAP 搜索 =====
@@ -896,8 +1132,8 @@ static std::wstring LB_ImapFormatSequenceNumbers(const std::vector<unsigned long
     return json;
 }
 
-const wchar_t* IMAP_搜索(const wchar_t* criteria) {
-    LbImapSession& s = g_lbImapSession;
+// 搜索共用流程：条件校验、非 ASCII 字面量切分、CHARSET 声明；byUid 为真时发 UID SEARCH，返回 UID 列表。
+static std::wstring LB_ImapRunSearch(LbImapSession& s, const wchar_t* criteria, bool byUid) {
     // 错误反映最近一次搜索：成功后 IMAP_取错误 为空，失败返回空文本
     s.error.clear();
     if (!s.connected) { s.error = L"尚未连接 IMAP 服务器。"; return LB_ReturnText(L""); }
@@ -914,14 +1150,30 @@ const wchar_t* IMAP_搜索(const wchar_t* criteria) {
     std::string response;
     // 含非 ASCII 内容时声明字符集，服务器才知道字面量按 UTF-8 解释；纯 ASCII 条件不带
     const std::string charset = pieces.empty() ? std::string() : std::string(" CHARSET UTF-8");
-    if (!LB_ImapCommand(s, "SEARCH" + charset + " " + head, response, &pieces)) return LB_ReturnText(L"");
+    const std::string verb = byUid ? "UID SEARCH" : "SEARCH";
+    if (!LB_ImapCommand(s, verb + charset + " " + head, response, &pieces)) return LB_ReturnText(L"");
     return LB_ReturnText(LB_ImapFormatSequenceNumbers(LB_ImapCollectSearchSequenceNumbers(response)));
 }
 
-bool IMAP_接收邮件(int index) {
-    if (!g_lbImapSession.folderSelected) { g_lbImapSession.error = L"请先选择文件夹。"; return false; }
+const wchar_t* IMAP_搜索(const wchar_t* criteria, long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return LB_ReturnText(LB_ImapRunSearch(*session, criteria, false));
+}
+
+const wchar_t* IMAP_搜索UID(const wchar_t* criteria, long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return LB_ReturnText(LB_ImapRunSearch(*session, criteria, true));
+}
+
+// FETCH 结果解析：取最大字面量作为邮件正文，同时记录本次邮件的 UID。
+static bool LB_ImapFetchAndParse(LbImapSession& s, const std::string& fetchCommand) {
+    if (!s.folderSelected) { s.error = L"请先选择文件夹。"; return false; }
     std::string response;
-    if (!LB_ImapCommand(g_lbImapSession, "FETCH " + std::to_string(index) + " (BODY.PEEK[])", response)) return false;
+    if (!LB_ImapCommand(s, fetchCommand, response)) return false;
     // 提取最大字面量（BODY[] 内容）
     size_t bestStart = std::string::npos, bestSize = 0;
     for (size_t position = 0; position < response.size();) {
@@ -938,38 +1190,122 @@ bool IMAP_接收邮件(int index) {
         if (digits && size > bestSize) { bestSize = size; bestStart = close + 1; }
         position = close + 1;
     }
-    if (bestStart == std::string::npos || bestSize == 0) { g_lbImapSession.error = L"响应中未找到邮件内容。"; return false; }
-    if (bestStart + bestSize > response.size()) { g_lbImapSession.error = L"响应中邮件内容不完整。"; return false; }
-    g_lbImapSession.message = LbMailMessage();
-    g_lbImapSession.haveMessage = true;
-    LB_MailParseMessage(response.substr(bestStart, bestSize), g_lbImapSession.message);
+    if (bestStart == std::string::npos || bestSize == 0) { s.error = L"响应中未找到邮件内容。"; return false; }
+    if (bestStart + bestSize > response.size()) { s.error = L"响应中邮件内容不完整。"; return false; }
+    s.messageUid = LB_ImapParseUidValue(response, "UID ");
+    s.message = LbMailMessage();
+    s.haveMessage = true;
+    LB_MailParseMessage(response.substr(bestStart, bestSize), s.message);
     return true;
 }
 
-const wchar_t* IMAP_取主题() { return LB_ReturnText(g_lbImapSession.message.subject); }
-const wchar_t* IMAP_取发件人() { return LB_ReturnText(g_lbImapSession.message.from); }
-const wchar_t* IMAP_取日期() { return LB_ReturnText(g_lbImapSession.message.date); }
-const wchar_t* IMAP_取正文文本() { return LB_ReturnText(g_lbImapSession.message.textBody); }
-const wchar_t* IMAP_取网页正文() { return LB_ReturnText(g_lbImapSession.message.htmlBody); }
-int IMAP_取附件个数() { return static_cast<int>(g_lbImapSession.message.attachments.size()); }
-
-const wchar_t* IMAP_取附件名称(int index) {
-    if (index < 0 || index >= static_cast<int>(g_lbImapSession.message.attachments.size())) return LB_ReturnText(L"");
-    return LB_ReturnText(g_lbImapSession.message.attachments[index].name);
+bool IMAP_接收邮件(int index, long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return false;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    if (index <= 0) { session->error = L"邮件序号必须从 1 起。"; return false; }
+    return LB_ImapFetchAndParse(*session, "FETCH " + std::to_string(index) + " (UID BODY.PEEK[])");
 }
 
-bool IMAP_保存附件(int index, int attachmentIndex, const wchar_t* path) {
-    if (!g_lbImapSession.message.hasMessage) return false;
-    if (attachmentIndex < 0 || attachmentIndex >= static_cast<int>(g_lbImapSession.message.attachments.size())) return false;
+bool IMAP_接收邮件UID(long long uid, long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return false;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    if (uid <= 0) { session->error = L"邮件 UID 必须大于 0。"; return false; }
+    return LB_ImapFetchAndParse(*session, "UID FETCH " + std::to_string(uid) + " (UID BODY.PEEK[])");
+}
+
+const wchar_t* IMAP_取主题(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return LB_ReturnText(session->message.subject);
+}
+
+const wchar_t* IMAP_取发件人(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return LB_ReturnText(session->message.from);
+}
+
+const wchar_t* IMAP_取日期(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return LB_ReturnText(session->message.date);
+}
+
+const wchar_t* IMAP_取正文文本(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return LB_ReturnText(session->message.textBody);
+}
+
+const wchar_t* IMAP_取网页正文(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return LB_ReturnText(session->message.htmlBody);
+}
+
+int IMAP_取附件个数(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return 0;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return static_cast<int>(session->message.attachments.size());
+}
+
+const wchar_t* IMAP_取附件名称(int index, long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    if (index < 0 || index >= static_cast<int>(session->message.attachments.size())) return LB_ReturnText(L"");
+    return LB_ReturnText(session->message.attachments[index].name);
+}
+
+bool IMAP_保存附件(int attachmentIndex, const wchar_t* path, long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return false;
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    if (!session->message.hasMessage) return false;
+    if (attachmentIndex < 0 || attachmentIndex >= static_cast<int>(session->message.attachments.size())) return false;
     HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE) return false;
     unsigned long written = 0;
-    const auto& data = g_lbImapSession.message.attachments[attachmentIndex].data;
+    const auto& data = session->message.attachments[attachmentIndex].data;
     WriteFile(file, data.data(), static_cast<unsigned long>(data.size()), &written, nullptr);
     CloseHandle(file);
     return true;
 }
 
-const wchar_t* IMAP_取错误() { return LB_ReturnText(g_lbImapSession.error); }
+// 错误分类：把中文/服务端原文归入稳定类别，便于调用方按类别重试或提示登录。
+static std::wstring LB_ImapClassifyError(const std::wstring& error) {
+    if (error.empty()) return L"无错误";
+    std::wstring lower = error;
+    for (wchar_t& ch : lower) ch = static_cast<wchar_t>(towlower(ch));
+    const auto has = [&](const wchar_t* needle) { return lower.find(needle) != std::wstring::npos; };
+    if (has(L"证书")) return L"证书错误";
+    if (has(L"超时") || has(L"timed out") || has(L"timeout")) return L"超时";
+    if (has(L"限流") || has(L"ratelimit") || has(L"rate limit") || has(L"too many")) return L"限流";
+    if (has(L"过期") || has(L"expired") || has(L"invalid_token") || has(L"令牌")) return L"令牌过期";
+    if (has(L"认证") || has(L"authenticate") || has(L"authentication") || has(L"login") || has(L"credentials")) return L"认证失败";
+    return L"其它";
+}
+
+const wchar_t* IMAP_取错误(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return LB_ReturnText(session->error);
+}
+
+const wchar_t* IMAP_取错误类别(long long connection = 0) {
+    auto session = LB_ImapAcquire(connection);
+    if (!session) return LB_ReturnText(L"其它");
+    std::lock_guard<std::recursive_mutex> lock(session->mutex);
+    return LB_ReturnText(LB_ImapClassifyError(session->error));
+}
 #endif
 `;

@@ -58,9 +58,9 @@ const search = (): ModuleCommandBinding => {
   return binding;
 };
 
-test('lingbuilder.net.imap 升到 1.1.0，POP3 版本与命令面不受影响', () => {
+test('lingbuilder.net.imap 升到 1.2.0，POP3 版本与命令面不受影响', () => {
   assert.ok(imap, '缺少 lingbuilder.net.imap 模块清单');
-  assert.equal(imap.version, '1.1.0');
+  assert.equal(imap.version, '1.2.0');
   assert.deepEqual(validateModuleManifest(imap).diagnostics, []);
   assert.ok(pop3, '缺少 lingbuilder.net.pop3 模块清单');
   assert.equal(pop3.version, '1.0.1');
@@ -77,21 +77,21 @@ test('IMAP_搜索 命令表条目与 IMAP_取邮件数量 同为同步返回形�
   assert.equal(binding.runtimeName, 'IMAP_搜索');
   assert.deepEqual(
     binding.parameters?.map(parameter => [parameter.name, parameter.type, (parameter.description || '').trim().length > 0]),
-    [['条件', 'wideString', true]]
+    [['条件', 'wideString', true], ['连接', 'longLong', true]]
   );
   const contributed = imap?.contributes?.commands?.find(item => item.name === 'IMAP_搜索');
   assert.ok(contributed, 'contributes.commands 缺少 IMAP_搜索');
-  assert.equal(contributed.signature, 'IMAP_搜索(条件)');
+  assert.equal(contributed.signature, 'IMAP_搜索(条件, 连接)');
   assert.equal(contributed.returnType, '文本型');
-  assert.equal(contributed.insertText, 'IMAP_搜索("$1")');
+  assert.equal(contributed.insertText, 'IMAP_搜索("$1", 0)');
   assert.equal(contributed.insertText.includes('&'), false, '同步命令的补全片段不应带 &处理器 占位');
   // 参数说明里写明条件不含 SEARCH 关键字，且含非 ASCII 时自动声明字符集
   assert.ok(binding.parameters?.[0].description?.includes('不含 SEARCH 关键字'));
   assert.ok(binding.parameters?.[0].description?.includes('UTF-8'));
 });
 
-test('运行时含 IMAP_搜索 定义：SEARCH 发送、CHARSET UTF-8 与同步字面量 {字节数}', () => {
-  const command = cppFunction(MAIL_CLIENT_RUNTIME, 'const wchar_t* IMAP_搜索(const wchar_t* criteria)');
+test('运行时含 IMAP_搜索 定义：SEARCH/UID SEARCH 发送、CHARSET UTF-8 与同步字面量 {字节数}', () => {
+  const command = cppFunction(MAIL_CLIENT_RUNTIME, 'static std::wstring LB_ImapRunSearch(');
   assert.ok(command.includes('s.error.clear();'), '每次搜索先清空错误，成功后 IMAP_取错误 为空');
   // 失败走模块现有错误通道 IMAP_取错误：未连接 / 未选文件夹 / 条件非法都先本地拦截
   assert.ok(command.includes('s.error = L"尚未连接 IMAP 服务器。"'));
@@ -101,7 +101,8 @@ test('运行时含 IMAP_搜索 定义：SEARCH 发送、CHARSET UTF-8 与同步�
   assert.ok(command.includes('字面量标记'), '条件里自带 {N} 字面量标记必须拒绝发送');
   // 纯 ASCII 条件单行原样发送；含非 ASCII 片段时带 CHARSET UTF-8，并把字面量片段交给命令收发循环
   assert.ok(command.includes('pieces.empty() ? std::string() : std::string(" CHARSET UTF-8")'));
-  assert.ok(command.includes('"SEARCH" + charset + " " + head, response, &pieces'));
+  assert.ok(command.includes('const std::string verb = byUid ? "UID SEARCH" : "SEARCH";'));
+  assert.ok(command.includes('verb + charset + " " + head, response, &pieces'));
 
   const split = cppFunction(MAIL_CLIENT_RUNTIME, 'static bool LB_ImapSplitSearchCriteria(');
   assert.ok(split.includes('"{" + std::to_string(bytes.size()) + "}"'), '非 ASCII 片段改写成 {字节数} 同步字面量');
@@ -111,7 +112,7 @@ test('运行时含 IMAP_搜索 定义：SEARCH 发送、CHARSET UTF-8 与同步�
   // 命令收发循环复用同一套 tag 配对与读写，只为它加了一个可选的字面量参数；既有命令的三参调用不受影响
   const runner = cppFunction(MAIL_CLIENT_RUNTIME, 'static bool LB_ImapCommand(LbImapSession& s, const std::string& command, std::string& response');
   assert.ok(MAIL_CLIENT_RUNTIME.includes('const std::vector<LbImapLiteralPiece>* literalPieces = nullptr)'));
-  assert.ok(runner.includes("if (!line.empty() && line[0] == '+' && literalPieces)"), '等服务器续行（+ 开头）后才发字面量');
+  assert.ok(runner.includes('if (!line.empty() && line[0] == \'+\')'), '等服务器续行（+ 开头）后才发字面量');
   assert.ok(runner.includes('LB_MailSendAll(s, piece.bytes + piece.tail + "\\r\\n")'), '每个字面量连同其后的命令余文都以 CRLF 收尾，多段字面量才能拿到下一个续行');
   assert.ok(runner.includes('连接已错位，请重新连接。'), '没有待发字面量却收到续行时立即失败，而不是等到收包超时');
 });
@@ -141,17 +142,14 @@ test('运行时对 * SEARCH、空结果、CHARSET 后缀三种响应形态都有
 });
 
 test('既有 IMAP 命令仍走不带字面量的三参调用，POP3 命令实现未被改动', () => {
-  // LOGIN / LOGOUT / SELECT / FETCH 四处既有调用保持原样，只有 IMAP_搜索 一处传入字面量片段
-  const callSites = MAIL_CLIENT_RUNTIME.match(/LB_ImapCommand\((?:g_lbImapSession|s), [^\n]+/g) ?? [];
-  assert.equal(callSites.length, 5);
-  const searchCalls = callSites.filter(call => call.includes('&pieces'));
+  // 登录（密码/XOAUTH2）、登出、选文件夹、取件都仍是普通命令；只有搜索族传入字面量片段。
+  assert.ok(MAIL_CLIENT_RUNTIME.includes('LB_ImapCommand(s, "AUTHENTICATE XOAUTH2 "'));
+  assert.ok(MAIL_CLIENT_RUNTIME.includes('LB_ImapCommand(s, "LOGIN \\"" + user'));
+  assert.ok(MAIL_CLIENT_RUNTIME.includes('LB_ImapCommand(*session, "LOGOUT", response)'));
+  assert.ok(MAIL_CLIENT_RUNTIME.includes('LB_ImapCommand(s, "SELECT \\"'));
+  assert.ok(MAIL_CLIENT_RUNTIME.includes('LB_ImapFetchAndParse(*session, "FETCH "'));
+  const searchCalls = MAIL_CLIENT_RUNTIME.match(/LB_ImapCommand\(s, verb \+ charset \+ " " \+ head, response, &pieces\)/g) ?? [];
   assert.equal(searchCalls.length, 1);
-  assert.ok(searchCalls[0].includes('"SEARCH" + charset + " " + head'));
-  for (const legacy of ['LB_ImapCommand(g_lbImapSession, loginCommand, response)', 'LB_ImapCommand(g_lbImapSession, "LOGOUT", response)', 'LB_ImapCommand(g_lbImapSession, "SELECT \\"', 'LB_ImapCommand(g_lbImapSession, "FETCH "']) {
-    const call = callSites.find(item => item.startsWith(legacy));
-    assert.ok(call, `既有调用被改动：${legacy}`);
-    assert.equal(call.includes('&pieces'), false);
-  }
   // POP3 命令只经 LB_Pop3Command 收发，不碰 IMAP 的命令循环
   for (const name of ['POP3_连接', 'POP3_接收邮件', 'POP3_取邮件数量']) {
     assert.equal(cppFunction(MAIL_CLIENT_RUNTIME, `${name}(`).includes('LB_ImapCommand'), false, `${name} 不应引用 IMAP 命令循环`);
@@ -200,7 +198,7 @@ test('启用 IMAP 模块生成的 lingbuilder_runtime.h 带 IMAP_搜索，且 .l
   const mainCpp = generated.files.find(file => file.relativePath === 'main.cpp');
   assert.ok(runtimeHeader, '缺少 lingbuilder_runtime.h');
   assert.ok(mainCpp, '缺少 main.cpp');
-  assert.ok(runtimeHeader.content.includes('const wchar_t* IMAP_搜索(const wchar_t* criteria)'));
+  assert.ok(runtimeHeader.content.includes('const wchar_t* IMAP_搜索(const wchar_t* criteria, long long connection = 0)'));
   assert.ok(runtimeHeader.content.includes('static std::vector<unsigned long long> LB_ImapCollectSearchSequenceNumbers('));
   assert.ok(mainCpp.content.includes('IMAP_搜索(L"UNSEEN")'), '生成代码缺少 IMAP_搜索(L"UNSEEN") 调用');
   // .lcpp 的 \\" 解释成引号：服务器收到的是 SUBJECT "报表" UNSEEN

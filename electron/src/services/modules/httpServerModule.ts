@@ -14,7 +14,7 @@ interface HttpServerCommandSpec {
   parameters: ModuleCommandBindingParameter[];
   returnType: ModuleCommandValueType;
   returnLabel: string;
-  category: '服务' | '路由' | '请求' | '响应' | '推送' | '状态' | '文档' | '兼容';
+  category: '服务' | '路由' | '请求' | '响应' | '推送' | '状态' | '文档' | '兼容' | '安全';
   insertText?: string;
   example?: string;
   visibility?: 'default' | 'advanced' | 'internal';
@@ -58,6 +58,26 @@ const specs: HttpServerCommandSpec[] = [
   {
     name: 'HTTP_允许外部监听', signature: 'HTTP_允许外部监听(服务端, 允许)', description: '显式允许非回环地址监听；默认关闭，避免无意把开发服务暴露到局域网。',
     parameters: [parameter('服务端', 'HTTP服务端', serverStopped), parameter('允许', 'bool', '传真允许监听非回环地址；默认假，只允许解析为回环地址的监听目标。')], returnType: 'bool', returnLabel: '逻辑型', category: '服务'
+  },
+  {
+    name: 'HTTP_设置访问令牌', signature: 'HTTP_设置访问令牌(服务端, 令牌)', description: '设置一次性/固定访问令牌：请求必须带 X-LingBuilder-Token 请求头或 token 查询参数且完全一致，否则返回 401；传空文本清空。令牌只驻进程内存，不写日志。',
+    parameters: [parameter('服务端', 'HTTP服务端', serverHandle), parameter('令牌', 'wideString', '访问令牌，最长 256 个字符；空文本表示关闭令牌校验。')], returnType: 'bool', returnLabel: '逻辑型', category: '安全'
+  },
+  {
+    name: 'HTTP_设置允许来源', signature: 'HTTP_设置允许来源(服务端, 来源列表)', description: '设置允许的浏览器 Origin（CORS）：命中的 Origin 自动补 Access-Control-Allow-Origin 与 Vary，OPTIONS 预检直接回 204；未命中返回 403；不支持通配符。传空文本清空。',
+    parameters: [parameter('服务端', 'HTTP服务端', serverHandle), parameter('来源列表', 'wideString', '完整 origin，多个用分号或逗号分隔，例如 "http://127.0.0.1:5173;http://localhost:5173"；空文本关闭来源校验。')], returnType: 'bool', returnLabel: '逻辑型', category: '安全'
+  },
+  {
+    name: 'HTTP_设置严格Host校验', signature: 'HTTP_设置严格Host校验(服务端, 启用)', description: '开启后请求 Host 必须是监听地址与端口的组合（127.0.0.1、localhost 或 [::1] 加实际端口），否则返回 403，用于防御 DNS 重绑定。',
+    parameters: [parameter('服务端', 'HTTP服务端', serverHandle), parameter('启用', 'bool', '真=启用严格 Host 校验。')], returnType: 'bool', returnLabel: '逻辑型', category: '安全'
+  },
+  {
+    name: 'HTTP_设置一次性请求上限', signature: 'HTTP_设置一次性请求上限(服务端, 请求数)', description: '处理满指定数量的请求后自动停止接受新连接并释放监听端口（工作线程自然退出，不阻塞当前响应）；0 表示不自动停止。',
+    parameters: [parameter('服务端', 'HTTP服务端', serverHandle), parameter('请求数', 'int', '1 到 1000000 表示第 N 个请求处理完后停服；0 关闭该能力。')], returnType: 'bool', returnLabel: '逻辑型', category: '安全'
+  },
+  {
+    name: 'HTTP_取安全配置', signature: 'HTTP_取安全配置(服务端)', description: '返回安全配置的 JSON 文本：tokenConfigured、strictHost、autoStopAfter、allowedOrigins、handled、running；令牌原文永远不回显。',
+    parameters: [parameter('服务端', 'HTTP服务端', serverHandle)], returnType: 'wideString', returnLabel: '文本型', category: '安全'
   },
   {
     name: 'HTTP_绑定请求处理器', signature: 'HTTP_绑定请求处理器(服务端, &处理器)', description: '绑定未命中路由时在窗口 UI 线程执行的无参数处理器；处理器用 HTTP_取当前请求() 取得请求。',
@@ -348,7 +368,7 @@ export const HTTP_SERVER_MODULE: LingBuilderModuleManifest = {
   schemaVersion: 2,
   id: 'lingbuilder.http.server',
   name: 'HTTP 服务端模块',
-  version: '2.3.0',
+  version: '2.4.0',
   category: '网络',
   description: '提供受管 HTTP/1.1 服务端、后台多连接处理、路由（含工作线程直回的静态路由）、完整请求读取、可配置响应、SSE 单向推送（服务端 → 客户端持续下发事件流）、离线接口文档（OpenAPI 3.0.3 规范 + Swagger UI 可交互调试页）、资源限制、连接轮转和运行状态。',
   author: 'LingBuilder',

@@ -316,3 +316,11 @@ CDP页面 页面 ＝ 0
 - WebSocket 通过 WinHTTP 协议扩展实现，不引入第三方运行库；JSON 编解码内嵌在模块运行时中。
 - 浏览器要求：Chrome/Edge 78+ 或同源 Chromium（含 FBro 内嵌浏览器，可用 `FBro_取调试端口` 获取地址后连接）。
 - 已知限制：拦截与对话框事件期间浏览器/页面会挂起，处理器必须尽快裁决；网络事件高频页面下事件队列超过 65536 条会丢弃最旧事件；`CDP_绑定新页面事件` 的“新页面出现”包含 `CDP_新建页面` 自己创建的标签页；headless 模式下部分浏览器窗口边界（`CDP_设置窗口边界`）不生效；等待类命令在页面跨文档导航或关闭时会立即失败（需在加载完成处理器里重新发起）；`CDP_注入新文档脚本` 的同步等待上限是 5 秒，且注入不重放到 OOPIF 子 frame 会话；Cookie 命令依赖该连接上有活动页面会话（与 `CDP_置Cookie` 相同）。
+
+## 纯协议模式（3.3.0，2026-12-19）
+
+- `CDP_设置纯协议模式(连接, 启用)`：开启后新建页面/附加目标不再自动发送 `Runtime.enable`。
+- `CDP_纯协议调用(页面, 方法, 参数JSON, &完成处理器)`：按方法名直发 CDP，成功事件文本是协议 `result` 的 JSON。
+- 允许域：DOM、Accessibility、Input、Storage、Network、Page、Target、Browser、Log、Security、Emulation、Fetch、Overlay、CSS。
+- 固定拒绝：Runtime.*、Debugger.*、Page 脚本注入、Network UA/请求头改写；拒绝记录用 `CDP_取纯协议拒绝日志` 读取，`CDP_清空纯协议拒绝日志` 清空。
+- 开启纯协议后，依赖 Runtime 的便捷命令（执行脚本、元素点击/输入/取文本、截图元素、高亮、轮询等待、新文档脚本注入）直接失败并记账；请改用 DOM/Input 协议调用自己组合。

@@ -6,6 +6,7 @@ import { CDP_CLIENT_MODULE } from './cdpClientModule';
 import { WEB_HTTP_MODULE } from './webHttpModule';
 import { NOTIFY_MODULE } from './notifyModule';
 import { MICROSOFT_GRAPH_MODULE } from './microsoftGraphModule';
+import { CAPTCHA_PLATFORM_MODULE } from './captchaPlatformModule';
 
 type Parameter = { name: string; type: ModuleBindingValueType; description: string };
 
@@ -153,27 +154,35 @@ const pop3 = createStandardModule({
 // IMAP 1.1.0：新增 IMAP_搜索（同步返回，匹配邮件序号列表的 JSON 数组文本）。条件含非 ASCII 字符时自动带
 // CHARSET UTF-8，非 ASCII 片段按同步字面量 {字节数} 发送；纯 ASCII 条件原样单行发送。
 const imap = createStandardModule({
-  id: 'lingbuilder.net.imap', name: 'IMAP邮件接收模块', version: '1.1.0', category: '网络',
-  description: '通过 IMAP 协议接收邮件：连接后选择文件夹、按条件搜索邮件序号、取回邮件并解析主题、发件人、日期、正文与附件，支持 SSL(TLS) 加密连接（不校验服务器证书）。',
-  tags: ['邮件', 'IMAP', '接收', '搜索'],
+  id: 'lingbuilder.net.imap', name: 'IMAP邮件接收模块', version: '1.2.0', category: '网络',
+  description: '通过 IMAP 协议接收邮件：支持账号密码 LOGIN 与 OAuth2（AUTHENTICATE XOAUTH2）两种登录、严格证书校验、连接句柄多账号并发、UIDVALIDITY/UID 增量取信，以及文件夹选择、条件/BY UID 搜索、正文与附件解析。',
+  tags: ['邮件', 'IMAP', '接收', '搜索', 'OAuth2', 'XOAUTH2', 'UID'],
   commands: [
-    command('IMAP_连接', [{ name: '服务器', type: 'wideString', description: 'IMAP 服务器主机名或 IP。'}, { name: '端口', type: 'int', description: '服务端口：明文 143、SSL 993；1 到 65535。'}, { name: '用户名', type: 'wideString', description: '登录账号。'}, { name: '密码', type: 'wideString', description: '登录密码。'}, { name: '是否SSL', type: 'bool', description: '真使用 SSL/TLS 加密连接（不校验服务器证书），假使用明文。'}], 'bool', '连接 IMAP 收信服务器并完成登录；失败返回假，用 IMAP_取错误 查看原因。', 'IMAP_连接("imap.example.com", 993, "user@example.com", "密码", 真)'),
-    command('IMAP_断开', [], 'void', '断开与收信服务器的连接。'),
-    command('IMAP_是否已连接', [], 'bool', '判断当前是否已连接收信服务器。'),
-    command('IMAP_选择文件夹', [{ name: '文件夹名称', type: 'wideString', description: '要打开的文件夹名称，例如 INBOX。'}], 'bool', '打开指定邮件文件夹；之后的取件命令都作用于该文件夹。'),
-    command('IMAP_取邮件数量', [], 'int', '返回当前文件夹中的邮件数量；未连接或未选择文件夹返回 -1。'),
-    command('IMAP_搜索', [{ name: '条件', type: 'wideString', description: 'IMAP SEARCH 搜索条件，不含 SEARCH 关键字，例如 UNSEEN、FROM "alice" SINCE 1-Feb-2026、SUBJECT "报表" UNSEEN；按原样发送，含中文等非 ASCII 字符时自动声明 UTF-8 字符集。'}], 'wideString', '在当前已选文件夹里按条件搜索，返回匹配邮件的序号列表（JSON 数组文本，序号从 1 起、升序，如 [3,5,9]，无匹配为 []）；未连接、未选择文件夹或服务器拒绝时返回空文本，用 IMAP_取错误 查看原因。', 'IMAP_搜索("UNSEEN")'),
-    command('IMAP_接收邮件', [{ name: '序号', type: 'int', description: '邮件序号，从 1 起。'}], 'bool', '取回指定邮件的完整内容并解析为当前邮件上下文，之后用 取主题/取发件人/取正文文本/附件族 命令读取。'),
-    command('IMAP_取主题', [], 'wideString', '返回已接收邮件的主题（自动解码编码字）。'),
-    command('IMAP_取发件人', [], 'wideString', '返回已接收邮件的发件人。'),
-    command('IMAP_取日期', [], 'wideString', '返回已接收邮件的日期头。'),
-    command('IMAP_取正文文本', [], 'wideString', '返回已接收邮件的纯文本正文。'),
-    command('IMAP_取网页正文', [], 'wideString', '返回已接收邮件的 HTML 正文。'),
-    command('IMAP_取附件个数', [], 'int', '返回已接收邮件的附件数量。'),
-    command('IMAP_取附件名称', [{ name: '附件序号', type: 'int', description: '附件序号，从 0 起。'}], 'wideString', '返回指定附件的文件名。'),
-    command('IMAP_保存附件', [{ name: '附件序号', type: 'int', description: '附件序号，从 0 起。'}, { name: '保存路径', type: 'wideString', description: '保存的完整文件路径，所在目录必须已存在。'}], 'bool', '把指定附件内容写入目标文件。'),
-    command('IMAP_取错误', [], 'wideString', '返回最近一次 IMAP 错误或服务端响应。')
+    command('IMAP_连接', [{ name: '服务器', type: 'wideString', description: 'IMAP 服务器主机名或 IP。'}, { name: '端口', type: 'int', description: '服务端口：明文 143、SSL 993；1 到 65535。'}, { name: '用户名', type: 'wideString', description: '登录账号。'}, { name: '密码', type: 'wideString', description: '登录密码；认证方式为 1 时忽略，可传空文本。'}, { name: '是否SSL', type: 'bool', description: '真使用 SSL/TLS 加密连接，假使用明文。'}, { name: '认证方式', type: 'int', description: '0=账号密码 LOGIN（省略时默认）；1=OAuth2 AUTHENTICATE XOAUTH2，需同时传 访问令牌。'}, { name: '访问令牌', type: 'wideString', description: '认证方式为 1 时的 OAuth2 Access Token，scope 需含 IMAP.AccessAsUser.All 与 offline_access。'}, { name: '校验证书', type: 'bool', description: '为真时严格校验服务器证书链与主机名（默认假，保持旧行为）；自签名内网邮箱可保持假。'}], 'bool', '连接默认 IMAP 连接并完成登录；失败返回假，用 IMAP_取错误 查看原因。需要多账号并发时改用 IMAP_打开连接。', 'IMAP_连接("imap.example.com", 993, "user@example.com", "密码", 真)'),
+    command('IMAP_打开连接', [{ name: '服务器', type: 'wideString', description: 'IMAP 服务器主机名或 IP。'}, { name: '端口', type: 'int', description: '服务端口：明文 143、SSL 993；1 到 65535。'}, { name: '用户名', type: 'wideString', description: '登录账号。'}, { name: '密码', type: 'wideString', description: '登录密码；认证方式为 1 时忽略，可传空文本。'}, { name: '认证方式', type: 'int', description: '0=账号密码 LOGIN；1=OAuth2 AUTHENTICATE XOAUTH2。'}, { name: '访问令牌', type: 'wideString', description: '认证方式为 1 时的 OAuth2 Access Token。'}, { name: '是否SSL', type: 'bool', description: '真使用 SSL/TLS 加密连接，假使用明文。'}, { name: '校验证书', type: 'bool', description: '为真时严格校验服务器证书链与主机名。'}], 'longLong', '新建独立 IMAP 连接并登录，成功返回大于 0 的连接 ID，失败返回 0（原因用 IMAP_取错误 读取）。不同连接可在不同线程并发使用；后续命令把连接 ID 传给末尾的 连接 参数。', '局部 长整数型 连接 = IMAP_打开连接("outlook.office365.com", 993, "me@contoso.com", "", 1, 访问令牌, 真, 真)'),
+    command('IMAP_关闭连接', [{ name: '连接', type: 'longLong', description: 'IMAP_打开连接 返回的连接 ID；0 表示默认连接。' }], 'void', '注销并关闭指定连接，释放句柄；关闭后该连接 ID 立即失效。'),
+    command('IMAP_断开', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。' }], 'void', '断开与收信服务器的连接；默认连接仍可用 IMAP_连接 重新建立。'),
+    command('IMAP_是否已连接', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。' }], 'bool', '判断指定连接当前是否已连接收信服务器。'),
+    command('IMAP_连接是否可用', [{ name: '连接', type: 'longLong', description: 'IMAP_打开连接 返回的连接 ID。' }], 'bool', '判断连接句柄是否仍然有效且处于已连接状态；已关闭或不存在的句柄返回假。'),
+    command('IMAP_选择文件夹', [{ name: '文件夹名称', type: 'wideString', description: '要打开的文件夹名称，例如 INBOX。'}, { name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'bool', '打开指定邮件文件夹；之后的取件命令都作用于该连接上的该文件夹，同时记录 UIDVALIDITY。'),
+    command('IMAP_取邮件数量', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'int', '返回当前文件夹中的邮件数量；未连接或未选择文件夹返回 -1。'),
+    command('IMAP_取UID有效性', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'longLong', '返回当前文件夹的 UIDVALIDITY（SELECT 响应中的值）；未选择文件夹或服务器未提供时返回 0。跨会话增量取信应以 UIDVALIDITY + UID 为基线。'),
+    command('IMAP_搜索', [{ name: '条件', type: 'wideString', description: 'IMAP SEARCH 搜索条件，不含 SEARCH 关键字，例如 UNSEEN、FROM "alice" SINCE 1-Feb-2026、SUBJECT "报表" UNSEEN；按原样发送，含中文等非 ASCII 字符时自动声明 UTF-8 字符集。'}, { name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '在当前已选文件夹里按条件搜索，返回匹配邮件的序号列表（JSON 数组文本，序号从 1 起、升序，如 [3,5,9]，无匹配为 []）；未连接、未选择文件夹或服务器拒绝时返回空文本，用 IMAP_取错误 查看原因。', 'IMAP_搜索("UNSEEN")'),
+    command('IMAP_搜索UID', [{ name: '条件', type: 'wideString', description: 'IMAP SEARCH 条件，语义同 IMAP_搜索；本命令发送 UID SEARCH。'}, { name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '在已选文件夹里按条件做 UID SEARCH，返回匹配邮件的 UID 列表（JSON 数组文本，升序，如 [105,108]，无匹配为 []）；UID 在文件夹内稳定，适合跨会话增量取信。', 'IMAP_搜索UID("UID 100:*")'),
+    command('IMAP_接收邮件', [{ name: '序号', type: 'int', description: '邮件序号，从 1 起。'}, { name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'bool', '取回指定序号的邮件完整内容并解析为当前邮件上下文，同时记录该邮件的 UID，之后用 取主题/取发件人/取正文文本/附件族 命令读取。'),
+    command('IMAP_接收邮件UID', [{ name: 'UID', type: 'longLong', description: '邮件 UID，必须大于 0；来自 IMAP_搜索UID。'}, { name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'bool', '按 UID 取回邮件完整内容并解析；UID 跨会话稳定，推荐配合 IMAP_搜索UID 做增量取信。'),
+    command('IMAP_取邮件UID', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'longLong', '返回最近一次 IMAP_接收邮件 / IMAP_接收邮件UID 取到的邮件 UID；尚未取件时返回 0。'),
+    command('IMAP_取主题', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '返回已接收邮件的主题（自动解码编码字）。'),
+    command('IMAP_取发件人', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '返回已接收邮件的发件人。'),
+    command('IMAP_取日期', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '返回已接收邮件的日期头。'),
+    command('IMAP_取正文文本', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '返回已接收邮件的纯文本正文。'),
+    command('IMAP_取网页正文', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '返回已接收邮件的 HTML 正文。'),
+    command('IMAP_取附件个数', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'int', '返回已接收邮件的附件数量。'),
+    command('IMAP_取附件名称', [{ name: '附件序号', type: 'int', description: '附件序号，从 0 起。'}, { name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '返回指定附件的文件名。'),
+    command('IMAP_保存附件', [{ name: '附件序号', type: 'int', description: '附件序号，从 0 起。'}, { name: '保存路径', type: 'wideString', description: '保存的完整文件路径，所在目录必须已存在。'}, { name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'bool', '把指定附件内容写入目标文件。'),
+    command('IMAP_取错误', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '返回指定连接最近一次 IMAP 错误或服务端响应。'),
+    command('IMAP_取错误类别', [{ name: '连接', type: 'longLong', description: '连接 ID；0 表示默认连接（可省略）。'}], 'wideString', '把最近一次错误归入稳定类别：认证失败、令牌过期、证书错误、超时、限流、其它；无错误时返回「无错误」。')
   ]
 });
 
-export const NETWORK_LIBRARY_MODULES: LingBuilderModuleManifest[] = [HTTP_CLIENT_MODULE, CDP_CLIENT_MODULE, WEB_HTTP_MODULE, NOTIFY_MODULE, tcp, udp, dns, url, cookie, ftp, pop3, imap, MICROSOFT_GRAPH_MODULE];
+export const NETWORK_LIBRARY_MODULES: LingBuilderModuleManifest[] = [HTTP_CLIENT_MODULE, CDP_CLIENT_MODULE, WEB_HTTP_MODULE, NOTIFY_MODULE, tcp, udp, dns, url, cookie, ftp, pop3, imap, MICROSOFT_GRAPH_MODULE, CAPTCHA_PLATFORM_MODULE];
