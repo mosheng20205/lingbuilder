@@ -28,6 +28,36 @@ export interface LingBuilderReleaseNote {
 
 export const LINGBUILDER_RELEASE_NOTES: readonly LingBuilderReleaseNote[] = [
   {
+    version: '0.8.56',
+    date: '2026-12-19',
+    title: '新增 Microsoft Graph 邮箱与打码平台模块，FBro 升级 5.43.62',
+    sections: [
+      {
+        title: '新功能',
+        items: [
+          'FBro 浏览器模块升级到 FBro 5.43.62（CEF 135.0.21）：VIP 指纹模块升级 2.5.0，新增 FBroVIP_GPUWebGL_设置GPU功能列表（透传 GPUFeaturesList 配置）；performanceCheck 支持 maximum 与 minimum 相同（定值累增）及 0.0001 精度；userAgent.onlyMain 可只覆写主 User-Agent；同步包含官方 VIP 高级功能线程锁正常等待、WSS 拦截指针 move 后继续使用等修复。',
+          'FBro VIP 模块补齐后台实例键鼠触摸命令：FBroVIP_实例发送键盘事件、FBroVIP_实例发送鼠标事件、FBroVIP_实例发送触摸事件，直接对 FBro_后台创建 / FBro_实例打开原生UI 返回的句柄派发输入事件，不依赖设计器控件，异步结果用 FBro任务_* 读取；这三类 VIP 键鼠派发命令在模块信息查询中默认可见。',
+          'AI Bridge 的 module.info 命令搜索支持中英文联想词与空格多词（如「键盘 / 按键」「鼠标 / 点击 / 滚轮」「键鼠」「触摸 / 触控」），外部 AI 查询模块命令时更容易命中。'
+        ]
+      },
+      {
+        title: '新模块',
+        items: [
+          '新增内置模块 Microsoft Graph 邮箱（lingbuilder.net.microsoft-graph 1.0.0，21 条命令）：OAuth 2.0 授权码 + PKCE 登录（系统浏览器 + 本地回调）、DPAPI 当前用户密文令牌持久化与 Refresh Token 自动刷新、401 自动刷新重试；支持读取当前用户、邮件文件夹、邮件列表、搜索、邮件详情、纯文本/HTML 正文、附件列表与下载，支持普通发信、带附件发信（≤3 MiB 直传、大附件走上传会话，单文件上限 100 MiB）、回复/全部回复、转发、标记已读、移动和删除邮件。',
+          '新增内置模块打码平台（lingbuilder.captcha.platform 1.0.0，13 条命令）：兼容 2Captcha / CapSolver，支持图片识别（文件与字节集）、Turnstile、Cloudflare cf_clearance、Arkose 验证码，支持余额、最近费用、请求次数查询与请求脱敏开关。'
+        ]
+      },
+      {
+        title: '问题修复',
+        items: [
+          'IMAP 邮箱模块 1.2.0：支持 OAuth2 XOAUTH2 登录、严格 TLS 证书校验、多账号并发连接句柄、UIDVALIDITY / UID 操作与错误分类；修复 IMAP_保存附件 运行时签名与命令声明不一致的问题。',
+          'CDP 客户端模块 3.3.0：新增纯协议模式（CDP_设置纯协议模式 / CDP_纯协议调用 等，带方法级白名单与拒绝日志），新页面不再自动启用 Runtime.enable。',
+          'HTTP 服务端模块 2.4.0：新增访问令牌校验、CORS 允许来源、严格 Host 校验、一次性请求上限与安全配置快照读取（HTTP_设置访问令牌 / HTTP_设置允许来源 / HTTP_设置严格Host校验 / HTTP_设置一次性请求上限 / HTTP_取安全配置）。'
+        ]
+      }
+    ]
+  },
+  {
     version: '0.8.55',
     date: '2026-12-11',
     title: '标题栏精简与 FBro 后台原生 UI / new_emoji 兼容性修复',
