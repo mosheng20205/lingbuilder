@@ -15,20 +15,21 @@ const MODULE_ID = 'lingbuilder.fbro.sdk';
 const MODULE_RELATIVE_PATH = path.join('.lingbuilder', 'modules', MODULE_ID);
 const PACKAGED_MODULE_PREFIX = `resources/default-workspace/.lingbuilder/modules/${MODULE_ID}/`;
 const EXPECTED_VERSION = '135.0.21';
+const EXPECTED_FBRO_VERSION = '5.43.62';
 
 async function verifySource(projectRoot) {
   const moduleRoot = path.join(projectRoot, MODULE_RELATIVE_PATH);
   const manifest = JSON.parse(await fsp.readFile(path.join(moduleRoot, 'lingbuilder.module.json'), 'utf8'));
   const runtimeManifest = JSON.parse(await fsp.readFile(path.join(moduleRoot, 'sdk', 'runtime-manifest.json'), 'utf8'));
   if (manifest.id !== MODULE_ID || manifest.schemaVersion !== 2) throw new Error('FBro SDK 模块清单无效。');
-  if (runtimeManifest.sdkVersion !== EXPECTED_VERSION || runtimeManifest.architecture !== 'x64') {
-    throw new Error(`FBro SDK 版本/架构不匹配：${runtimeManifest.sdkVersion}/${runtimeManifest.architecture}`);
+  if (runtimeManifest.fbroVersion !== EXPECTED_FBRO_VERSION || runtimeManifest.sdkVersion !== EXPECTED_VERSION || runtimeManifest.architecture !== 'x64') {
+    throw new Error(`FBro 版本/架构不匹配：${runtimeManifest.fbroVersion}/${runtimeManifest.sdkVersion}/${runtimeManifest.architecture}`);
   }
-  if (!Array.isArray(runtimeManifest.files) || runtimeManifest.files.length !== 78) {
-    throw new Error(`FBro 运行时必须为 78 项，实际 ${runtimeManifest.files?.length || 0} 项。`);
+  if (!Array.isArray(runtimeManifest.files) || runtimeManifest.files.length !== 243) {
+    throw new Error(`FBro 运行时必须为 243 项，实际 ${runtimeManifest.files?.length || 0} 项。`);
   }
   const totalRuntimeBytes = runtimeManifest.files.reduce((sum, entry) => sum + Number(entry.size || 0), 0);
-  if (totalRuntimeBytes < 380_000_000) throw new Error(`FBro 运行时体积异常：${totalRuntimeBytes} bytes。`);
+  if (totalRuntimeBytes < 385_000_000) throw new Error(`FBro 运行时体积异常：${totalRuntimeBytes} bytes。`);
   for (const relative of ['libcef.dll', 'FBroSubprocess.exe', 'locales/zh-CN.pak']) {
     if (!runtimeManifest.files.some(entry => entry.path === relative)) throw new Error(`FBro 运行时清单缺少 ${relative}。`);
   }

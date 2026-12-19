@@ -707,7 +707,7 @@ const FBRO_VIP_PARAM_DOCS: ParamDocTable = {
 
 const vipEntries = [
   ...FBRO_VIP_OFFICIAL_ENTRIES,
-  api('FBroVIP_应用指纹JSON', 'LB_FBro_ApplyFingerprintJson', [{ name: '控件名', type: 'controlRef' }, { name: 'JSON', type: 'wideString' }], 'int', '通过 UTF-16 JSON 批量应用完整直接指纹配置，覆盖浏览器、屏幕、GPU、WebRTC、时区、电池、位置、设备、Canvas/WebGL/Audio 和 User-Agent Data；不会暴露 Key。', { ...vipAggregateOptions, runtimeName: 'FBro指纹_应用配置' }),
+  api('FBroVIP_应用指纹JSON', 'LB_FBro_ApplyFingerprintJson', [{ name: '控件名', type: 'controlRef' }, { name: 'JSON', type: 'wideString' }], 'int', '通过 UTF-16 JSON 批量应用完整直接指纹配置，覆盖浏览器、屏幕、GPU（含 GPUFeaturesList）、WebRTC、时区、电池、位置、设备、Canvas/WebGL/Audio 和 User-Agent Data；performanceCheck 支持 minimum/maximum 默认 0.3/1、max==min 定值累增与 0.0001 精度，userAgent.onlyMain 可只覆写主 UA；不会暴露 Key。', { ...vipAggregateOptions, runtimeName: 'FBro指纹_应用配置' }),
   api('FBroVIP_取已应用配置JSON', 'LB_FBro_GetAppliedFingerprintJson', [{ name: '控件名', type: 'controlRef' }], 'wideString', '取得最近一次成功应用的规范化指纹配置与 User-Agent Data JSON。', { ...vipAggregateOptions, runtimeName: 'FBro指纹_取已应用配置' }),
   api('FBroVIP_取授权信息JSON', 'LB_FBro_GetVipLicenseInfoJson', [], 'wideString', '读取脱敏的 VIP 授权状态、版本、授权范围和有效期；不返回 Key。', { ...vipAggregateOptions, runtimeName: 'FBro指纹_取授权信息' }),
   api('FBroVIP_取调用次数', 'LB_FBro_GetFingerprintCallCount', [{ name: '控件名', type: 'controlRef' }], 'wideString', '查询 VIP 指纹调用次数。', { ...vipAggregateOptions, runtimeName: 'FBro指纹_取调用次数' }),
@@ -802,5 +802,5 @@ export const FBRO_SUBMODULES: LingBuilderModuleManifest[] = [
   module('lingbuilder.fbro.automation', 'FBro自动化模块', '系统', '提供受管异步 JavaScript 任务与类型化 Frame 操作。', withParamDocs(FBRO_AUTOMATION_PARAM_DOCS, automationEntries)),
   module('lingbuilder.fbro.objects', 'FBro受管对象模块', '系统', '提供任务、缓冲及 Value、Dictionary、List、Stream、Image、Certificate、DragData 的类型化不透明句柄 API。', withParamDocs(FBRO_OBJECTS_PARAM_DOCS, objectEntries)),
   module('lingbuilder.fbro.network', 'FBro高级网络模块', '网络', '提供显式启用的代理与认证高级 API，以及基于 Chromium 网络栈的纯协议 HTTP 请求响应读取（下载块事件领取、响应对象/响应头读取）。', withParamDocs(FBRO_NETWORK_PARAM_DOCS, networkEntries), '2.2.0'),
-  module('lingbuilder.fbro.vip', 'FBro VIP 指纹模块', '系统', '提供不泄露授权信息的结构化 VIP 指纹入口。', withParamDocs(FBRO_VIP_PARAM_DOCS, vipEntries), '2.4.0')
+  module('lingbuilder.fbro.vip', 'FBro VIP 指纹模块', '系统', '提供不泄露授权信息的结构化 VIP 指纹入口。', withParamDocs(FBRO_VIP_PARAM_DOCS, vipEntries), '2.5.0')
 ];

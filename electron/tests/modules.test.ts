@@ -648,12 +648,14 @@ test('全部内置方法的控件参数统一使用 controlRef、裸补全和明
       // lingbuilder.fbro.vip 2.3.0→2.4.0 新增 FBroVIP_实例发送键盘/鼠标/触摸事件 3 命令 6 参数
       //（直调 LB_FBro_VipDevToolsCommandAsync，无新增 controlRef），且 6 条 VIP 键鼠/触摸命令均默认可见。
       // 合计 +8 命令 +44 参数，无 controlRef（实算摘要 5b0b5db7/556d2222）。
+      // 基线 2026-12-19 写回（FBro 5.43.62 GPUFeaturesList）：lingbuilder.fbro.vip 2.5.0 新增
+      // FBroVIP_GPUWebGL_设置GPU功能列表 +1 命令 +2 参数 +1 controlRef（控件名+参数JSON），实算摘要 253c47d5/aea9cd61。
       modules: 108,
-      commands: 4662,
-      parameters: 8722,
-      controlReferences: 1503,
-      commandDigest: '5b0b5db7',
-      parameterDigest: '556d2222'
+      commands: 4663,
+      parameters: 8724,
+      controlReferences: 1504,
+      commandDigest: '253c47d5',
+      parameterDigest: 'aea9cd61'
     },
     '内置模块的每个方法和每个参数必须进入稳定 controlRef 审计目录'
   );
@@ -1266,12 +1268,14 @@ test('工作区已安装模块全部通过 controlRef 清单和示例门禁', as
       // 基线 2026-12-11 写回（FBro 实例键鼠/触摸派发批次）：内置 +8 命令 +44 参数
       //（FBro_实例发送鼠标单击/移动/滚轮/按键/触摸事件 + FBroVIP_实例发送键盘/鼠标/触摸事件，
       // 无新增 controlRef），磁盘侧无独立变化（实算摘要 c75f3465/b53f8f3f）。
+      // 基线 2026-12-19 再写回（FBro 5.43.62 GPUFeaturesList）：内置 +1 命令 +2 参数 +1 controlRef，
+      // 磁盘侧无独立变化（实算摘要 3a557447/9fa91f10）。
       modules: 124,
-      commands: 8876,
-      parameters: 21349,
-      commandDigest: 'c75f3465',
-      controlReferences: 5285,
-      parameterDigest: 'b53f8f3f'
+      commands: 8877,
+      parameters: 21351,
+      commandDigest: '3a557447',
+      controlReferences: 5286,
+      parameterDigest: '9fa91f10'
   }, '内置、官方和当前工作区第三方模块的每个方法与参数都必须进入全量审计');
   // OpenCV 以内置清单为准：本机未装 SDK 时磁盘上的同名清单是只有骨架的占位包（0 命令、无 targets）。
   const manifest = BUILTIN_MODULES.find(module => module.id === OPENCV_MODULE_ID) || auditedManifests.get('lingbuilder.opencv.sdk');
@@ -3057,9 +3061,10 @@ test('FBro browser 2.5 keeps 2.1 submodules compatible with the v3 event core', 
   // network 2.1.0→2.2.0（纯协议响应读取族）外仍为 2.1.0。
   // 基线 2026-10-29 写回：fbro.browser 2.13.0（弹窗顶层窗口控制三命令）。
   // 基线 2026-12-11 写回：fbro.browser 2.14.0（实例键鼠/触摸 5 命令）、fbro.vip 2.4.0（VIP 实例键鼠/触摸 3 命令）。
+  // 基线 2026-12-19 写回：FBro 5.43.62 新增 GPUFeaturesList，fbro.vip 2.4.0→2.5.0。
   assert.equal(callable.find(module => module.id === 'lingbuilder.fbro.browser')?.version, '2.14.0');
   assert.ok(callable.filter(module => module.id !== 'lingbuilder.fbro.browser' && module.id !== 'lingbuilder.fbro.vip' && module.id !== 'lingbuilder.fbro.network').every(module => module.version === '2.1.0'));
-  assert.equal(callable.find(module => module.id === 'lingbuilder.fbro.vip')?.version, '2.4.0');
+  assert.equal(callable.find(module => module.id === 'lingbuilder.fbro.vip')?.version, '2.5.0');
   assert.equal(callable.find(module => module.id === 'lingbuilder.fbro.network')?.version, '2.2.0');
   assert.ok(callable.filter(module => module.id !== 'lingbuilder.fbro.browser').every(module =>
     module.dependencies?.some(dependency => dependency.moduleId === 'lingbuilder.fbro.browser'
@@ -3080,7 +3085,8 @@ test('FBro module family exposes one manager entry and atomically enables the st
   // 2026-09-29 六写回：FBro_实例取Cookie（fbro.browser 2.12.0，后台实例收割登录态 Cookie）。
   // 2026-10-29 写回：弹窗顶层窗口控制三命令（fbro.browser 2.13.0，713→716）。
   // 2026-12-11 写回：实例键鼠/触摸派发 8 命令（fbro.browser +5 / fbro.vip +3，716→724）。
-  assert.equal(countModuleCommands(family), 724);
+  // 2026-12-19 写回：FBro 5.43.62 GPUFeaturesList（fbro.vip +1，724→725）。
+  assert.equal(countModuleCommands(family), 725);
   assert.equal(isModuleHiddenByFamily('lingbuilder.fbro.browser'), false);
   assert.equal(isModuleHiddenByFamily('lingbuilder.fbro.objects'), true);
   assert.equal(isModuleHiddenByFamily('lingbuilder.fbro.sdk'), true);
@@ -3199,17 +3205,18 @@ test('FBro official SDK coverage catalog remains complete and classified', async
       classificationReason: string;
     }>;
   };
-        // 基线 2026-09-09 写回：FBro 官方 SDK 升级到火山版 5.39.53（chromium 135.0.7049.115），
-      // 头 77→73、签名族 1079→1071（删除 FBroClientBase/FBroExtension/FBroExtensionHandler/FBroRenderHandler 四头）。
-      assert.equal(catalog.headerCount, 73);
-  assert.equal(catalog.signatureCount, 1071);
-  assert.equal(catalog.rawDeclarationCount, 1083);
-  assert.equal(catalog.signatures.length, 1071);
+      // 基线 2026-12-19 写回：FBro 官方 SDK 升级到火山版 5.43.62（chromium 135.0.7049.115），
+      // 头 73→77、签名族 1071→1084（恢复 FBroClientBase/FBroExtension/FBroExtensionHandler/FBroRenderHandler 四头，
+      // 并新增 BrowserHost 4 项、Extension 8 项、VIP GPUFeaturesList 1 项）。
+      assert.equal(catalog.headerCount, 77);
+  assert.equal(catalog.signatureCount, 1084);
+  assert.equal(catalog.rawDeclarationCount, 1096);
+  assert.equal(catalog.signatures.length, 1084);
   assert.ok(catalog.signatures.every(item => ['highLevel', 'advancedSafe', 'internal'].includes(item.classification)
     && ['implemented', 'planned', 'notApplicable'].includes(item.implementationStatus)
     && item.classificationReason.length > 0));
-  assert.equal(catalog.signatures.filter(item => item.classification === 'advancedSafe' && item.implementationStatus === 'implemented').length, 550);
-  assert.equal(catalog.signatures.filter(item => item.classification === 'advancedSafe' && item.implementationStatus === 'planned').length, 450);
+  assert.equal(catalog.signatures.filter(item => item.classification === 'advancedSafe' && item.implementationStatus === 'implemented').length, 551);
+  assert.equal(catalog.signatures.filter(item => item.classification === 'advancedSafe' && item.implementationStatus === 'planned').length, 462);
   assert.equal(catalog.signatures.filter(item => item.implementationStatus === 'notApplicable').length, 15);
   assert.match(catalog.signatures.find(item => item.officialName === 'FBroHsBrowserHost_RunFileDialog')?.classificationReason || '', /阻塞/u);
   assert.ok(catalog.signatures.filter(item => item.classification === 'highLevel').every(item => item.implementationStatus === 'implemented'));
@@ -3237,30 +3244,38 @@ test('FBro official SDK coverage catalog remains complete and classified', async
   assert.ok(catalog.eventCatalog.filter(item => /Paint/u.test(item.officialName)).every(item => item.maxHz === 60));
 
   const vip = catalog.signatures.filter(item => item.moduleId === 'lingbuilder.fbro.vip');
-  assert.equal(vip.length, 188);
-  assert.equal(vip.filter(item => item.implementationStatus === 'implemented').length, 188);
+  assert.equal(vip.length, 189);
+  assert.equal(vip.filter(item => item.implementationStatus === 'implemented').length, 189);
   assert.equal(vip.filter(item => item.implementationStatus === 'planned').length, 0);
   const directFingerprintSurface = vip.filter(item => /(FingerPrint|FingerCount|SetVir|VIPUserAgentData)/u.test(item.officialName));
-  assert.equal(directFingerprintSurface.length, 87);
+  assert.equal(directFingerprintSurface.length, 88);
   assert.ok(directFingerprintSurface.every(item => item.implementationStatus === 'implemented'));
 });
 
-test('FBro VIP 188 项逐项公开并通过安全 C ABI、模块 binding 与双后端运行时接入', async () => {
+test('FBro 5.43.62 桥接保持性能检查缺省值与新高精度，并适配 User-Agent 与 GPUFeaturesList ABI', async () => {
+  const bridge = await fs.readFile(path.resolve(import.meta.dirname, '..', 'native', 'fbro-bridge', 'LingBuilderFbroBridge.cpp'), 'utf8');
+  assert.match(bridge, /FBroHsVIPControl_SetDisablePerformanceCheck\(vip, ReadJsonBool\(value, "disabled", 0\) \? TRUE : FALSE,\s*ReadJsonNumber\(value, "minimum", 0\.3\), ReadJsonNumber\(value, "maximum", 1\.0\)\);/u);
+  assert.match(bridge, /FBroHsVIPControl_SetVirUserAgent\(vip, user_agent, ReadJsonBool\(value, "onlyMain", 0\) \? TRUE : FALSE\);/u);
+  assert.match(bridge, /FBroHsVIPControl_SetVirGPUFeaturesList/u);
+});
+
+test('FBro VIP 189 项逐项公开并通过安全 C ABI、模块 binding 与双后端运行时接入', async () => {
   const manifest = BUILTIN_MODULES.find(item => item.id === 'lingbuilder.fbro.vip');
   assert.ok(manifest);
-  assert.equal(FBRO_VIP_API_CATALOG.length, 188);
+  assert.equal(FBRO_VIP_API_CATALOG.length, 189);
   // 2026-09-29：2.2.0 新增 LingBuilder 扩展命令 FBroVIP_实例设置新窗口转标签页（非官方 188 项，
   // LB_FBro_SetPopupToTab：Chrome 原生UI 的新窗口自动转本窗口新标签页），总数 198→199。
   // 2026-09-29：2.3.0 新增 FBroVIP_实例应用指纹JSON（共用 LB_FBro_ApplyFingerprintJson，对后台
   // 实例/弹窗句柄应用指纹，不登记别名），总数 199→200。
   // 2026-12-11：2.4.0 新增 FBroVIP_实例发送键盘/鼠标/触摸事件 3 条实例句柄命令，总数 200→203，single 181→184。
-  assert.equal(manifest.contributes?.commands?.length, 203);
-  assert.equal(manifest.contributes?.commands?.filter(item => item.officialCapability).length, 188);
-  assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'single').length, 184);
+  // 2026-12-19：2.5.0 随 FBro 5.43.62 新增 FBroVIP_GPUWebGL_设置GPU功能列表 1 条，总数 203→204，single 184→185。
+  assert.equal(manifest.contributes?.commands?.length, 204);
+  assert.equal(manifest.contributes?.commands?.filter(item => item.officialCapability).length, 189);
+  assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'single').length, 185);
   assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'managed').length, 6);
   assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'secureReplacement').length, 3);
   assert.equal(manifest.contributes?.commands?.filter(item => item.capabilityKind === 'aggregate').length, 10);
-  assert.equal(new Set(FBRO_VIP_API_CATALOG.map(item => item.command.name)).size, 188);
+  assert.equal(new Set(FBRO_VIP_API_CATALOG.map(item => item.command.name)).size, 189);
   assert.ok(FBRO_VIP_API_CATALOG.every(item => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(item.command.name)));
   assert.ok(FBRO_VIP_API_CATALOG.every(item => item.command.category && item.command.aliases?.includes(item.officialName)));
   assert.ok(FBRO_VIP_API_CATALOG.some(item => item.command.name === 'FBroVIP_DOM_取文档'
@@ -3279,8 +3294,8 @@ test('FBro VIP 188 项逐项公开并通过安全 C ABI、模块 binding 与双�
   assert.match(win32Runtime, /FBro指纹_DOM异步命令\(controlName, L"FBroHsDevToolsDOM_getDocument", argsJson\)/u);
   assert.match(win32Runtime, /FBroVIP单项_应用配置路径\(controlName, L"gpuVendor", argsJson\)/u);
   assert.match(newEmojiRuntime, /static long long FBroVIP单项_[0-9A-F]{12}/u);
-  assert.equal((win32Runtime.match(/FBroVIP单项_[0-9A-F]{12}\(/gu) || []).length, 188);
-  assert.equal((newEmojiRuntime.match(/FBroVIP单项_[0-9A-F]{12}\(/gu) || []).length, 188);
+  assert.equal((win32Runtime.match(/FBroVIP单项_[0-9A-F]{12}\(/gu) || []).length, 189);
+  assert.equal((newEmojiRuntime.match(/FBroVIP单项_[0-9A-F]{12}\(/gu) || []).length, 189);
 
   const bridge = await fs.readFile(path.resolve(import.meta.dirname, '..', 'native', 'fbro-bridge', 'LingBuilderFbroBridge.cpp'), 'utf8');
   const bridgeHeader = await fs.readFile(path.resolve(import.meta.dirname, '..', 'native', 'fbro-bridge', 'LingBuilderFbroBridge.h'), 'utf8');
@@ -4997,7 +5012,8 @@ test('FBro user documentation covers public events, classified slots and public 
   // 基线 2026-10-29 写回：704 → 707（fbro.browser 2.13.0 弹窗顶层窗口控制三命令：
   // FBro_实例取窗口句柄/取窗口边界JSON/设置窗口边界，随 fbro README 命令表同步）。
   // 基线 2026-12-11 写回：707 → 715（fbro.browser 2.14.0 实例键鼠/触摸 5 命令 + fbro.vip 2.4.0 实例键鼠/触摸 3 命令）。
-  assert.equal(publicCommands.length, 715);
+  // 基线 2026-12-19 写回：715 → 716（FBro 5.43.62 新增 GPUFeaturesList 1 条）。
+  assert.equal(publicCommands.length, 716);
   assert.equal(internalCommands.length, 9);
   assert.ok(document.includes('FBro_绑定事件(FBro浏览器1, "新窗口打开前", &处理新窗口)'));
   assert.ok(document.includes(
@@ -7815,7 +7831,7 @@ test('FBro native dependency materializer preserves directories and only repairs
     files.push({ path: relative, size: content.length, sha256: crypto.createHash('sha256').update(content).digest('hex') });
   }
   await fs.writeFile(path.join(sdk, 'runtime-manifest.json'), JSON.stringify({
-    schemaVersion: 1, sdkVersion: '135.0.21', architecture: 'x64', bridgeVersion: '2.9.7', files
+    schemaVersion: 1, sdkVersion: '135.0.21', fbroVersion: '5.43.62', architecture: 'x64', bridgeVersion: '2.9.7', files
   }), 'utf8');
   const manifest = BUILTIN_MODULES.find(item => item.id === 'lingbuilder.fbro.browser');
   assert.ok(manifest);
@@ -7881,6 +7897,7 @@ async function writeFbroVersionFixture(sdk: string, bridgeVersion: string, bridg
     writeFixture(path.join(sdk, 'runtime-manifest.json'), JSON.stringify({
       schemaVersion: 1,
       sdkVersion: '135.0.21',
+      fbroVersion: '5.43.62',
       architecture: 'x64',
       bridgeVersion,
       files: [{ path: 'libcef.dll', size: cefRuntime.length, sha256: crypto.createHash('sha256').update(cefRuntime).digest('hex') }]
@@ -7940,7 +7957,7 @@ test('FBro 所有候选版本都不匹配时回退旧副本并给出精确版本
       preferredTargetId: 'windows-msvc-x64'
     };
     const plan = await materializeModuleNativeDependencies([module], layout);
-    assert.match(plan.blockingDiagnostics.join('\n'), /需要 135\.0\.21\/Bridge 2\.9\.7\/x64，实际为 135\.0\.21\/Bridge 2\.9\.3\/x64/u);
+    assert.match(plan.blockingDiagnostics.join('\n'), /需要 FBro 5\.43\.62\/SDK 135\.0\.21\/Bridge 2\.9\.7\/x64，实际为 5\.43\.62\/SDK 135\.0\.21\/Bridge 2\.9\.3\/x64/u);
   } finally {
     if (previousFbroSdkRoot === undefined) delete process.env.FBRO_SDK_ROOT;
     else process.env.FBRO_SDK_ROOT = previousFbroSdkRoot;
@@ -8018,6 +8035,7 @@ test('FBro 与 CEF3 仅阻断进程内控件，独立进程共存时隔离两套
     writeFixture(path.join(fbroSdk, 'runtime-manifest.json'), JSON.stringify({
       schemaVersion: 1,
       sdkVersion: '135.0.21',
+      fbroVersion: '5.43.62',
       architecture: 'x64',
       bridgeVersion: '2.9.7',
       files: fbroFiles
@@ -8095,6 +8113,7 @@ test('FBro 单独启用时运行时只落 bin 顶层，fbro-host 只承载宿主
     writeFixture(path.join(fbroSdk, 'runtime-manifest.json'), JSON.stringify({
       schemaVersion: 1,
       sdkVersion: '135.0.21',
+      fbroVersion: '5.43.62',
       architecture: 'x64',
       bridgeVersion: '2.9.7',
       files: fbroFiles

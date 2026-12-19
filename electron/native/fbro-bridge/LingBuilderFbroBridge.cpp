@@ -10310,6 +10310,7 @@ int __stdcall LB_FBro_ApplyFingerprintJson(LB_FBRO_HANDLE browser, const wchar_t
   LB_FBRO_APPLY_STRING("gpuArchitecture", FBroHsVIPControl_SetVirGPUArchitecture);
   LB_FBRO_APPLY_STRING("gpuDevice", FBroHsVIPControl_SetVirGPUDevice);
   LB_FBRO_APPLY_STRING("gpuDescription", FBroHsVIPControl_SetVirGPUDescription);
+  LB_FBRO_APPLY_STRING("gpuFeaturesList", FBroHsVIPControl_SetVirGPUFeaturesList);
   if (dict->GetType("gpuSubgroupMinSize") == VTYPE_INT)
     FBroHsVIPControl_SetVirGPUSubgroupMinSize(vip, static_cast<unsigned>(std::max(0, dict->GetInt("gpuSubgroupMinSize"))));
   if (dict->GetType("gpuSubgroupMaxSize") == VTYPE_INT)
@@ -10354,8 +10355,10 @@ int __stdcall LB_FBro_ApplyFingerprintJson(LB_FBRO_HANDLE browser, const wchar_t
       static_cast<int>(ReadJsonNumber(value, "configuration", 0)));
   }
   if (auto value = ReadJsonDictionary(dict, "performanceCheck")) {
+    // FBro 5.43.62：最大值可与最小值相同（定值累增），且保留 double 精度到 0.0001；
+    // 缺省值对齐官方控制器（minimum=0.3ms，maximum=1ms），避免仅传 disabled 时退化成 0~0。
     FBroHsVIPControl_SetDisablePerformanceCheck(vip, ReadJsonBool(value, "disabled", 0) ? TRUE : FALSE,
-      ReadJsonNumber(value, "minimum", 0), ReadJsonNumber(value, "maximum", 0));
+      ReadJsonNumber(value, "minimum", 0.3), ReadJsonNumber(value, "maximum", 1.0));
   }
   if (auto value = ReadJsonDictionary(dict, "s5Auth")) {
     const auto url = ReadJsonWide(value, "url");
@@ -10486,7 +10489,8 @@ int __stdcall LB_FBro_ApplyFingerprintJson(LB_FBRO_HANDLE browser, const wchar_t
     if (auto brands = CreateDoubleStringFromJson(value, "brands")) FBroHsVIPUserAgentData_SetBrands(user_agent, brands);
     if (auto versions = CreateDoubleStringFromJson(value, "fullVersionList")) FBroHsVIPUserAgentData_SetFullVersionList(user_agent, versions);
     if (auto factors = CreateStringListFromJson(value, "formFactors")) FBroHsVIPUserAgentData_SetFormFactors(user_agent, factors);
-    FBroHsVIPControl_SetVirUserAgent(vip, user_agent);
+    // FBro 5.43.62 增加 onlymain：false 保留完整 User-Agent Data 应用语义，true 时只覆写主 UA 字段。
+    FBroHsVIPControl_SetVirUserAgent(vip, user_agent, ReadJsonBool(value, "onlyMain", 0) ? TRUE : FALSE);
     user_agent_json = VipUserAgentJson(user_agent);
 #undef LB_FBRO_APPLY_UA_STRING
   }

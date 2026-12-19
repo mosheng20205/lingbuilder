@@ -21,13 +21,14 @@
 ### FBro SDK
 
 - 模块 ID：`lingbuilder.fbro.sdk`
-- 模块版本：`135.0.21.2.2.0`
-- FBro SDK 版本：`135.0.21`
+- 模块版本：`135.0.21.2.9.7.fbro5.43.62`
+- FBro 官方版本：`5.43.62`（CEF `135.0.21`）
 - 平台：`Windows x64`
-- 压缩包：`lingbuilder-fbro-sdk-135.0.21.2.2.0-windows-x64.zip`
-- 下载地址：<https://msimgimg.xyz/uploads/lingbuilder-fbro-sdk-135.0.21.2.2.0-windows-x64.zip>
-- 文件大小：`245575922` 字节（约 `234.20 MiB`）
-- SHA-256：`99ed17b2d649a91acf7552a5fce9427541a9fef287cbd8ef5a5855ebd449361f`
+- 压缩包：`lingbuilder-fbro-sdk-135.0.21.2.9.7.fbro5.43.62-windows-x64.zip`
+- 下载地址：<https://msimgimg.xyz/uploads/lingbuilder-fbro-sdk-135.0.21.2.9.7.fbro5.43.62-windows-x64.zip>
+- 文件大小：`230499158` 字节（约 `219.82 MiB`；解压后 `674486666` 字节，653 个文件）
+- SHA-256：`e3b9769674421cf1e3fc4bef57eecba37b0b54e7f8706f45afd0398e7446ebe9`
+- 在线清单：`sequence 28`（2026-12-19 发布）
 - ZIP 顶层目录：`lingbuilder.fbro.sdk/`
 
 ## 直链验证结果
@@ -83,3 +84,9 @@
 - API：`GET /api/sdk-dependencies/status`、`POST /api/sdk-dependencies/install`、`POST /api/sdk-dependencies/cancel`。
 - 缺失错误码：`SDK_DEPENDENCY_REQUIRED`。桌面请求包装器只在安装成功后自动重放一次；AI Bridge/CLI 只返回诊断，不静默下载。
 - 发布门禁：`electron/scripts/verify-on-demand-sdk-release.cjs` 要求 `win-unpacked` 和 NSIS 安装包完全排除两项 SDK 模块目录，并拒绝任何藏在默认工作区或文档示例中的 `libcef.dll`、FBro/CEF3 Bridge 等 SDK 二进制副本；同时校验安装包保留 `aria2c.exe` 及其许可文件。
+
+## 2026-12-19 FBro 5.43.62 直链复核
+
+- 公网直链：`https://msimgimg.xyz/uploads/lingbuilder-fbro-sdk-135.0.21.2.9.7.fbro5.43.62-windows-x64.zip`。
+- `HEAD` 返回 `200 OK`、`Content-Type: application/zip`、`Content-Length: 230499158`、`Accept-Ranges: bytes`；Range 首 5 字节为 `50 4B 03 04 14`（ZIP 魔数）。
+- 服务器侧回源整包下载 SHA-256 为 `e3b9769674421cf1e3fc4bef57eecba37b0b54e7f8706f45afd0398e7446ebe9`，与本地归档、在线清单 `sequence 28` 逐字一致。

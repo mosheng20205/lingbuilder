@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
   "baseline": {
-    "fbroVersion": "5.39.53",
+    "fbroVersion": "5.43.62",
     "cefVersion": "135.0.21",
     "platform": "windows-msvc-x64"
   },
-  "headerCount": 73,
-  "signatureCount": 1071,
-  "rawDeclarationCount": 1083,
+  "headerCount": 77,
+  "signatureCount": 1084,
+  "rawDeclarationCount": 1096,
   "duplicateNames": [
     {
       "name": "FBroBinaryValueList_Creat",
@@ -52,21 +52,21 @@
   ],
   "summary": {
     "highLevel": 56,
-    "advancedSafe": 1012,
+    "advancedSafe": 1025,
     "internal": 3,
-    "implemented": 606,
-    "planned": 450,
+    "implemented": 607,
+    "planned": 462,
     "notApplicable": 15,
     "modules": {
       "lingbuilder.fbro.events": 56,
-      "lingbuilder.fbro.browser": 73,
-      "lingbuilder.fbro.session": 16,
-      "lingbuilder.fbro.automation": 247,
+      "lingbuilder.fbro.browser": 75,
+      "lingbuilder.fbro.session": 24,
+      "lingbuilder.fbro.automation": 249,
       "lingbuilder.fbro.transfer": 32,
       "lingbuilder.fbro.network": 145,
       "lingbuilder.fbro.osr": 46,
       "lingbuilder.fbro.objects": 268,
-      "lingbuilder.fbro.vip": 188
+      "lingbuilder.fbro.vip": 189
     }
   },
   "headers": [
@@ -92,7 +92,7 @@
     },
     {
       "header": "FBroBrowserHost.h",
-      "signatureCount": 55
+      "signatureCount": 59
     },
     {
       "header": "FBroBrowserListControl.h",
@@ -105,6 +105,10 @@
     {
       "header": "FBroClient.h",
       "signatureCount": 1
+    },
+    {
+      "header": "FBroClientBase.h",
+      "signatureCount": 0
     },
     {
       "header": "FBroCommand.h",
@@ -145,6 +149,14 @@
     {
       "header": "FBroEValueControl.h",
       "signatureCount": 23
+    },
+    {
+      "header": "FBroExtension.h",
+      "signatureCount": 8
+    },
+    {
+      "header": "FBroExtensionHandler.h",
+      "signatureCount": 0
     },
     {
       "header": "FBroFrame.h",
@@ -208,6 +220,10 @@
     },
     {
       "header": "FBroQueryHandler.h",
+      "signatureCount": 0
+    },
+    {
+      "header": "FBroRenderHandler.h",
       "signatureCount": 0
     },
     {
@@ -328,7 +344,7 @@
     },
     {
       "header": "FBroVIPInterface.h",
-      "signatureCount": 187
+      "signatureCount": 188
     },
     {
       "header": "FBroVIPStruct.h",
@@ -14531,6 +14547,60 @@
       "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
     },
     {
+      "functionId": "fbro.fbrobrowserhost.fbrohsbrowserhost_canexecutechromecommand.ec111703f6f0",
+      "signatureHash": "ec111703f6f0f11007355ce8a183bcb6770f10ab50e1e00c906088025599967e",
+      "header": "FBroBrowserHost.h",
+      "declaredInHeaders": [
+        "FBroBrowserHost.h"
+      ],
+      "officialName": "FBroHsBrowserHost_CanExecuteChromeCommand",
+      "officialSignature": "DLLEXPORT BOOL TEXPORTS FBroHsBrowserHost_CanExecuteChromeCommand(CefRefPtr<CefBrowser> browser, int command_id)",
+      "officialSignatures": [
+        "DLLEXPORT BOOL TEXPORTS FBroHsBrowserHost_CanExecuteChromeCommand(CefRefPtr<CefBrowser> browser, int command_id)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_ec111703f6f0f110",
+      "overloads": [
+        {
+          "overloadId": "ec111703f6f0-1",
+          "returnType": "BOOL",
+          "returnCodec": {
+            "codec": "bool"
+          },
+          "parameters": [
+            {
+              "name": "browser",
+              "cppType": "CefRefPtr<CefBrowser>",
+              "codec": "objectHandle",
+              "objectType": "CefBrowser"
+            },
+            {
+              "name": "command_id",
+              "cppType": "int",
+              "codec": "integer"
+            }
+          ],
+          "thread": "ui",
+          "execution": "sync",
+          "ownership": "value"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.automation",
+      "chineseName": "FBro高级_自动化_能否执行ChromeCommand_EC1117",
+      "terminologyStatus": "needsReview",
+      "untranslatedTokens": [
+        "Chrome",
+        "Command"
+      ],
+      "englishAliases": [
+        "FBroHsBrowserHost_CanExecuteChromeCommand"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
       "functionId": "fbro.fbrobrowserhost.fbrohsbrowserhost_closebrowser.a606dbdc8c03",
       "signatureHash": "a606dbdc8c03caac77017fd21d53dacba2ff166bccdb9e9775e8951f9b9a1b48",
       "header": "FBroBrowserHost.h",
@@ -15049,6 +15119,119 @@
       ],
       "englishAliases": [
         "FBroHsBrowserHost_DragTargetDrop"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbrobrowserhost.fbrohsbrowserhost_executechromecommand.150e10ac4ef4",
+      "signatureHash": "150e10ac4ef4c2aad4746d3b5e44793cd6ab25c1ea0b5dd24b80125869dbd8d8",
+      "header": "FBroBrowserHost.h",
+      "declaredInHeaders": [
+        "FBroBrowserHost.h"
+      ],
+      "officialName": "FBroHsBrowserHost_ExecuteChromeCommand",
+      "officialSignature": "DLLEXPORT void TEXPORTS FBroHsBrowserHost_ExecuteChromeCommand(CefRefPtr<CefBrowser> browser, int command_id, int disposition)",
+      "officialSignatures": [
+        "DLLEXPORT void TEXPORTS FBroHsBrowserHost_ExecuteChromeCommand(CefRefPtr<CefBrowser> browser, int command_id, int disposition)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_150e10ac4ef4c2aa",
+      "overloads": [
+        {
+          "overloadId": "150e10ac4ef4-1",
+          "returnType": "void",
+          "returnCodec": {
+            "codec": "void"
+          },
+          "parameters": [
+            {
+              "name": "browser",
+              "cppType": "CefRefPtr<CefBrowser>",
+              "codec": "objectHandle",
+              "objectType": "CefBrowser"
+            },
+            {
+              "name": "command_id",
+              "cppType": "int",
+              "codec": "integer"
+            },
+            {
+              "name": "disposition",
+              "cppType": "int",
+              "codec": "integer"
+            }
+          ],
+          "thread": "ui",
+          "execution": "sync",
+          "ownership": "value"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.automation",
+      "chineseName": "FBro高级_自动化_执行ChromeCommand_150E10",
+      "terminologyStatus": "needsReview",
+      "untranslatedTokens": [
+        "Chrome",
+        "Command"
+      ],
+      "englishAliases": [
+        "FBroHsBrowserHost_ExecuteChromeCommand"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbrobrowserhost.fbrohsbrowserhost_exitfullscreen.e5bcca56a5f3",
+      "signatureHash": "e5bcca56a5f3145fa5653c496ed0aaa12d9a0603199e15205a8ba81aaf5da671",
+      "header": "FBroBrowserHost.h",
+      "declaredInHeaders": [
+        "FBroBrowserHost.h"
+      ],
+      "officialName": "FBroHsBrowserHost_ExitFullscreen",
+      "officialSignature": "DLLEXPORT void TEXPORTS FBroHsBrowserHost_ExitFullscreen(CefRefPtr<CefBrowser> browser, BOOL will_cause_resize)",
+      "officialSignatures": [
+        "DLLEXPORT void TEXPORTS FBroHsBrowserHost_ExitFullscreen(CefRefPtr<CefBrowser> browser, BOOL will_cause_resize)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_e5bcca56a5f3145f",
+      "overloads": [
+        {
+          "overloadId": "e5bcca56a5f3-1",
+          "returnType": "void",
+          "returnCodec": {
+            "codec": "void"
+          },
+          "parameters": [
+            {
+              "name": "browser",
+              "cppType": "CefRefPtr<CefBrowser>",
+              "codec": "objectHandle",
+              "objectType": "CefBrowser"
+            },
+            {
+              "name": "will_cause_resize",
+              "cppType": "BOOL",
+              "codec": "bool"
+            }
+          ],
+          "thread": "ui",
+          "execution": "sync",
+          "ownership": "value"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.browser",
+      "chineseName": "FBro高级_浏览器_ExitFullscreen_E5BCCA",
+      "terminologyStatus": "needsReview",
+      "untranslatedTokens": [
+        "Exit",
+        "Fullscreen"
+      ],
+      "englishAliases": [
+        "FBroHsBrowserHost_ExitFullscreen"
       ],
       "classification": "advancedSafe",
       "implementationStatus": "planned",
@@ -16090,6 +16273,54 @@
       ],
       "englishAliases": [
         "FBroHsBrowserHost_IsDevTools"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbrobrowserhost.fbrohsbrowserhost_isfullscreen.abb33064ab31",
+      "signatureHash": "abb33064ab31d3130df0dfaf21731c605fc690e2dd482eb485bad44e8774e17a",
+      "header": "FBroBrowserHost.h",
+      "declaredInHeaders": [
+        "FBroBrowserHost.h"
+      ],
+      "officialName": "FBroHsBrowserHost_IsFullscreen",
+      "officialSignature": "DLLEXPORT BOOL TEXPORTS FBroHsBrowserHost_IsFullscreen(CefRefPtr<CefBrowser> browser)",
+      "officialSignatures": [
+        "DLLEXPORT BOOL TEXPORTS FBroHsBrowserHost_IsFullscreen(CefRefPtr<CefBrowser> browser)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_abb33064ab31d313",
+      "overloads": [
+        {
+          "overloadId": "abb33064ab31-1",
+          "returnType": "BOOL",
+          "returnCodec": {
+            "codec": "bool"
+          },
+          "parameters": [
+            {
+              "name": "browser",
+              "cppType": "CefRefPtr<CefBrowser>",
+              "codec": "objectHandle",
+              "objectType": "CefBrowser"
+            }
+          ],
+          "thread": "ui",
+          "execution": "sync",
+          "ownership": "value"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.browser",
+      "chineseName": "FBro高级_浏览器_是否Fullscreen_ABB330",
+      "terminologyStatus": "needsReview",
+      "untranslatedTokens": [
+        "Fullscreen"
+      ],
+      "englishAliases": [
+        "FBroHsBrowserHost_IsFullscreen"
       ],
       "classification": "advancedSafe",
       "implementationStatus": "planned",
@@ -28545,6 +28776,393 @@
       ],
       "englishAliases": [
         "FBroWindowInfoToEWindowInfo"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbroextension.fbrohsextension_gethandler.26c58aae9946",
+      "signatureHash": "26c58aae99465e6e05b968d9ef1f1f9b7bb8a390b244b574998db07d50bdf440",
+      "header": "FBroExtension.h",
+      "declaredInHeaders": [
+        "FBroExtension.h"
+      ],
+      "officialName": "FBroHsExtension_GetHandler",
+      "officialSignature": "DLLEXPORT CefRefPtr<FBroHsExtensionHandler> TEXPORTS FBroHsExtension_GetHandler(CefRefPtr<CefExtension> ExtensionHandler)",
+      "officialSignatures": [
+        "DLLEXPORT CefRefPtr<FBroHsExtensionHandler> TEXPORTS FBroHsExtension_GetHandler(CefRefPtr<CefExtension> ExtensionHandler)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_26c58aae99465e6e",
+      "overloads": [
+        {
+          "overloadId": "26c58aae9946-1",
+          "returnType": "CefRefPtr<FBroHsExtensionHandler>",
+          "returnCodec": {
+            "codec": "objectHandle",
+            "objectType": "FBroHsExtensionHandler"
+          },
+          "parameters": [
+            {
+              "name": "ExtensionHandler",
+              "cppType": "CefRefPtr<CefExtension>",
+              "codec": "objectHandle",
+              "objectType": "CefExtension"
+            }
+          ],
+          "thread": "any",
+          "execution": "task",
+          "ownership": "bridgeOwned"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.session",
+      "chineseName": "FBro高级_会话_取处理器_26C58A",
+      "terminologyStatus": "translated",
+      "untranslatedTokens": [],
+      "englishAliases": [
+        "FBroHsExtension_GetHandler"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbroextension.fbrohsextension_getidentifier.9df2f9cb2fdc",
+      "signatureHash": "9df2f9cb2fdcf03740e2d0a015c2653ba34a33a06966a9d7d0daa73d11b711ef",
+      "header": "FBroExtension.h",
+      "declaredInHeaders": [
+        "FBroExtension.h"
+      ],
+      "officialName": "FBroHsExtension_GetIdentifier",
+      "officialSignature": "DLLEXPORT CefRefPtr<FBroString> TEXPORTS FBroHsExtension_GetIdentifier(CefRefPtr<CefExtension> ExtensionHandler)",
+      "officialSignatures": [
+        "DLLEXPORT CefRefPtr<FBroString> TEXPORTS FBroHsExtension_GetIdentifier(CefRefPtr<CefExtension> ExtensionHandler)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_9df2f9cb2fdcf037",
+      "overloads": [
+        {
+          "overloadId": "9df2f9cb2fdc-1",
+          "returnType": "CefRefPtr<FBroString>",
+          "returnCodec": {
+            "codec": "objectHandle",
+            "objectType": "FBroString"
+          },
+          "parameters": [
+            {
+              "name": "ExtensionHandler",
+              "cppType": "CefRefPtr<CefExtension>",
+              "codec": "objectHandle",
+              "objectType": "CefExtension"
+            }
+          ],
+          "thread": "any",
+          "execution": "task",
+          "ownership": "bridgeOwned"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.session",
+      "chineseName": "FBro高级_会话_取标识_9DF2F9",
+      "terminologyStatus": "translated",
+      "untranslatedTokens": [],
+      "englishAliases": [
+        "FBroHsExtension_GetIdentifier"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbroextension.fbrohsextension_getloadercontext.c9b54b99fccc",
+      "signatureHash": "c9b54b99fcccd934ffb6634f07755719ca74884eb34320517d5d6af1299e4e7f",
+      "header": "FBroExtension.h",
+      "declaredInHeaders": [
+        "FBroExtension.h"
+      ],
+      "officialName": "FBroHsExtension_GetLoaderContext",
+      "officialSignature": "DLLEXPORT CefRefPtr<CefRequestContext> TEXPORTS FBroHsExtension_GetLoaderContext(CefRefPtr<CefExtension> ExtensionHandler)",
+      "officialSignatures": [
+        "DLLEXPORT CefRefPtr<CefRequestContext> TEXPORTS FBroHsExtension_GetLoaderContext(CefRefPtr<CefExtension> ExtensionHandler)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_c9b54b99fcccd934",
+      "overloads": [
+        {
+          "overloadId": "c9b54b99fccc-1",
+          "returnType": "CefRefPtr<CefRequestContext>",
+          "returnCodec": {
+            "codec": "objectHandle",
+            "objectType": "CefRequestContext"
+          },
+          "parameters": [
+            {
+              "name": "ExtensionHandler",
+              "cppType": "CefRefPtr<CefExtension>",
+              "codec": "objectHandle",
+              "objectType": "CefExtension"
+            }
+          ],
+          "thread": "any",
+          "execution": "task",
+          "ownership": "bridgeOwned"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.session",
+      "chineseName": "FBro高级_会话_取Loader上下文_C9B54B",
+      "terminologyStatus": "needsReview",
+      "untranslatedTokens": [
+        "Loader"
+      ],
+      "englishAliases": [
+        "FBroHsExtension_GetLoaderContext"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbroextension.fbrohsextension_getmanifest.21dab23a4fa0",
+      "signatureHash": "21dab23a4fa06d6b40548e132d64f0cdd4495e78106b049243062d04d8358530",
+      "header": "FBroExtension.h",
+      "declaredInHeaders": [
+        "FBroExtension.h"
+      ],
+      "officialName": "FBroHsExtension_GetManifest",
+      "officialSignature": "DLLEXPORT CefRefPtr<CefDictionaryValue> TEXPORTS FBroHsExtension_GetManifest(CefRefPtr<CefExtension> ExtensionHandler)",
+      "officialSignatures": [
+        "DLLEXPORT CefRefPtr<CefDictionaryValue> TEXPORTS FBroHsExtension_GetManifest(CefRefPtr<CefExtension> ExtensionHandler)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_21dab23a4fa06d6b",
+      "overloads": [
+        {
+          "overloadId": "21dab23a4fa0-1",
+          "returnType": "CefRefPtr<CefDictionaryValue>",
+          "returnCodec": {
+            "codec": "objectHandle",
+            "objectType": "CefDictionaryValue"
+          },
+          "parameters": [
+            {
+              "name": "ExtensionHandler",
+              "cppType": "CefRefPtr<CefExtension>",
+              "codec": "objectHandle",
+              "objectType": "CefExtension"
+            }
+          ],
+          "thread": "any",
+          "execution": "task",
+          "ownership": "bridgeOwned"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.session",
+      "chineseName": "FBro高级_会话_取Manifest_21DAB2",
+      "terminologyStatus": "needsReview",
+      "untranslatedTokens": [
+        "Manifest"
+      ],
+      "englishAliases": [
+        "FBroHsExtension_GetManifest"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbroextension.fbrohsextension_getpath.fdfd8f61454f",
+      "signatureHash": "fdfd8f61454f3243af22145fd2cc15494c91e7abb94de46992fc22c02c54e979",
+      "header": "FBroExtension.h",
+      "declaredInHeaders": [
+        "FBroExtension.h"
+      ],
+      "officialName": "FBroHsExtension_GetPath",
+      "officialSignature": "DLLEXPORT CefRefPtr<FBroString> TEXPORTS FBroHsExtension_GetPath(CefRefPtr<CefExtension> ExtensionHandler)",
+      "officialSignatures": [
+        "DLLEXPORT CefRefPtr<FBroString> TEXPORTS FBroHsExtension_GetPath(CefRefPtr<CefExtension> ExtensionHandler)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_fdfd8f61454f3243",
+      "overloads": [
+        {
+          "overloadId": "fdfd8f61454f-1",
+          "returnType": "CefRefPtr<FBroString>",
+          "returnCodec": {
+            "codec": "objectHandle",
+            "objectType": "FBroString"
+          },
+          "parameters": [
+            {
+              "name": "ExtensionHandler",
+              "cppType": "CefRefPtr<CefExtension>",
+              "codec": "objectHandle",
+              "objectType": "CefExtension"
+            }
+          ],
+          "thread": "any",
+          "execution": "task",
+          "ownership": "bridgeOwned"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.session",
+      "chineseName": "FBro高级_会话_取路径_FDFD8F",
+      "terminologyStatus": "translated",
+      "untranslatedTokens": [],
+      "englishAliases": [
+        "FBroHsExtension_GetPath"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbroextension.fbrohsextension_isloaded.36006e3cd55e",
+      "signatureHash": "36006e3cd55eb7384d9fe9d8ba99e7c2bb0372c1c681bb06d74c2c4794fca0bf",
+      "header": "FBroExtension.h",
+      "declaredInHeaders": [
+        "FBroExtension.h"
+      ],
+      "officialName": "FBroHsExtension_IsLoaded",
+      "officialSignature": "DLLEXPORT BOOL TEXPORTS FBroHsExtension_IsLoaded(CefRefPtr<CefExtension> ExtensionHandler)",
+      "officialSignatures": [
+        "DLLEXPORT BOOL TEXPORTS FBroHsExtension_IsLoaded(CefRefPtr<CefExtension> ExtensionHandler)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_36006e3cd55eb738",
+      "overloads": [
+        {
+          "overloadId": "36006e3cd55e-1",
+          "returnType": "BOOL",
+          "returnCodec": {
+            "codec": "bool"
+          },
+          "parameters": [
+            {
+              "name": "ExtensionHandler",
+              "cppType": "CefRefPtr<CefExtension>",
+              "codec": "objectHandle",
+              "objectType": "CefExtension"
+            }
+          ],
+          "thread": "any",
+          "execution": "task",
+          "ownership": "value"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.session",
+      "chineseName": "FBro高级_会话_是否Loaded_36006E",
+      "terminologyStatus": "needsReview",
+      "untranslatedTokens": [
+        "Loaded"
+      ],
+      "englishAliases": [
+        "FBroHsExtension_IsLoaded"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbroextension.fbrohsextension_issame.7bf0bd48f5d3",
+      "signatureHash": "7bf0bd48f5d383908fe67e074d16ad5d8226f473c019024c168466b4691395a4",
+      "header": "FBroExtension.h",
+      "declaredInHeaders": [
+        "FBroExtension.h"
+      ],
+      "officialName": "FBroHsExtension_IsSame",
+      "officialSignature": "DLLEXPORT BOOL TEXPORTS FBroHsExtension_IsSame(CefRefPtr<CefExtension> ExtensionHandler, CefRefPtr<CefExtension> that)",
+      "officialSignatures": [
+        "DLLEXPORT BOOL TEXPORTS FBroHsExtension_IsSame(CefRefPtr<CefExtension> ExtensionHandler, CefRefPtr<CefExtension> that)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_7bf0bd48f5d38390",
+      "overloads": [
+        {
+          "overloadId": "7bf0bd48f5d3-1",
+          "returnType": "BOOL",
+          "returnCodec": {
+            "codec": "bool"
+          },
+          "parameters": [
+            {
+              "name": "ExtensionHandler",
+              "cppType": "CefRefPtr<CefExtension>",
+              "codec": "objectHandle",
+              "objectType": "CefExtension"
+            },
+            {
+              "name": "that",
+              "cppType": "CefRefPtr<CefExtension>",
+              "codec": "objectHandle",
+              "objectType": "CefExtension"
+            }
+          ],
+          "thread": "any",
+          "execution": "task",
+          "ownership": "value"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.session",
+      "chineseName": "FBro高级_会话_是否相同_7BF0BD",
+      "terminologyStatus": "translated",
+      "untranslatedTokens": [],
+      "englishAliases": [
+        "FBroHsExtension_IsSame"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "planned",
+      "classificationReason": "已归入安全高级封装目标；必须通过 C ABI v2 类型化对象句柄、UTF-16 JSON、任务或受管缓冲逐项实现，当前不可据此视为已有运行时 wrapper。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
+      "functionId": "fbro.fbroextension.fbrohsextension_unload.3515d0792328",
+      "signatureHash": "3515d0792328af3c5953d6dc4e7c40a8575eef64238435e0cf02015015f925d6",
+      "header": "FBroExtension.h",
+      "declaredInHeaders": [
+        "FBroExtension.h"
+      ],
+      "officialName": "FBroHsExtension_Unload",
+      "officialSignature": "DLLEXPORT void TEXPORTS FBroHsExtension_Unload(CefRefPtr<CefExtension> ExtensionHandler)",
+      "officialSignatures": [
+        "DLLEXPORT void TEXPORTS FBroHsExtension_Unload(CefRefPtr<CefExtension> ExtensionHandler)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_3515d0792328af3c",
+      "overloads": [
+        {
+          "overloadId": "3515d0792328-1",
+          "returnType": "void",
+          "returnCodec": {
+            "codec": "void"
+          },
+          "parameters": [
+            {
+              "name": "ExtensionHandler",
+              "cppType": "CefRefPtr<CefExtension>",
+              "codec": "objectHandle",
+              "objectType": "CefExtension"
+            }
+          ],
+          "thread": "any",
+          "execution": "task",
+          "ownership": "value"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.session",
+      "chineseName": "FBro高级_会话_Unload_3515D0",
+      "terminologyStatus": "needsReview",
+      "untranslatedTokens": [
+        "Unload"
+      ],
+      "englishAliases": [
+        "FBroHsExtension_Unload"
       ],
       "classification": "advancedSafe",
       "implementationStatus": "planned",
@@ -63718,6 +64336,60 @@
       "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
     },
     {
+      "functionId": "fbro.fbrovipinterface.fbrohsvipcontrol_setvirgpufeatureslist.e952dfed3c25",
+      "signatureHash": "e952dfed3c25332ea8f6d67108598a57f0a705850d3002e862025e1afcd16ff2",
+      "header": "FBroVIPInterface.h",
+      "declaredInHeaders": [
+        "FBroVIPInterface.h"
+      ],
+      "officialName": "FBroHsVIPControl_SetVirGPUFeaturesList",
+      "officialSignature": "DLLEXPORT void TEXPORTS FBroHsVIPControl_SetVirGPUFeaturesList(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& indata)",
+      "officialSignatures": [
+        "DLLEXPORT void TEXPORTS FBroHsVIPControl_SetVirGPUFeaturesList(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& indata)"
+      ],
+      "overloadCount": 1,
+      "wrapperSymbol": "LB_FBroV2_e952dfed3c25332e",
+      "overloads": [
+        {
+          "overloadId": "e952dfed3c25-1",
+          "returnType": "void",
+          "returnCodec": {
+            "codec": "void"
+          },
+          "parameters": [
+            {
+              "name": "vipcontrol",
+              "cppType": "CefRefPtr<FBroVIPControl>",
+              "codec": "objectHandle",
+              "objectType": "FBroVIPControl"
+            },
+            {
+              "name": "indata",
+              "cppType": "const CefString&",
+              "codec": "utf16"
+            }
+          ],
+          "thread": "ui",
+          "execution": "sync",
+          "ownership": "value"
+        }
+      ],
+      "moduleId": "lingbuilder.fbro.vip",
+      "chineseName": "FBro高级_指纹_设置VirGPUFeatures列表_E952DF",
+      "terminologyStatus": "needsReview",
+      "untranslatedTokens": [
+        "Vir",
+        "GPUFeatures"
+      ],
+      "englishAliases": [
+        "FBroHsVIPControl_SetVirGPUFeaturesList"
+      ],
+      "classification": "advancedSafe",
+      "implementationStatus": "implemented",
+      "classificationReason": "已通过 C ABI v2 类型化对象句柄完成安全高级封装，并具有 contribution、binding、真实 Bridge 调用和原生测试。",
+      "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
+    },
+    {
       "functionId": "fbro.fbrovipinterface.fbrohsvipcontrol_setvirgpulimits.997b65094a4f",
       "signatureHash": "997b65094a4f44804f875607ea93c86150dc98a6f62a603d3aebcdd67b8e7900",
       "header": "FBroVIPInterface.h",
@@ -65067,22 +65739,22 @@
       "safetyBoundary": "仅允许 UTF-16 JSON、类型化不透明句柄和受管缓冲区；禁止裸指针、CefRefPtr、STL 与任意地址。"
     },
     {
-      "functionId": "fbro.fbrovipinterface.fbrohsvipcontrol_setviruseragent.a79ee30eb3fc",
-      "signatureHash": "a79ee30eb3fc051b2d9b50143e8875eec8eb0e93b789bc10999cdcb2da707519",
+      "functionId": "fbro.fbrovipinterface.fbrohsvipcontrol_setviruseragent.5a6ef8f64e73",
+      "signatureHash": "5a6ef8f64e73d150dbee231a2fb01fa459b202a143f5e05121199c7bd596cb1b",
       "header": "FBroVIPInterface.h",
       "declaredInHeaders": [
         "FBroVIPInterface.h"
       ],
       "officialName": "FBroHsVIPControl_SetVirUserAgent",
-      "officialSignature": "DLLEXPORT void TEXPORTS FBroHsVIPControl_SetVirUserAgent(CefRefPtr<FBroVIPControl> vipcontrol, CefRefPtr<FBroVIPUserAgentData> userAgentData)",
+      "officialSignature": "DLLEXPORT void TEXPORTS FBroHsVIPControl_SetVirUserAgent(CefRefPtr<FBroVIPControl> vipcontrol, CefRefPtr<FBroVIPUserAgentData> userAgentData, BOOL onlymain)",
       "officialSignatures": [
-        "DLLEXPORT void TEXPORTS FBroHsVIPControl_SetVirUserAgent(CefRefPtr<FBroVIPControl> vipcontrol, CefRefPtr<FBroVIPUserAgentData> userAgentData)"
+        "DLLEXPORT void TEXPORTS FBroHsVIPControl_SetVirUserAgent(CefRefPtr<FBroVIPControl> vipcontrol, CefRefPtr<FBroVIPUserAgentData> userAgentData, BOOL onlymain)"
       ],
       "overloadCount": 1,
-      "wrapperSymbol": "LB_FBroV2_a79ee30eb3fc051b",
+      "wrapperSymbol": "LB_FBroV2_5a6ef8f64e73d150",
       "overloads": [
         {
-          "overloadId": "a79ee30eb3fc-1",
+          "overloadId": "5a6ef8f64e73-1",
           "returnType": "void",
           "returnCodec": {
             "codec": "void"
@@ -65099,6 +65771,11 @@
               "cppType": "CefRefPtr<FBroVIPUserAgentData>",
               "codec": "objectHandle",
               "objectType": "FBroVIPUserAgentData"
+            },
+            {
+              "name": "onlymain",
+              "cppType": "BOOL",
+              "codec": "bool"
             }
           ],
           "thread": "ui",
@@ -65107,7 +65784,7 @@
         }
       ],
       "moduleId": "lingbuilder.fbro.vip",
-      "chineseName": "FBro高级_指纹_设置VirUserAgent_A79EE3",
+      "chineseName": "FBro高级_指纹_设置VirUserAgent_5A6EF8",
       "terminologyStatus": "needsReview",
       "untranslatedTokens": [
         "Vir",

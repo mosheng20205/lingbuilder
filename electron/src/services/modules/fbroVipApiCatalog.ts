@@ -99,6 +99,7 @@ const CONFIG_PATHS: Record<string, string> = {
   FBroHsVIPControl_SetVirGPUDescription: 'gpuDescription',
   FBroHsVIPControl_SetVirGPUSubgroupMinSize: 'gpuSubgroupMinSize',
   FBroHsVIPControl_SetVirGPUSubgroupMaxSize: 'gpuSubgroupMaxSize',
+  FBroHsVIPControl_SetVirGPUFeaturesList: 'gpuFeaturesList',
   FBroHsVIPControl_SetVirisTrusted: 'isTrusted',
   FBroHsVIPControl_SetWebFeatureKernel: 'webFeatureKernel',
   FBroHsVIPControl_SetCSSKernel: 'cssKernel',
@@ -192,7 +193,7 @@ const CONFIG_LABELS: Record<string, string> = {
   rectFingerprint: '矩形指纹', webrtc: 'WebRTC地址', timeZone: '时区', touchEmulation: '触摸事件模拟',
   'battery.charging': '电池充电状态', 'battery.chargingTime': '电池充电时间', 'battery.dischargingTime': '电池放电时间',
   'battery.level': '电池电量', geolocation: '地理位置', viewport: '视口', sslCipher: 'SSL密码套件', orientation: '屏幕方向',
-  gpuLimits: 'GPU限制', 'fingerprints.canvas.constant': 'Canvas固定指纹', 'fingerprints.canvas': 'Canvas随机指纹',
+  gpuLimits: 'GPU限制', gpuFeaturesList: 'GPU功能列表', 'fingerprints.canvas.constant': 'Canvas固定指纹', 'fingerprints.canvas': 'Canvas随机指纹',
   'fingerprints.webgl.constant': 'WebGL固定指纹', 'fingerprints.webgl': 'WebGL随机指纹',
   'fingerprints.audio.constant': '音频固定指纹', 'fingerprints.audio': '音频随机指纹', userAgent: 'User-Agent Data'
 };
@@ -214,6 +215,7 @@ const SPECIAL_COMMAND_LABELS: Record<string, string> = {
   FBroHsOnlineLicenseControl_GetShowLicenseSysVersion: '取授权系统版本',
   FBroHsOnlineLicenseControl_GetShowLicenseType: '取授权类型',
   FBroHsOnlineLicenseControl_SetKey: '设置在线授权密钥',
+  FBroHsVIPControl_SetVirGPUFeaturesList: '设置GPU功能列表',
   FBroHsVIPControl_AddResourceHandlerChangeData: '添加实例资源缓冲替换',
   FBroHsVIPControl_AddResourceHandlerChangeFile: '添加实例资源文件替换',
   FBroHsVIPControl_AddResponseFilterChangeData: '添加实例响应替换',
@@ -385,11 +387,20 @@ function returnLabel(type: ModuleBindingValueType): string {
   return '文本型';
 }
 
+const CONFIG_DESCRIPTION_NOTES: Record<string, string> = {
+  performanceCheck: '支持 disabled/minimum/maximum；minimum 默认 0.3ms、maximum 默认 1ms，FBro 5.43.62 起 maximum 可与 minimum 相同以启用定值累增，小数精度支持到 0.0001。',
+  userAgent: '可选 onlyMain=true 时只覆写主 User-Agent 字段；false 或省略时应用完整 User-Agent Data。',
+  gpuFeaturesList: '透传 FBro 5.43.62 的 GPUFeaturesList 文本/JSON 值。'
+};
+
 function descriptionFor(signature: CoverageSignature, route: VipRoute, configPath?: string): string {
   const official = `官方接口：${signature.officialSignature}。`;
   if (route === 'managed') return `${official}该项由 LingBuilder FBro Bridge 自动管理，详情命令返回托管说明，不暴露 SDK 对象、CefRefPtr 或生命周期指针。`;
   if (route === 'secureReplacement') return `${official}该原始入口涉及授权 Key、代理凭据或初始化时序，已由“浏览器凭据设置中心”或现有安全高级入口替代；不会把 Key 写入 .lcpp。`;
-  if (route === 'config') return `${official}这是独立的安全指纹命令；参数JSON为${configPath ? `路径 ${configPath} 对应的完整 JSON 值` : '该接口对应的完整指纹配置补丁'}，Bridge 仍使用 UTF-16 JSON 和受控 VIP 实例。`;
+  if (route === 'config') {
+    const note = configPath ? CONFIG_DESCRIPTION_NOTES[configPath] : '';
+    return `${official}这是独立的安全指纹命令；参数JSON为${configPath ? `路径 ${configPath} 对应的完整 JSON 值` : '该接口对应的完整指纹配置补丁'}，Bridge 仍使用 UTF-16 JSON 和受控 VIP 实例。${note ? ` ${note}` : ''}`;
+  }
   if (route === 'appliedInfo') return `${official}返回最近一次已应用配置 JSON，可直接读取该 User-Agent Data 字段；不返回 SDK 对象。`;
   if (route === 'licenseInfo') return `${official}返回脱敏授权 JSON，由调用方读取对应字段；不会返回或记录授权 Key。`;
   if (route === 'fingerCount' || route === 'clearFingerCount') return `${official}复用受控 VIP 调用统计接口。`;

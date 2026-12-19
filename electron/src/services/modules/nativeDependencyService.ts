@@ -29,6 +29,7 @@ import { EDGEVIEW_WEBVIEW2_SDK_VERSION, locateWebView2SdkPackage } from './webVi
 export { EDGEVIEW_WEBVIEW2_SDK_VERSION };
 
 const FBRO_SDK_VERSION = '135.0.21';
+const FBRO_OFFICIAL_VERSION = '5.43.62';
 const FBRO_BRIDGE_VERSION = '2.9.7';
 const MYFOX_MODULE_ID = 'lingbuilder.myfox';
 const MYFOX_REQUIRED_RUNTIME_FILES = ['firefox.exe', 'xul.dll', 'omni.ja', 'nss3.dll', 'myfox-build.json'] as const;
@@ -1320,6 +1321,7 @@ interface FbroRuntimeManifestFile {
 interface FbroRuntimeManifest {
   schemaVersion: 1;
   sdkVersion: string;
+  fbroVersion: string;
   architecture: 'x64';
   bridgeVersion: string;
   files: FbroRuntimeManifestFile[];
@@ -1413,8 +1415,9 @@ async function materializeFbroSdkUnlocked(
     addBlockingDiagnostic(plan, `FBro 运行时清单无效：${manifestError}`);
     return;
   }
-  if (manifest.sdkVersion !== FBRO_SDK_VERSION || manifest.bridgeVersion !== FBRO_BRIDGE_VERSION || manifest.architecture !== 'x64') {
-    addBlockingDiagnostic(plan, `FBro SDK、Bridge 或架构不匹配：需要 ${FBRO_SDK_VERSION}/Bridge ${FBRO_BRIDGE_VERSION}/x64，实际为 ${manifest.sdkVersion}/Bridge ${manifest.bridgeVersion}/${manifest.architecture}。请在 LingBuilder 的 SDK 下载面板重装 FBro 环境 SDK。`);
+  if (manifest.sdkVersion !== FBRO_SDK_VERSION || manifest.fbroVersion !== FBRO_OFFICIAL_VERSION
+      || manifest.bridgeVersion !== FBRO_BRIDGE_VERSION || manifest.architecture !== 'x64') {
+    addBlockingDiagnostic(plan, `FBro SDK、官方内核、Bridge 或架构不匹配：需要 FBro ${FBRO_OFFICIAL_VERSION}/SDK ${FBRO_SDK_VERSION}/Bridge ${FBRO_BRIDGE_VERSION}/x64，实际为 ${manifest.fbroVersion || '旧清单未登记'}/SDK ${manifest.sdkVersion}/Bridge ${manifest.bridgeVersion}/${manifest.architecture}。请在 LingBuilder 的 SDK 下载面板重装 FBro 环境 SDK。`);
     return;
   }
 
@@ -1621,6 +1624,7 @@ async function fbroRuntimeManifestMatches(sdkRoot: string): Promise<boolean> {
     const manifest = JSON.parse(await fs.readFile(path.join(sdkRoot, 'runtime-manifest.json'), 'utf8')) as Partial<FbroRuntimeManifest> | null;
     return !!manifest
       && manifest.sdkVersion === FBRO_SDK_VERSION
+      && manifest.fbroVersion === FBRO_OFFICIAL_VERSION
       && manifest.bridgeVersion === FBRO_BRIDGE_VERSION
       && manifest.architecture === 'x64';
   } catch {

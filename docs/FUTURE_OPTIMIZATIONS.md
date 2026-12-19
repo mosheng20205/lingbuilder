@@ -1745,6 +1745,28 @@ F5 直接被中文诊断阻断，但状态栏的 `错误列表` 仍显示 `(0)`�
 - **遗留优化**：`FBro_导航` 在浏览器就绪前调用会静默返回 0（CEF3 模块已有 `pendingNavigation` 排队机制），
   后续可给 FBro 生成运行时补同样的排队语义，消除「创建完毕内导航无效」这一新手陷阱；当前以
   `浏览器创建完成` 事件处理器内导航为文档化正确用法。
+## FBro 环境 SDK 升级到火山版 5.43.62（SDK 2.9.7.fbro5.43.62，2026-12-19）
+
+### 更新内容
+
+- 用户提供 FBro 5.43.62 火山示例目录 `C:\Users\Administrator\Downloads\Hstest`；其 `release\x64\linker` 运行时与 `T:\编程工具\win_android\plugins\vprj_win\classlib\sys\FBrowser\src\CEFLib64` 逐文件同哈希。以安装后的官方 5.43.62 源树作为本次权威源升级，`FBroVersion.h` 确认 `5.43.62`，CEF 仍为 `135.0.21+gd008a99+chromium-135.0.7049.115`。
+- 本次官方三处行为修复：① VIP 高级功能线程锁正常等待不再被误判为卡顿导致 VIP 功能失效；② 禁用 Performance 时最大值可与最小值相同以启用定值累增，最大值/区间精度支持到 `0.0001`；③ 修复 WSS 拦截内置指针 `move` 后继续使用的 bug。对应 `FBrowserCEF3lib.dll`、`FBrowserVIP.dll`、`libcef.dll` 等运行时整体升级，不能只换单个 DLL。
+- 官方 ABI 变更：`FBroHsVIPControl_SetVirUserAgent` 增加 `BOOL onlymain` 参数（旧二参导出移除），`FBroVIPControl` 追加 `SetVirGPUFeaturesList`，`FBroBrowserHost` 追加 4 个全屏/Chrome 命令导出，并恢复 `FBroClientBase.h`/`FBroExtension.h`/`FBroExtensionHandler.h`/`FBroRenderHandler.h` 四头。桥接层按新头/库重编译；公开 `LingBuilderFbroBridge` C ABI 未变（仍 444 个导出，`bridgeVersion=2.9.7`）。
+- 桥接适配：`LB_FBro_ApplyFingerprintJson` 的 `performanceCheck` 缺省值对齐官方控制器 `minimum=0.3`、`maximum=1.0`（保留 double，避免仅传 disabled 退化成 0~0）；`userAgent.onlyMain` 透传新参数；新增 `gpuFeaturesList` → `FBroHsVIPControl_SetVirGPUFeaturesList`。VIP 模块升 `2.5.0`，自动新增 `FBroVIP_GPUWebGL_设置GPU功能列表` 一条命令。
+
+### 影响范围
+
+- `electron/native/fbro-bridge/LingBuilderFbroBridge.cpp`、`electron/scripts/generate-fbro-sdk-module.cjs`、`electron/scripts/generate-fbro-api-coverage.cjs`、`electron/src/services/modules/nativeDependencyService.ts`（新增 `fbroVersion` 门禁）、`sdkDependencyCatalog.ts`、`fbroVipApiCatalog.ts`、`fbroModules.ts`、`mcpServer.ts`、`LingBuilder AI 规则手册.md`、规则/模块文档与测试基线。
+- 覆盖目录基线：77 头 / 1084 签名族 / 原始声明 1096；`implemented=607`、`planned=462`、`internal=3`；新增 `FBroHsExtension_*` 8 项、`FBroHsBrowserHost_*` 4 项为 planned，`FBroHsVIPControl_SetVirGPUFeaturesList` 已实现。
+- 归档：`lingbuilder-fbro-sdk-135.0.21.2.9.7.fbro5.43.62-windows-x64.zip`，230,499,158 字节，解压 674,486,666 字节，653 文件，SHA-256 `e3b9769674421cf1e3fc4bef57eecba37b0b54e7f8706f45afd0398e7446ebe9`；运行时 243 项（含新增 165 个 locale 占位文件）。官方 `lib64` 根目录的冗余 `libcef_dll_wrapper.lib` 不打包（x64 官方 makefile 与桥接 CMake 使用 `release/libcef_dll_wrapper.lib`）。
+- 云端：R2 归档已上传并经服务器侧回源 SHA-256 对拍；SDK 清单发布 `sequence 28`（keyId `450c46062258e2d4`），公网 `api.lingbuilder.com/v1/site/sdk-catalog` 已核验。由于 `bridgeVersion` 维持 `2.9.7`，现有支持远端 SDK 清单的 Windows 客户端会自动拉取新运行时，无需强制升级 Windows 客户端；下一次 Windows 客户端打包将携带更新后的内置目录。
+
+### 验证结果
+
+- `node scripts/verify-fbro-release-sdk.cjs source`：653 文件 / 674,486,666 字节，运行时 243 项逐文件 SHA-256 校验通过。
+- 桥接 DLL 在 Python ctypes 下直接加载新运行时：`LB_FBro_GetAbiVersion()=0x30000`，`LB_FBro_GetSdkVersionJson()={"main":5,"edit":43,"debug":62}`；PE 导入核对 423 个 CEF3 符号、187 个 VIP 符号全部存在，桥导出 444 个未增未减。
+- `module:fbro-coverage:check`、`module:fbro-docs:check`、`module:builtin-docs:check`、`sdk-catalog:check --url https://api.lingbuilder.com/v1/site/sdk-catalog` 全绿；`tests/modules.test.ts` 的 FBro 41 项专项全绿；`tests/fbroHeadless.test.ts` + `tests/fbroNewEmojiFixes.test.ts` 16/16 全绿。全量 `modules.test.ts` 仍有并行会话 Microsoft Graph/源文件计数等与本批无关的既有失败。
+
 ### FBro 环境 SDK 升级到火山版正式版 5.39.53（bridge 2.5.0，2026-09-09）
 ## FBro 环境 SDK 升级到火山版正式版 5.39.53（bridge 2.5.0，2026-09-09）
 

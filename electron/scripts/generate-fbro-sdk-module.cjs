@@ -7,9 +7,12 @@ const { promisify } = require('node:util');
 const execFileAsync = promisify(execFile);
 const MODULE_ID = 'lingbuilder.fbro.sdk';
 const SDK_VERSION = '135.0.21';
+const FBRO_VERSION = '5.43.62';
+// Bridge C ABI/schema 版本：客户端按它做兼容门禁；本次官方升级只重编桥内部调用，C ABI 未变。
 const BRIDGE_VERSION = '2.9.7';
-// 官方 5.39.53 源树（junction 指向已安装 SDK 模块的 official/runtime，重建步骤见更新记录 2026-09-09）。
-const DEFAULT_SOURCE = path.resolve(__dirname, '..', '..', '.lingbuilder-build', 'fbro-official-5.39.53', 'FBrowser');
+const PACKAGE_VERSION = `${SDK_VERSION}.${BRIDGE_VERSION}.fbro${FBRO_VERSION}`;
+// 官方 5.43.62 源树（junction 指向已安装 SDK 模块的 official/runtime，重建步骤见更新记录 2026-12-19）。
+const DEFAULT_SOURCE = path.resolve(__dirname, '..', '..', '.lingbuilder-build', 'fbro-official-5.43.62', 'FBrowser');
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -51,6 +54,8 @@ async function main() {
   const officialLib = path.join(sourceRoot, 'src', 'env', 'lib64');
   await copyDirectory(officialInclude, path.join(sdkRoot, 'official', 'include'));
   await copyDirectory(officialLib, path.join(sdkRoot, 'official', 'lib64'));
+  // x64 官方 makefile 与桥接 CMake 都链接 release/libcef_dll_wrapper.lib；根目录同名副本是 156MB 的冗余文件。
+  await fs.rm(path.join(sdkRoot, 'official', 'lib64', 'libcef_dll_wrapper.lib'), { force: true });
 
   const runtimeSource = path.join(sourceRoot, 'src', 'CEFLib64');
   const runtimeTarget = path.join(sdkRoot, 'runtime', 'x64');
@@ -66,7 +71,7 @@ async function main() {
     });
   }
   files.sort((left, right) => left.path.localeCompare(right.path));
-  const manifest = { schemaVersion: 1, sdkVersion: SDK_VERSION, architecture: 'x64', bridgeVersion: BRIDGE_VERSION, files };
+  const manifest = { schemaVersion: 1, sdkVersion: SDK_VERSION, fbroVersion: FBRO_VERSION, architecture: 'x64', bridgeVersion: BRIDGE_VERSION, files };
   await writeText(path.join(sdkRoot, 'runtime-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
   if (args.install) {
@@ -93,8 +98,9 @@ async function main() {
     }
   }
 
-  console.log(`FBro SDK ${SDK_VERSION} x64 generated: ${files.length} runtime files.`);
+  console.log(`FBro ${FBRO_VERSION} / SDK ${SDK_VERSION} / Bridge ${BRIDGE_VERSION} x64 generated: ${files.length} runtime files.`);
   console.log(`Runtime bytes: ${files.reduce((sum, file) => sum + file.size, 0)}`);
+  console.log(`Package version: ${PACKAGE_VERSION}`);
   console.log(`Module directory: ${args.install ? installRoot : workRoot}`);
 }
 
@@ -123,6 +129,11 @@ async function assertSource(root) {
   }
   const versionHeader = await fs.readFile(path.join(root, 'src', 'env', 'FBrowserCEF3lib', 'include', 'cef_version.h'), 'utf8');
   if (!versionHeader.includes('135.0.21')) throw new Error(`FBro CEF 版本不匹配，需要 ${SDK_VERSION}。`);
+  const fbroVersionHeader = await fs.readFile(path.join(root, 'src', 'env', 'FBrowserCEF3lib', 'FBroVersion.h'), 'utf8');
+  const actualFbroVersion = ['MAIN', 'EDIT', 'DEBUG']
+    .map(part => fbroVersionHeader.match(new RegExp(`#define\\s+VERSIONS_${part}\\s+(\\d+)`, 'u'))?.[1] || '0')
+    .join('.');
+  if (actualFbroVersion !== FBRO_VERSION) throw new Error(`FBro 官方版本不匹配，需要 ${FBRO_VERSION}，实际为 ${actualFbroVersion}。`);
 }
 
 async function findCmake() {
@@ -144,14 +155,14 @@ function buildModuleManifest() {
     schemaVersion: 2,
     id: MODULE_ID,
     name: 'FBro 135 内置 SDK（x64）',
-    version: `${SDK_VERSION}.${BRIDGE_VERSION}`,
+    version: PACKAGE_VERSION,
     category: '界面',
     description: 'FBro CEF 135 x64 只读资产模块，包含固定头文件、库、C ABI 桥接层、运行时与 SHA-256 清单；项目无需单独启用。'
   };
 }
 
 function moduleReadme() {
-  return `# FBro 135 内置 SDK（x64）\n\n此目录由 \`npm run module:fbro-sdk -- --install\` 生成。项目只通过 LingBuilderFbroBridge C ABI 使用 SDK。\nIDE 用户在“设置 → 浏览器凭据”中加密保存自己的 VIP Key；脱离 IDE 运行导出工程时可通过 LINGBUILDER_FBRO_VIP_KEY 环境变量提供。\n`;
+  return `# FBro ${FBRO_VERSION} 内置 SDK（CEF ${SDK_VERSION}，x64）\n\n此目录由 \`npm run module:fbro-sdk -- --install\` 生成。项目只通过 LingBuilderFbroBridge C ABI 使用 SDK。\nIDE 用户在“设置 → 浏览器凭据”中加密保存自己的 VIP Key；脱离 IDE 运行导出工程时可通过 LINGBUILDER_FBRO_VIP_KEY 环境变量提供。\n`;
 }
 
 async function mkdir(target) { await fs.mkdir(target, { recursive: true }); return target; }

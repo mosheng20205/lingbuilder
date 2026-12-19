@@ -2,13 +2,13 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-// 官方 5.39.53 源树（junction 指向已安装 SDK 模块的 official/runtime，重建步骤见更新记录 2026-09-09）。
-const DEFAULT_SOURCE = path.resolve(__dirname, '..', '..', '.lingbuilder-build', 'fbro-official-5.39.53', 'FBrowser');
-const EXPECTED_HEADER_COUNT = 73;
-const EXPECTED_SIGNATURE_COUNT = 1071;
+// 官方 5.43.62 源树（junction 指向已安装 SDK 模块的 official/runtime，重建步骤见更新记录 2026-12-19）。
+const DEFAULT_SOURCE = path.resolve(__dirname, '..', '..', '.lingbuilder-build', 'fbro-official-5.43.62', 'FBrowser');
+const EXPECTED_HEADER_COUNT = 77;
+const EXPECTED_SIGNATURE_COUNT = 1084;
 const EXPECTED_EVENT_SLOT_COUNT = 174;
 const EXPECTED_UNIQUE_EVENT_SIGNATURE_COUNT = 158;
-const EXPECTED_BRIDGE_VERSION = '2.9.0';
+const EXPECTED_BRIDGE_VERSION = '2.9.7';
 const REQUIRED_EVENT_V3_EXPORTS = Object.freeze([
   'LB_FBro_SetEventCallbackV3',
   'LB_FBro_SetEventSubscription',

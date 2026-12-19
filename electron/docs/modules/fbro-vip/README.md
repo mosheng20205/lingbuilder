@@ -5,9 +5,9 @@
 | 项目 | 内容 |
 | --- | --- |
 | 模块 ID | `lingbuilder.fbro.vip` |
-| 版本 | 2.4.0 |
+| 版本 | 2.5.0 |
 | 分类 | 系统 |
-| 命令数 | 203 |
+| 命令数 | 204 |
 
 提供不泄露授权信息的结构化 VIP 指纹入口。
 
@@ -17,7 +17,7 @@
 
 本模块为 LingBuilder 内置模块，随 IDE 一起分发，无需单独安装。在「模块」面板或解决方案树的模块节点确认其处于「已启用」状态后，即可在当前项目的 `.lcpp` 代码中直接调用下列命令；未启用时语言服务会给出带启用路径的中文诊断。
 
-## 命令参考（共 203 条）
+## 命令参考（共 204 条）
 
 ### 授权状态
 
@@ -2259,7 +2259,7 @@ FBroVIP_内核反检测_设置禁用调试器(FBro浏览器1, "{}")
 
 - 签名：`FBroVIP_内核反检测_设置性能检查范围(控件名, 参数JSON)`
 - 返回值：整数型
-- 说明：官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_SetDisablePerformanceCheck(CefRefPtr<FBroVIPControl> vipcontrol, BOOL disable, double min, double max)。这是独立的安全指纹命令；参数JSON为路径 performanceCheck 对应的完整 JSON 值，Bridge 仍使用 UTF-16 JSON 和受控 VIP 实例。
+- 说明：官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_SetDisablePerformanceCheck(CefRefPtr<FBroVIPControl> vipcontrol, BOOL disable, double min, double max)。这是独立的安全指纹命令；参数JSON为路径 performanceCheck 对应的完整 JSON 值，Bridge 仍使用 UTF-16 JSON 和受控 VIP 实例。 支持 disabled/minimum/maximum；minimum 默认 0.3ms、maximum 默认 1ms，FBro 5.43.62 起 maximum 可与 minimum 相同以启用定值累增，小数精度支持到 0.0001。
 - 别名：`FBroHsVIPControl_SetDisablePerformanceCheck`（兼容旧写法，生成代码使用主名）。
 - 高级命令：需在设置中开启「显示高级 API」后才会进入补全。
 - 参数：
@@ -2603,6 +2603,24 @@ FBroVIP_GPUWebGL_设置GPU设备(FBro浏览器1, "{}")
 ```
 
 
+#### FBroVIP_GPUWebGL_设置GPU功能列表
+
+- 签名：`FBroVIP_GPUWebGL_设置GPU功能列表(控件名, 参数JSON)`
+- 返回值：整数型
+- 说明：官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_SetVirGPUFeaturesList(CefRefPtr<FBroVIPControl> vipcontrol, const CefString& indata)。这是独立的安全指纹命令；参数JSON为路径 gpuFeaturesList 对应的完整 JSON 值，Bridge 仍使用 UTF-16 JSON 和受控 VIP 实例。 透传 FBro 5.43.62 的 GPUFeaturesList 文本/JSON 值。
+- 别名：`FBroHsVIPControl_SetVirGPUFeaturesList`（兼容旧写法，生成代码使用主名）。
+- 高级命令：需在设置中开启「显示高级 API」后才会进入补全。
+- 参数：
+  - 控件名（控件引用）：裸写的可视控件或设计器资源名称（不能加引号），只在当前窗口内解析、且类型必须是 FBroBrowser、FBroHeadlessBrowser；生成 C++ 时按对象名定位。对象不存在、同名歧义或类型不兼容会给出中文诊断，按住 Ctrl 单击可跳转到设计器选中该对象。
+  - 参数JSON（文本型）：该固定接口的 UTF-16 JSON 参数；无参数时传 {}。
+  - 控件引用参数必须传设计器中的裸控件名（不带引号），例如 `控件_设置文本(操作结果, "完成")`。
+- 示例：
+
+```
+FBroVIP_GPUWebGL_设置GPU功能列表(FBro浏览器1, "{}")
+```
+
+
 #### FBroVIP_GPUWebGL_设置GPU限制
 
 - 签名：`FBroVIP_GPUWebGL_设置GPU限制(控件名, 参数JSON)`
@@ -2791,7 +2809,7 @@ FBroVIP_位置时区_设置时区(FBro浏览器1, "{}")
 
 - 签名：`FBroVIP_UserAgentData_设置UserAgentData(控件名, 参数JSON)`
 - 返回值：整数型
-- 说明：官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_SetVirUserAgent(CefRefPtr<FBroVIPControl> vipcontrol, CefRefPtr<FBroVIPUserAgentData> userAgentData)。这是独立的安全指纹命令；参数JSON为路径 userAgent 对应的完整 JSON 值，Bridge 仍使用 UTF-16 JSON 和受控 VIP 实例。
+- 说明：官方接口：DLLEXPORT void TEXPORTS FBroHsVIPControl_SetVirUserAgent(CefRefPtr<FBroVIPControl> vipcontrol, CefRefPtr<FBroVIPUserAgentData> userAgentData, BOOL onlymain)。这是独立的安全指纹命令；参数JSON为路径 userAgent 对应的完整 JSON 值，Bridge 仍使用 UTF-16 JSON 和受控 VIP 实例。 可选 onlyMain=true 时只覆写主 User-Agent 字段；false 或省略时应用完整 User-Agent Data。
 - 别名：`FBroHsVIPControl_SetVirUserAgent`（兼容旧写法，生成代码使用主名）。
 - 高级命令：需在设置中开启「显示高级 API」后才会进入补全。
 - 参数：
@@ -3460,7 +3478,7 @@ FBroVIP_浏览器扩展_卸载扩展(FBro浏览器1, "{}")
 
 - 签名：`FBroVIP_应用指纹JSON(控件名, JSON)`
 - 返回值：整数型
-- 说明：通过 UTF-16 JSON 批量应用完整直接指纹配置，覆盖浏览器、屏幕、GPU、WebRTC、时区、电池、位置、设备、Canvas/WebGL/Audio 和 User-Agent Data；不会暴露 Key。
+- 说明：通过 UTF-16 JSON 批量应用完整直接指纹配置，覆盖浏览器、屏幕、GPU（含 GPUFeaturesList）、WebRTC、时区、电池、位置、设备、Canvas/WebGL/Audio 和 User-Agent Data；performanceCheck 支持 minimum/maximum 默认 0.3/1、max==min 定值累增与 0.0001 精度，userAgent.onlyMain 可只覆写主 UA；不会暴露 Key。
 - 别名：`LB_FBro_ApplyFingerprintJson`（兼容旧写法，生成代码使用主名）。
 - 高级命令：需在设置中开启「显示高级 API」后才会进入补全。
 - 参数：
